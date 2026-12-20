@@ -27,5 +27,6 @@ The gateway contract travels over a queue port, keyed by station id (decided
   partition key in Kafka.
 - Each backend is an adapter package. A NATS or Kafka client is imported only
   inside its adapter ([ADR 0021](0021-standard-library-first.md)).
-- A gateway node announces itself with a heartbeat in the queue. When it ends,
-  the core closes that node's sessions.
+- Proposal: a gateway node announces itself with a heartbeat in the queue, and
+  when it ends, the core closes that node's sessions. The M1 recovery ADR
+  settles it.
