@@ -32,6 +32,8 @@ with the section names of Conventional Changelog. The project follows
   AGENTS.md and the license files.
 - Restore the Dependency Review workflow: it checks the dependencies a pull
   request adds or changes, now that the dependency graph is on.
+- Dependabot also checks the base images in the `Dockerfile` every Monday at
+  12:00 UTC.
 
 ### Documentation
 
