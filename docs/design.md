@@ -310,8 +310,11 @@ stations (gateway), so both programs can run on one host.
 
 Allowed modules outside the standard library: github.com/coder/websocket in
 ocppj-ws; gRPC and protobuf; grpc-gateway; pgx behind database/sql; a NATS or
-Kafka client only inside its own queue adapter package. Logging is log/slog.
-Tests use `testing` only. sqlc and buf are build tools, not dependencies.
+Kafka client only inside its own queue adapter package; testcontainers-go in
+test files only, through evcorehq/testkit
+([ADR 0029](adr/0029-testcontainers-for-integration-tests.md)). Logging is
+log/slog. Tests use `testing` only, plus `testdb` for integration tests. sqlc
+and buf are build tools, not dependencies.
 
 ## Testing toward certification
 
@@ -328,6 +331,10 @@ content of every test ([ADR 0023](adr/0023-test-first-toward-certification.md)).
   in ocpp-conformance, outside every CSMS under test. The engine and the
   reference CSMS carry no test-only code.
 - Every engine test names the spec section it checks.
+- Every repository follows the same testing policy, in its
+  `docs/testing.md`: four test levels (unit, functional, integration on
+  PostgreSQL 19 in Testcontainers, end-to-end with Octane) and coverage
+  floors.
 
 ## Where to read more
 

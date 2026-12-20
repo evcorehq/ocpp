@@ -8,7 +8,8 @@ Describe the change and why it is needed.
 
 - [ ] Tests added or updated, with an `Example` for new public API
 - [ ] `make lint` passes
-- [ ] `make test` passes (race detector on)
+- [ ] `make check` passes
+- [ ] Tests owed by docs/testing.md section 3 added, at the right level
 - [ ] godoc, `doc.go`, README and other docs updated
 - [ ] A line under `Unreleased` in `CHANGELOG.md`
 - [ ] A new outside module is listed in the plan and named in the README

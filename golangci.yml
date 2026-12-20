@@ -37,6 +37,11 @@ linters:
       # No type is listed yet: the core uses no primitive value type whose
       # zero value is a test input on purpose.
       allow-empty-patterns: []
+    gomoddirectives:
+      # go.mod replaces github.com/evcorehq/testkit with the clone beside
+      # this one until testkit is published. Remove this setting with the
+      # replace.
+      replace-local: true
     wsl_v5:
       allow-first-in-block: true
       allow-whole-block: false
@@ -98,6 +103,9 @@ linters:
             - github.com/grpc-ecosystem/grpc-gateway/v2
             # The PostgreSQL driver, behind database/sql (ADR 0020).
             - github.com/jackc/pgx/v5
+            # testdb for the integration tests: PostgreSQL 19 in
+            # Testcontainers (ADR 0029, docs/testing.md section 5).
+            - github.com/evcorehq/testkit
   exclusions:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax

@@ -92,6 +92,7 @@ linters:
             # - google.golang.org/grpc
             # - google.golang.org/protobuf
             # - github.com/jackc/pgx/v5
+            # - github.com/evcorehq/testkit (integration tests, testdb)
   exclusions:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax

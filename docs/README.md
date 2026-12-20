@@ -5,6 +5,7 @@ This folder holds the documents that do not fit in godoc.
 | Path | What it holds |
 | --- | --- |
 | [design.md](design.md) | The design of the whole engine: pieces, programs, settings, stack |
+| [testing.md](testing.md) | The testing policy: test levels, what a change owes, coverage floors, how to run each level |
 | [adr/](adr/README.md) | Architecture decision records: one file per decision |
 
 The API reference is on

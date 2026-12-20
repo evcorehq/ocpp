@@ -20,7 +20,6 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/evcorehq/ocpp/migrate"
 	"github.com/evcorehq/ocpp/migrations"
 	"github.com/evcorehq/ocpp/settings"
 	_ "github.com/jackc/pgx/v5/stdlib" // PostgreSQL driver (ADR 0020)
@@ -68,9 +67,9 @@ func run(
 	}
 	defer database.Close() //nolint:errcheck // the process ends after this
 
-	err = migrate.Run(ctx, database, migrations.Source())
+	err = migrations.Up(ctx, database)
 	if err != nil {
-		return fmt.Errorf("migrations: %w", err)
+		return err //nolint:wrapcheck // Up names the migrations
 	}
 
 	logger.InfoContext(ctx, "core ready",

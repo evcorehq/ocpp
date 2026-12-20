@@ -1,0 +1,115 @@
+//go:build !unit && !functional
+
+package migrations
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/evcorehq/testkit/testdb"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// checkViolation is the PostgreSQL error code of a CHECK constraint
+// violation.
+const checkViolation = "23514"
+
+// The security profiles of the spec run from 0 (none) to 3.
+const (
+	noProfile       = 0
+	highestProfile  = 3
+	profileAbove    = 4
+	negativeProfile = -1
+	oneRecord       = 1
+	identity        = "CS001"
+	key             = "cs001"
+)
+
+// The outcomes of an insert.
+const (
+	inserted = "inserted"
+	refused  = "check violation"
+)
+
+const insertStation = "INSERT INTO station " +
+	"(identity_key, identity, security_profile) VALUES ($1, $2, $3)"
+
+// Up on a database that has every migration applies nothing and fails
+// nothing.
+func TestUp_AgainChangesNothing(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	database := testdb.Pool(t)
+
+	err := Up(ctx, database)
+	if err != nil {
+		t.Fatalf("Up: %v", err)
+	}
+
+	var records int
+
+	err = database.QueryRowContext(ctx,
+		"SELECT count(*) FROM schema_migration WHERE source = $1", Name,
+	).Scan(&records)
+	if err != nil || records != oneRecord {
+		t.Errorf("records %d (%v), want 1", records, err)
+	}
+}
+
+func TestUp_ClosedDatabase(t *testing.T) {
+	t.Parallel()
+
+	database := testdb.Pool(t)
+	_ = database.Close()
+
+	err := Up(context.Background(), database)
+	if err == nil {
+		t.Error("Up: no error on a closed database")
+	}
+}
+
+func TestStation_Checks(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		key      string
+		identity string
+		want     string
+		profile  int
+	}{
+		"lower case key":         {key, identity, inserted, noProfile},
+		"key not lower identity": {identity, identity, refused, noProfile},
+		"highest profile":        {key, key, inserted, highestProfile},
+		"profile above 3":        {key, key, refused, profileAbove},
+		"negative profile":       {key, key, refused, negativeProfile},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := testdb.Pool(t).ExecContext(context.Background(),
+				insertStation, test.key, test.identity, test.profile)
+			if got := outcome(err); got != test.want {
+				t.Errorf("insert: %s, want %s", got, test.want)
+			}
+		})
+	}
+}
+
+// outcome names the result of an insert: inserted, refused by a CHECK
+// constraint, or the text of another error.
+func outcome(err error) string {
+	var pgErr *pgconn.PgError
+
+	switch {
+	case err == nil:
+		return inserted
+	case errors.As(err, &pgErr) && pgErr.Code == checkViolation:
+		return refused
+	default:
+		return err.Error()
+	}
+}
