@@ -86,7 +86,9 @@ The `Makefile` is the same in every Go repository of the engine.
   in the ADR or pull request. Do not settle it alone.
 - **Generated code.** Files from sqlc or buf are generated: change the
   `.sql` or `.proto` source and generate them again. Do not edit them by
-  hand. golangci-lint skips them.
+  hand. Put them in a `gen/` folder, for example `postgres/gen/` or
+  `gen/go/`: the coverage profile leaves out every path with `/gen/`, and
+  golangci-lint skips generated files.
 - **Branches** follow [Conventional Branch](https://conventionalbranch.org/):
   `feature/`, `bugfix/`, `hotfix/`, `release/` or `chore/`, then a short
   description in lower case with hyphens.

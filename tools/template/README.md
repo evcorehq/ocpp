@@ -34,6 +34,10 @@ placeholders. It overwrites existing files, so review the result with
 
 Wrap the first line of `doc.go` at 80 characters if the summary is long.
 
+Generated code (sqlc, buf) goes in a `gen/` folder, such as
+`postgres/gen/`: `make test` leaves every path with `/gen/` out of the
+coverage profile.
+
 ## Fill in by hand
 
 Each line marked `TEMPLATE` needs a decision of the repository:
