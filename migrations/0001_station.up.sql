@@ -1,0 +1,15 @@
+-- The station registry (package registry). A station is a Charge Point in
+-- OCPP 1.6 and a Charging Station in OCPP 2.0.1 and 2.1.
+--
+-- identity: the station identity from the websocket URL path
+--   (OCPP-J section 3.1.1).
+-- subprotocol: the websocket subprotocol of the last connection; empty
+--   until the station connects.
+-- security_profile: the highest security profile the station has used;
+--   0 until one is recorded.
+CREATE TABLE ocpp.station (
+    identity text PRIMARY KEY,
+    subprotocol text NOT NULL DEFAULT '',
+    security_profile smallint NOT NULL DEFAULT 0
+        CHECK (security_profile BETWEEN 0 AND 3)
+);

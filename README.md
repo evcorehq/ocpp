@@ -47,15 +47,33 @@ alone, by any project.
 
 ## Usage
 
-The core program `cmd/ocpp` comes in the next pull request of M0. It reads
-its settings from environment variables. The only required one is the
-database URL:
+The core program reads its settings from environment variables. The only
+required one is the database URL. On start it runs the migrations, then
+waits; later milestones add the gateway contract and the API servers.
 
 ```sh
+go install github.com/evcorehq/ocpp/cmd/ocpp@latest
 OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp ocpp
 ```
 
+Or with the container image, built from the `Dockerfile`:
+
+```sh
+docker build -t ocpp .
+docker run -e OCPP_DATABASE_URL=postgres://ocpp@db:5432/ocpp ocpp
+```
+
 [docs/design.md](docs/design.md#settings) lists every setting.
+
+## Packages
+
+| Package | What it holds |
+| --- | --- |
+| [`cmd/ocpp`](cmd/ocpp) | The core program: reads the settings, runs the migrations |
+| [`settings`](settings) | The core settings, read from `OCPP_*` environment variables |
+| [`migrate`](migrate) | The migration runner: plain SQL files, one PostgreSQL schema per piece, an advisory lock |
+| [`migrations`](migrations) | The SQL migrations of the core's own tables (schema `ocpp`) |
+| [`registry`](registry) | The station registry: the `Store` port and an in-memory store |
 
 ## Dependencies
 
@@ -64,7 +82,7 @@ modules:
 
 | Module | Why |
 | --- | --- |
-| None yet | The core adds pgx (PostgreSQL driver) and gRPC with the code that needs them |
+| [github.com/jackc/pgx/v5](https://github.com/jackc/pgx) | The PostgreSQL driver, used only through `database/sql` (ADR 0020). Only `cmd/ocpp` imports it. |
 
 ## Documentation
 
