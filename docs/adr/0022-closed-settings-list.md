@@ -1,0 +1,37 @@
+# 0022. A closed list of settings
+
+- Status: Accepted
+- Date: 2026-12-20
+
+## Context
+
+Convention over configuration is a principle of the engine. It cannot be checked
+without a complete list of settings. Settings that change protocol behaviour
+would also break "spec first".
+
+## Decision
+
+The engine has a closed list of settings. Each one changes infrastructure, never
+protocol behaviour. [docs/design.md](../design.md) holds the table with each
+environment variable, and is the single source for the names.
+
+| Setting                              | Program | Required |
+| ------------------------------------ | ------- | -------- |
+| Database URL                         | Both    | Yes      |
+| Queue URL                            | Both    | No       |
+| API listener address                 | Core    | No       |
+| Decider address                      | Core    | No       |
+| Station listener address             | Gateway | No       |
+| TLS certificate and key              | Gateway | No       |
+| Trusted CA certificates for stations | Gateway | No       |
+| Log level and telemetry endpoint     | Both    | No       |
+
+Values that the spec leaves to the CSMS are not settings. The heartbeat interval
+and the retry interval of BootNotification come from the Decider's answer. The
+engine's own timings are fixed values, each documented with its source.
+
+## Consequences
+
+- A new setting needs a new ADR.
+- No special case exists for one charger model.
+- The environment variables share the prefix `OCPP_`.
