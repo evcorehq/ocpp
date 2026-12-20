@@ -1,0 +1,24 @@
+# ADR 0018: PostgreSQL 19 and an in-memory store
+
+- **Status:** Accepted
+- **Date:** 2026-12-20
+
+## Context
+
+D8 (2026-12-19) chose PostgreSQL plus an in-memory store. On 2026-12-20 the
+version was fixed and the database also became the default queue.
+
+## Decision
+
+- PostgreSQL 19 or later is the only supported database. CI runs against 19.
+- Each version engine also has an in-memory store, for tests and for projects
+  that embed it.
+- The database also carries the queue between gateway and core, unless a queue
+  URL is set ([ADR 0011](0011-gateway-contract-over-queue.md)).
+
+## Consequences
+
+- The engine does not use the two features pulled from PostgreSQL 19: property
+  graph queries and turning checksums on without a restart.
+- Each version engine's PostgreSQL adapter is a sub-package, so an embedder that
+  uses the in-memory store does not import a driver.

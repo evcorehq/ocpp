@@ -1,0 +1,331 @@
+# Design of the OCPP engine
+
+This document describes the evcore OCPP engine: what it is, which pieces it is
+made of, how they talk, and which rules hold them together. Each decision behind
+it has its own record in [docs/adr](adr/README.md). Where a section states a
+reading that is not decided yet, it says "Proposal".
+
+## What the engine is
+
+The engine is a pure OCPP engine for the CSMS side. It does what the spec says a
+CSMS does at the protocol level, and nothing more. It is not a CSMS. A CSMS is
+built on top of it, as a partner, in the same role as CitrineOS
+([ADR 0002](adr/0002-pure-ocpp-engine.md)).
+
+It supports OCPP 1.6, 2.0.1 and 2.1. OCPP 1.6 comes first, because all its
+primitive libraries are released
+([ADR 0003](adr/0003-three-versions-16-first.md)).
+
+It runs as a standalone service, not as a library you link. One compose file
+starts it, and the only required setting is the database URL
+([ADR 0004](adr/0004-standalone-service.md)).
+
+## Principles
+
+- **Pure OCPP.** The engine stores stations, their credentials and the protocol
+  state each station reported. Users, tariffs, billing and authorization lists
+  stay with the CSMS.
+- **Spec first, strict.** Every behaviour cites its spec section. Where the spec
+  is silent, EVerest (libocpp) is the second source
+  ([ADR 0005](adr/0005-spec-first.md)). The engine holds no copy of a spec rule:
+  each rule lives in the types, messages or OCPP-J library of its version.
+- **Behave like the certified reference.** Where the spec leaves a choice open,
+  the engine does what CitrineOS does. Where CitrineOS and the spec disagree,
+  the spec wins and the difference is logged.
+- **Educational.** Package, type and API names use the spec's words. Docs and
+  examples teach the protocol.
+- **Convention over configuration.** Settings change only infrastructure. No
+  setting changes protocol behaviour. No special case exists for one charger
+  model.
+- **Minimal API.** Each API exposes what the spec defines, and nothing for
+  convenience.
+- **Report, do not decide.** Business answers come from the CSMS through the
+  Decider. The engine never panics. Every fault is a returned error or an event.
+- **Every piece reusable.** Every piece can be used alone, by anyone, in any
+  other project ([ADR 0006](adr/0006-reusable-pieces.md)).
+
+## Pieces
+
+The engine is a set of pieces. Each piece is a Go module in its own repository,
+with one job named in the spec's words.
+
+| Piece                 | Repository                                                                | Job                                                                                                                                                   | Depends on                                         |
+| --------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| OCPP-J session        | [evcorehq/ocppcore](https://github.com/evcorehq/ocppcore)                 | Session mechanics of OCPP-J: pending CALLs, timeouts, queues, SEND and CALLRESULTERROR. It knows no message name.                                     | The standard library                               |
+| OCPP-J over WebSocket | [evcorehq/ocppj-ws](https://github.com/evcorehq/ocppj-ws)                 | Only the transport layer: serves the WebSocket, reads the station identity, moves text frames                                                         | A websocket library                                |
+| OCPP security         | evcorehq/ocppsecurity (M2)                                                | Security profiles 1 to 3: TLS policies, basic authentication, certificate identity                                                                    | The standard library                               |
+| API contracts         | [evcorehq/ocppapi](https://github.com/evcorehq/ocppapi)                   | Protos and generated Go: Administration API; Command, Events, Data and Decider APIs of each version; gateway contract                                 | gRPC and protobuf                                  |
+| OCPP-J gateway        | [evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway)         | The program that holds the station sockets and moves raw text                                                                                         | ocppj-ws, ocppapi; ocppsecurity from M2            |
+| OCPP 1.6 engine       | [evcorehq/ocpp16](https://github.com/evcorehq/ocpp16)                     | The CSMS side of OCPP 1.6 as an embeddable library                                                                                                    | ocppcore; ocpp16types, ocpp16messages, ocpp16j     |
+| OCPP 2.0.1 engine     | [evcorehq/ocpp201](https://github.com/evcorehq/ocpp201)                   | The same for OCPP 2.0.1                                                                                                                               | ocppcore; ocpp201types, ocpp201messages, ocpp201j  |
+| OCPP 2.1 engine       | [evcorehq/ocpp21](https://github.com/evcorehq/ocpp21)                     | The same for OCPP 2.1                                                                                                                                 | ocppcore; ocpp21types, ocpp21messages, ocpp21j     |
+| The core              | [evcorehq/ocpp](https://github.com/evcorehq/ocpp) (this repository)       | Composition only: the binary, the settings, the station registry, the gateway contract server, the Administration API server and the migration runner | Every piece above, except ocppj-ws and the gateway |
+| Reference CSMS        | [evcorehq/reference-csms](https://github.com/evcorehq/reference-csms)     | A small CSMS on top of the engine: Decider with a token table, token API, operator commands                                                           | ocppapi only                                       |
+| Conformance kit       | [evcorehq/ocpp-conformance](https://github.com/evcorehq/ocpp-conformance) | The test rig, control adapters, recorded CitrineOS results, certification map, discrepancy log, draft PICS                                            | Octane, CitrineOS-Server                           |
+
+A part that shares the dependencies and the release rhythm of its repository
+stays there as a public, documented package. The station registry in this
+repository and the device model in ocpp201 are examples.
+
+### Imports run one way
+
+Imports run from the low pieces up to the two programs. No piece imports the
+gateway or this repository.
+
+```mermaid
+flowchart BT
+  ocppcore --> ocpp16
+  ocppcore --> ocpp201
+  ocppcore --> ocpp21
+  ocpp16 --> core["ocpp (core)"]
+  ocpp201 --> core
+  ocpp21 --> core
+  ocppapi --> core
+  ocppcore --> core
+  ocppjws["ocppj-ws"] --> gateway["ocpp-gateway"]
+  ocppapi --> gateway
+  ocppapi --> csms["reference-csms"]
+```
+
+Each version engine also imports the types, messages and OCPP-J library of its
+version. Until a piece reaches v1.0.0, the repositories pin each other by
+commit.
+
+### What each piece never does
+
+| Piece            | Never does                                                                                                                                    |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| ocppj-ws         | Parse an OCPP-J message, track a CALL, pick a version, decide whether a station may connect ([ADR 0008](adr/0008-ocppj-ws-transport-only.md)) |
+| ocpp-gateway     | Understand OCPP. It moves raw text only ([ADR 0010](adr/0010-pure-go-core-replaceable-transport.md)).                                         |
+| ocppcore         | Know a message name ([ADR 0007](adr/0007-ocppcore-session-mechanics.md))                                                                      |
+| A version engine | Know SQL, gRPC, a queue or a websocket inside its domain packages                                                                             |
+| The core         | Know a message name. It picks the version engine by the websocket subprotocol and passes raw frames.                                          |
+
+## Two programs, joined by a queue
+
+The gateway and the core are always two programs. There is no in-process mode,
+so there is one code path ([ADR 0009](adr/0009-gateway-apart-from-core.md)).
+
+|                  | Gateway                               | Core                                                           |
+| ---------------- | ------------------------------------- | -------------------------------------------------------------- |
+| Repository       | evcorehq/ocpp-gateway                 | evcorehq/ocpp                                                  |
+| Holds            | The station sockets, through ocppj-ws | The OCPP sessions, the version engines, the store and the APIs |
+| Understands OCPP | No                                    | Yes                                                            |
+| When it restarts | Its stations reconnect                | The stations keep their sockets                                |
+
+```mermaid
+flowchart LR
+  station["Charging station"] -- "OCPP-J over WebSocket" --> gateway["ocpp-gateway"]
+  gateway -- "gateway contract over the queue port" --> core["ocpp (core)"]
+  core -- "Decider (gRPC)" --> csms["CSMS"]
+  csms -- "Command, Data, Administration APIs" --> core
+  core -- "Events API" --> csms
+  core --- db[("PostgreSQL 19")]
+  gateway --- db
+```
+
+### The gateway contract
+
+The gateway and the core speak the gateway contract of the 2026-12-01 design. It
+has six messages, keyed by station id. The protos live in ocppapi.
+
+| Message       | From    | Meaning                                                                                                                                           |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Connect       | Gateway | A station asks to connect. It carries the pre-upgrade facts: identity, offered subprotocols, TLS state, client certificate, Authorization header. |
+| ConnectResult | Core    | Accept with a chosen subprotocol, or refuse.                                                                                                      |
+| Frame         | Gateway | A text frame from the station, unread.                                                                                                            |
+| Send          | Core    | A text frame for the station.                                                                                                                     |
+| Closed        | Gateway | The socket closed, with the reason.                                                                                                               |
+| Close         | Core    | Close the socket.                                                                                                                                 |
+
+### The queue port
+
+The contract travels over a queue port, keyed by station id
+([ADR 0011](adr/0011-gateway-contract-over-queue.md)). PostgreSQL is the default
+backend, so a small install needs nothing more. NATS JetStream or Kafka come in
+through the Queue URL setting.
+
+Each backend gives one consumer per station at a time: a lock per station in
+PostgreSQL, a subject per station in NATS, a partition key in Kafka. The M1 ADR
+on the queue fixes the detail.
+
+### Recovery
+
+The M1 ADR on recovery writes these rules before the code, and tests each one.
+Its starting point comes from the original architecture:
+
+- When the core is away, the gateway keeps the station sockets, holds the
+  station frames in order up to a bound, and replays them when the core returns.
+  It closes a socket only after a time limit.
+- A station that connects while the core is away is refused and retries.
+- When a gateway node stops, its heartbeat in the queue ends, the core closes
+  that node's sessions, and the stations reconnect elsewhere.
+- A core restart needs no recovery step, because the core holds no state in
+  memory.
+
+Open point for that ADR: the original gateway answers a CALL left in flight with
+CALLERROR InternalError. Under ADR 0010 the gateway moves raw text only, so the
+station's own timeout and retry would cover that CALL.
+
+## A stateless core
+
+The core holds no state in memory ([ADR 0012](adr/0012-stateless-core.md)).
+Every core instance can handle any station. Adding or removing core instances
+never touches a station's connection.
+
+- The OCPP session state lives in PostgreSQL: the open CALL of each direction,
+  the last message id, the station's version and its security profile.
+- OCPP-J allows one CALL in flight per direction per station, and a CALLRESULT
+  must reach the wire before the next CALL. One core instance serves a station
+  at a time, so the order holds without memory.
+- Delivery is at least once. The core checks the OCPP message id, so a repeated
+  message is not applied twice.
+- Only the gateway holds state: the sockets. A gateway node that leaves drains
+  first. It stops taking new stations and closes its sockets a few at a time, so
+  the stations reconnect elsewhere without a storm.
+- Duplicate connection: when a station connects twice, the newest connection
+  wins and the old one is closed
+  ([ADR 0013](adr/0013-duplicate-connection-newest-wins.md)).
+
+## APIs for the CSMS
+
+All APIs are defined in proto, in ocppapi, and served as gRPC and as REST
+through grpc-gateway ([ADR 0014](adr/0014-apis-in-proto.md)).
+
+| API            | Direction      | Scope                                                                                                                                |
+| -------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Administration | CSMS to engine | Stations, their credentials and security profile. Shared by all versions.                                                            |
+| Command        | CSMS to engine | Ask a station to do something. One API per version, with the spec's message names ([ADR 0015](adr/0015-command-api-per-version.md)). |
+| Events         | Engine to CSMS | What the stations reported, at least once, through the outbox. One per version.                                                      |
+| Data           | CSMS to engine | Read models of the stored protocol state. One per version.                                                                           |
+| Decider        | Engine to CSMS | Business answers: the CSMS implements it as a gRPC service ([ADR 0016](adr/0016-decider-is-a-csms-service.md)). One per version.     |
+
+From M2, an MCP server exposes the Command, Data and Administration APIs as
+tools, generated from the same protos ([ADR 0024](adr/0024-ai-first.md)).
+
+## The Decider and its fallback
+
+The engine stores no idTags and has no built-in Decider. Business answers come
+from the CSMS through the Decider. The reference CSMS is one such CSMS, in its
+own repository.
+
+When the Decider does not answer in time, or no Decider address is set, the
+engine sends the answer the spec defines for that message. Where the spec
+defines none, it sends CALLERROR InternalError. It never invents a business
+answer ([ADR 0017](adr/0017-decider-fallback-per-message.md)).
+
+| Message                                                         | What the engine sends                                           |
+| --------------------------------------------------------------- | --------------------------------------------------------------- |
+| BootNotification                                                | status Pending, with a retry interval                           |
+| SignCertificate                                                 | status Rejected                                                 |
+| GetCertificateStatus                                            | status Failed                                                   |
+| Get15118EVCertificate, and the 1.6 Plug and Charge DataTransfer | status Failed                                                   |
+| Transaction messages                                            | CALLERROR InternalError. The station retries, as the spec says. |
+| Authorize, DataTransfer and every other message                 | CALLERROR InternalError                                         |
+
+The Decider deadline stays below the station's message timeout. In 2.x the
+station's MessageTimeout variable gives that limit, and the spec's guideline is
+30 s.
+
+## Inside a version engine
+
+Each version engine is a bounded context: 1.6, 2.0.1 and 2.1 share no model. The
+ubiquitous language is the spec's own words
+([ADR 0019](adr/0019-ddd-and-cqrs.md)).
+
+- Domain packages import only the primitive libraries. They know no SQL, no
+  gRPC, no queue and no websocket.
+- Repositories are ports. Domain events feed the Events API.
+- The write side takes the station's messages and the Command API, loads an
+  aggregate, applies the spec rules and saves it with its events through the
+  outbox.
+- The read side serves the Data API and the Administration lists from read
+  models built from those events.
+- CQRS here is not event sourcing. State is stored as tables.
+
+Proposal: the aggregates are the station, named in each spec's words (Charge
+Point in 1.6, Charging Station in 2.x), and the transaction.
+
+## Storage
+
+PostgreSQL 19 or later is the only supported database
+([ADR 0018](adr/0018-postgresql-and-in-memory-store.md)). Each version engine
+also has an in-memory store, for tests and for projects that embed it.
+
+All SQL is written by hand and the Go code is generated by sqlc. No ORM. Each
+version repository keeps its queries and migrations in its PostgreSQL adapter
+sub-package. The core embeds the migrations and runs them on start with a small
+runner built on the standard library
+([ADR 0020](adr/0020-sqlc-and-migrations.md)).
+
+Proposal: each version engine keeps its tables in its own PostgreSQL schema
+(`ocpp16`, `ocpp201`, `ocpp21`), and the core keeps its own in `ocpp`, so all
+share one database without a name clash
+([ADR 0027](adr/0027-postgresql-schema-per-version.md)).
+
+## Settings
+
+Convention over configuration needs a closed list. These are all the settings
+([ADR 0022](adr/0022-closed-settings-list.md)). Each one changes infrastructure,
+never protocol behaviour. This table is the single source for the names: every
+program reads its settings from these environment variables.
+
+| Setting                              | Environment variable          | Program | Required | Purpose                                                                                                             |
+| ------------------------------------ | ----------------------------- | ------- | -------- | ------------------------------------------------------------------------------------------------------------------- |
+| Database URL                         | `OCPP_DATABASE_URL`           | Both    | Yes      | PostgreSQL 19 or later. Migrations run on start. It also carries the queue unless a queue URL is set.               |
+| Queue URL                            | `OCPP_QUEUE_URL`              | Both    | No       | NATS JetStream or Kafka for the link between gateway and core, and for events. Empty: the queue runs in PostgreSQL. |
+| API listener address                 | `OCPP_API_LISTEN_ADDRESS`     | Core    | No       | gRPC, REST and MCP for the CSMS.                                                                                    |
+| Decider address                      | `OCPP_DECIDER_ADDRESS`        | Core    | No       | The Decider service of the CSMS. Empty: the engine sends the spec fallback.                                         |
+| Station listener address             | `OCPP_STATION_LISTEN_ADDRESS` | Gateway | No       | Where stations connect.                                                                                             |
+| TLS certificate                      | `OCPP_TLS_CERT_FILE`          | Gateway | No       | With the key, turns on wss, for security profiles 2 and 3.                                                          |
+| TLS key                              | `OCPP_TLS_KEY_FILE`           | Gateway | No       | The key of the TLS certificate.                                                                                     |
+| Trusted CA certificates for stations | `OCPP_STATION_CA_FILE`        | Gateway | No       | Turns on security profile 3 (client certificates). The file may hold more than one CA, for migrations.              |
+| Log level                            | `OCPP_LOG_LEVEL`              | Both    | No       | Operations only.                                                                                                    |
+| Telemetry endpoint                   | `OCPP_TELEMETRY_ENDPOINT`     | Both    | No       | Operations only.                                                                                                    |
+
+Values that the spec leaves to the CSMS are not settings. The heartbeat interval
+and the retry interval of BootNotification come from the Decider's answer. The
+engine's own timings are fixed values, each documented with its source: how long
+it waits for a station's reply, the Decider deadline and the websocket ping.
+
+Proposal: the default listener addresses (for example `:8080` for the API and
+`:9000` for stations) are fixed in the PR that adds each program's main.
+
+## Technical stack
+
+| Choice       | Rule                                                                                 | ADR                                                    |
+| ------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| Language     | Go, as in the primitive libraries                                                    | [0010](adr/0010-pure-go-core-replaceable-transport.md) |
+| Database     | PostgreSQL 19 or later; in-memory store for tests and embedding                      | [0018](adr/0018-postgresql-and-in-memory-store.md)     |
+| Architecture | Full DDD and CQRS in each version engine                                             | [0019](adr/0019-ddd-and-cqrs.md)                       |
+| Data access  | sqlc, no ORM; migrations on start                                                    | [0020](adr/0020-sqlc-and-migrations.md)                |
+| Dependencies | Standard library first                                                               | [0021](adr/0021-standard-library-first.md)             |
+| AI           | AGENTS.md in every repository; MCP server from M2; no AI reasoning inside the engine | [0024](adr/0024-ai-first.md)                           |
+
+Allowed modules outside the standard library: github.com/coder/websocket in
+ocppj-ws; gRPC and protobuf; grpc-gateway; pgx behind database/sql; a NATS or
+Kafka client only inside its own queue adapter package. Logging is log/slog.
+Tests use `testing` only. sqlc and buf are build tools, not dependencies.
+
+## Testing toward certification
+
+The certification test cases set the order of the work, and the spec sets the
+content of every test ([ADR 0023](adr/0023-test-first-toward-certification.md)).
+
+- Octane is the test tool. Its stories derive from the spec and carry no test
+  case ids.
+- CitrineOS v2.1.0 is the behaviour baseline. Its results are recorded once per
+  version in evcorehq/ocpp-conformance, so pull request CI does not start it.
+- The certification map (test case ids only) and the discrepancy log live in
+  evcorehq/ocpp-conformance.
+- Operator steps go through Octane's control contract. The control adapters live
+  in ocpp-conformance, outside every CSMS under test. The engine and the
+  reference CSMS carry no test-only code.
+- Every engine test names the spec section it checks.
+
+## Where to read more
+
+- The decisions: [docs/adr](adr/README.md).
+- The spec: [aasanchez/ocpp.md](https://github.com/aasanchez/ocpp.md)
+  (OCPP16.md, OCPP201.md, OCPP21.md).
+- The behaviour baseline: [CitrineOS](https://citrineos.github.io/).
