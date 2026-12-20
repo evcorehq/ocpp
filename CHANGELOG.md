@@ -15,7 +15,10 @@ with the section names of Conventional Changelog. The project follows
 - Add package `settings`: the core settings from the `OCPP_*` environment
   variables, with `ErrMissing` and `ErrInvalid`.
 - Add package `migrate`: `Read` and `Run` apply plain SQL migrations per
-  PostgreSQL schema, each in a transaction, under an advisory lock.
+  PostgreSQL schema, each in a transaction with the schema first in the
+  search path, under an advisory lock. `Run` fails with
+  `ErrUnknownVersion` or `ErrChangedMigration` when the record does not
+  match the source.
 - Add package `migrations` with the first migration of the core:
   `ocpp.station`.
 - Add package `registry`: `Station`, the `Store` port, `ErrUnknownStation`

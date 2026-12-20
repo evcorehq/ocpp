@@ -22,7 +22,7 @@ func TestRun_PostgreSQL(t *testing.T) {
 	var logs bytes.Buffer
 
 	err := run(ctx, env(map[string]string{
-		databaseURL: os.Getenv("DATABASE_URL"),
+		databaseURL: os.Getenv("OCPP_DATABASE_URL"),
 	}), &logs)
 	if err != nil {
 		t.Fatalf("run: %v", err)

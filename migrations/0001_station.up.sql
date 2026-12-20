@@ -7,7 +7,7 @@
 --   until the station connects.
 -- security_profile: the highest security profile the station has used;
 --   0 until one is recorded.
-CREATE TABLE ocpp.station (
+CREATE TABLE station (
     identity text PRIMARY KEY,
     subprotocol text NOT NULL DEFAULT '',
     security_profile smallint NOT NULL DEFAULT 0

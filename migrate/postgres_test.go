@@ -38,7 +38,7 @@ func sqlFile(content string) *fstest.MapFile {
 func TestRun_PostgreSQL(t *testing.T) {
 	ctx := context.Background()
 
-	database, err := sql.Open("pgx", os.Getenv("DATABASE_URL"))
+	database, err := sql.Open("pgx", os.Getenv("OCPP_DATABASE_URL"))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -53,10 +53,10 @@ func TestRun_PostgreSQL(t *testing.T) {
 	src := migrate.Source{
 		FS: fstest.MapFS{
 			"0001_create.up.sql": sqlFile(
-				"CREATE TABLE migrate_test.thing (id int)",
+				"CREATE TABLE thing (id int)",
 			),
 			"0002_insert.up.sql": sqlFile(
-				"INSERT INTO migrate_test.thing VALUES (1)",
+				"INSERT INTO thing VALUES (1)",
 			),
 		},
 		Schema: "migrate_test",

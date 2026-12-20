@@ -16,12 +16,12 @@ import (
 var errFake = errors.New("fake database failure")
 
 // fakeDB is an in-memory stand-in for PostgreSQL. It records every
-// statement and answers the query for applied versions. Its fields tell it
+// statement and answers the query for applied migrations. Its fields tell it
 // where to fail.
 type fakeDB struct {
 	failOn       string
 	log          []string
-	versions     []driver.Value
+	records      [][]driver.Value
 	mu           sync.Mutex
 	failOpen     bool
 	failBegin    bool
@@ -31,12 +31,12 @@ type fakeDB struct {
 }
 
 // newFakeDB returns a fake database that fails nowhere and holds the given
-// applied versions.
-func newFakeDB(versions ...driver.Value) *fakeDB {
+// schema_migration rows, each a version and a name.
+func newFakeDB(records ...[]driver.Value) *fakeDB {
 	return &fakeDB{
 		failOn:       "",
 		log:          nil,
-		versions:     versions,
+		records:      records,
 		mu:           sync.Mutex{},
 		failOpen:     false,
 		failBegin:    false,
@@ -176,19 +176,19 @@ func (s *fakeStmt) Query([]driver.Value) (driver.Rows, error) {
 	s.db.record(s.query)
 
 	return &fakeRows{
-		values: append([]driver.Value(nil), s.db.versions...),
+		values: append([][]driver.Value(nil), s.db.records...),
 		next:   none,
 		fail:   s.db.failRows,
 	}, nil
 }
 
 type fakeRows struct {
-	values []driver.Value
+	values [][]driver.Value
 	next   int
 	fail   bool
 }
 
-func (*fakeRows) Columns() []string { return []string{"version"} }
+func (*fakeRows) Columns() []string { return []string{"version", "name"} }
 func (*fakeRows) Close() error      { return nil }
 
 func (r *fakeRows) Next(dest []driver.Value) error {
@@ -200,7 +200,7 @@ func (r *fakeRows) Next(dest []driver.Value) error {
 		return io.EOF
 	}
 
-	dest[none] = r.values[r.next]
+	copy(dest, r.values[r.next])
 	r.next++
 
 	return nil

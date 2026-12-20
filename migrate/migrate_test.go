@@ -20,6 +20,8 @@ const (
 	addColumn    = "ALTER TABLE a ADD b int"
 	migrationLen = 2
 	unlock       = "unlock"
+	firstName    = "create_station"
+	begin        = "BEGIN"
 	decimal      = 10
 	noVersion    = 0
 	regularFile  = fs.FileMode(0)
@@ -52,6 +54,11 @@ func twoMigrations() fstest.MapFS {
 	}
 }
 
+// record is a schema_migration row.
+func record(version int64, name string) []driver.Value {
+	return []driver.Value{version, name}
+}
+
 func source(files fs.FS) Source {
 	return Source{FS: files, Schema: schema}
 }
@@ -72,7 +79,7 @@ func TestRead_OrdersByVersion(t *testing.T) {
 	}
 
 	want := []Migration{
-		{Name: "create_station", SQL: createTable, Version: firstVersion},
+		{Name: firstName, SQL: createTable, Version: firstVersion},
 		{Name: "add_column", SQL: addColumn, Version: migrationLen},
 	}
 	if !slices.Equal(got, want) {
@@ -171,7 +178,7 @@ func TestRead_FileSystemErrors(t *testing.T) {
 func TestRun_AppliesMissingMigrations(t *testing.T) {
 	t.Parallel()
 
-	database := newFakeDB(int64(firstVersion))
+	database := newFakeDB(record(firstVersion, firstName))
 
 	err := Run(context.Background(), database.open(t), source(twoMigrations()))
 	if err != nil {
@@ -184,8 +191,9 @@ func TestRun_AppliesMissingMigrations(t *testing.T) {
 		"CREATE TABLE IF NOT EXISTS ocpp.schema_migration (" +
 			"version integer PRIMARY KEY, name text NOT NULL, " +
 			"applied_at timestamptz NOT NULL DEFAULT now())",
-		"SELECT version FROM ocpp.schema_migration",
-		"BEGIN",
+		"SELECT version, name FROM ocpp.schema_migration",
+		begin,
+		"SET LOCAL search_path TO ocpp",
 		addColumn,
 		"INSERT INTO ocpp.schema_migration (version, name) " +
 			"VALUES ($1, $2)[2 add_column]",
@@ -200,14 +208,17 @@ func TestRun_AppliesMissingMigrations(t *testing.T) {
 func TestRun_NothingToApply(t *testing.T) {
 	t.Parallel()
 
-	database := newFakeDB(int64(migrationLen), int64(firstVersion))
+	database := newFakeDB(
+		record(migrationLen, "add_column"),
+		record(firstVersion, firstName),
+	)
 
 	err := Run(context.Background(), database.open(t), source(twoMigrations()))
 	if err != nil {
 		t.Fatalf("Run: unexpected error %v", err)
 	}
 
-	if slices.Contains(database.statements(), "BEGIN") {
+	if slices.Contains(database.statements(), begin) {
 		t.Error("Run began a transaction with nothing to apply")
 	}
 }
@@ -234,7 +245,7 @@ func TestRun_UnknownVersion(t *testing.T) {
 	t.Parallel()
 
 	for _, version := range []int64{migrationLen + firstVersion, noVersion} {
-		database := newFakeDB(version)
+		database := newFakeDB(record(version, firstName))
 
 		err := Run(
 			context.Background(), database.open(t), source(twoMigrations()),
@@ -248,6 +259,21 @@ func TestRun_UnknownVersion(t *testing.T) {
 		if !slices.Contains(got, lockStatement(unlock)) {
 			t.Errorf("Run did not release the lock: %q", got)
 		}
+	}
+}
+
+func TestRun_ChangedMigration(t *testing.T) {
+	t.Parallel()
+
+	database := newFakeDB(record(firstVersion, "renamed"))
+
+	err := Run(context.Background(), database.open(t), source(twoMigrations()))
+	if !errors.Is(err, ErrChangedMigration) {
+		t.Fatalf("Run: error %v, want ErrChangedMigration", err)
+	}
+
+	if slices.Contains(database.statements(), begin) {
+		t.Error("Run applied a migration after a changed one")
 	}
 }
 
@@ -277,9 +303,10 @@ func TestRun_DatabaseErrors(t *testing.T) {
 		"unlock":        func(db *fakeDB) { db.failOn = "pg_advisory_unlock" },
 		"create schema": func(db *fakeDB) { db.failOn = "CREATE SCHEMA" },
 		"query record":  func(db *fakeDB) { db.failOn = "SELECT version" },
+		"search path":   func(db *fakeDB) { db.failOn = "search_path" },
 		"read rows":     func(db *fakeDB) { db.failRows = true },
 		"scan row": func(db *fakeDB) {
-			db.versions = []driver.Value{"not a number"}
+			db.records = [][]driver.Value{{"not a number", firstName}}
 		},
 		"begin":         func(db *fakeDB) { db.failBegin = true },
 		"insert record": func(db *fakeDB) { db.failOn = "INSERT INTO" },
