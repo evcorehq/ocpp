@@ -70,9 +70,12 @@ while IFS= read -r -d '' file; do
     s/__PACKAGE__/$ENV{PACKAGE}/g;
     s/__SUMMARY__/$ENV{SUMMARY}/g;
   ' "${rel}" >"${out}"
-  if [[ -x "${rel}" ]]; then
-    chmod +x "${out}"
-  fi
+  # The shared folder can report every file as executable, so set the modes
+  # here: scripts are 755, every other file is 644.
+  case "${rel}" in
+    scripts/*.sh) chmod 755 "${out}" ;;
+    *) chmod 644 "${out}" ;;
+  esac
   echo "wrote ${rel%.tmpl}"
 done < <(find . -type f -print0 | sort -z)
 
