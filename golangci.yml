@@ -34,9 +34,8 @@ linters:
     - gomodguard_v2
   settings:
     exhaustruct_v5:
-      # TEMPLATE: list here the value types of the primitive libraries whose
-      # zero value is a test input on purpose, for example
-      # '^github\.com/evcorehq/ocpp16types\.(Integer|DateTime)$'.
+      # No type is listed yet: the core uses no primitive value type whose
+      # zero value is a test input on purpose.
       allow-empty-patterns: []
     wsl_v5:
       allow-first-in-block: true
@@ -84,14 +83,21 @@ linters:
           allow:
             - $gostd
             - github.com/evcorehq/ocpp
-            # TEMPLATE: add the evcorehq pieces and the outside modules this
-            # repository may import, for example:
-            # - github.com/evcorehq/ocppcore
-            # - github.com/evcorehq/ocpp16types
-            # - github.com/coder/websocket
-            # - google.golang.org/grpc
-            # - google.golang.org/protobuf
-            # - github.com/jackc/pgx/v5
+            # The pieces the core composes (plan, "Repositories and
+            # modules": every piece except ocppj-ws and the gateway).
+            # ocppsecurity joins in M2.
+            - github.com/evcorehq/ocppcore
+            - github.com/evcorehq/ocppapi
+            - github.com/evcorehq/ocpp16
+            - github.com/evcorehq/ocpp201
+            - github.com/evcorehq/ocpp21
+            # gRPC and protobuf for the APIs (ADR 0014, ADR 0016).
+            - google.golang.org/grpc
+            - google.golang.org/protobuf
+            # REST through grpc-gateway (ADR 0014).
+            - github.com/grpc-ecosystem/grpc-gateway/v2
+            # The PostgreSQL driver, behind database/sql (ADR 0020).
+            - github.com/jackc/pgx/v5
   exclusions:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax
