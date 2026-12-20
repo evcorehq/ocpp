@@ -270,18 +270,22 @@ Convention over configuration needs a closed list. These are all the settings
 never protocol behaviour. This table is the single source for the names: every
 program reads its settings from these environment variables.
 
-| Setting                              | Environment variable          | Program | Required | Purpose                                                                                                             |
-| ------------------------------------ | ----------------------------- | ------- | -------- | ------------------------------------------------------------------------------------------------------------------- |
-| Database URL                         | `OCPP_DATABASE_URL`           | Both    | Yes      | PostgreSQL 19 or later. Migrations run on start. It also carries the queue unless a queue URL is set.               |
-| Queue URL                            | `OCPP_QUEUE_URL`              | Both    | No       | NATS JetStream or Kafka for the link between gateway and core, and for events. Empty: the queue runs in PostgreSQL. |
-| API listener address                 | `OCPP_API_LISTEN_ADDRESS`     | Core    | No       | gRPC, REST and MCP for the CSMS.                                                                                    |
-| Decider address                      | `OCPP_DECIDER_ADDRESS`        | Core    | No       | The Decider service of the CSMS. Empty: the engine sends the spec fallback.                                         |
-| Station listener address             | `OCPP_STATION_LISTEN_ADDRESS` | Gateway | No       | Where stations connect.                                                                                             |
-| TLS certificate                      | `OCPP_TLS_CERT_FILE`          | Gateway | No       | With the key, turns on wss, for security profiles 2 and 3.                                                          |
-| TLS key                              | `OCPP_TLS_KEY_FILE`           | Gateway | No       | The key of the TLS certificate.                                                                                     |
-| Trusted CA certificates for stations | `OCPP_STATION_CA_FILE`        | Gateway | No       | Turns on security profile 3 (client certificates). The file may hold more than one CA, for migrations.              |
-| Log level                            | `OCPP_LOG_LEVEL`              | Both    | No       | Operations only.                                                                                                    |
-| Telemetry endpoint                   | `OCPP_TELEMETRY_ENDPOINT`     | Both    | No       | Operations only.                                                                                                    |
+| Setting                              | Environment variable          | Program | Required | Purpose                                                                                                                                  |
+| ------------------------------------ | ----------------------------- | ------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Database URL                         | `OCPP_DATABASE_URL`           | Both    | Yes      | PostgreSQL 19 or later. Migrations run on start. It also carries the queue unless a queue URL is set.                                    |
+| Queue URL                            | `OCPP_QUEUE_URL`              | Both    | No       | NATS JetStream or Kafka for the link between gateway and core, and for events. Empty: the queue runs in PostgreSQL.                      |
+| API listener address                 | `OCPP_API_LISTEN_ADDRESS`     | Core    | No       | gRPC, REST and MCP for the CSMS.                                                                                                         |
+| Decider address                      | `OCPP_DECIDER_ADDRESS`        | Core    | No       | The Decider service of the CSMS. Empty: the engine sends the spec fallback.                                                              |
+| Station listener address             | `OCPP_STATION_LISTEN_ADDRESS` | Gateway | No       | Where stations connect.                                                                                                                  |
+| TLS certificate                      | `OCPP_TLS_CERT_FILE`          | Gateway | No       | With the key, turns on wss, for security profiles 2 and 3.                                                                               |
+| TLS key                              | `OCPP_TLS_KEY_FILE`           | Gateway | No       | The key of the TLS certificate.                                                                                                          |
+| Trusted CA certificates for stations | `OCPP_STATION_CA_FILE`        | Gateway | No       | Turns on security profile 3 (client certificates). The file may hold more than one CA, for migrations.                                   |
+| Gateway node id                      | `OCPP_GATEWAY_ID`             | Gateway | No       | Proposal: the name of this gateway node on the queue, matched by `gateway_id` in the gateway contract's Connect. Default: the host name. |
+| Log level                            | `OCPP_LOG_LEVEL`              | Both    | No       | Operations only.                                                                                                                         |
+| Telemetry endpoint                   | `OCPP_TELEMETRY_ENDPOINT`     | Both    | No       | Operations only.                                                                                                                         |
+
+Proposal: `OCPP_GATEWAY_ID` comes from the gateway program (ocpp-gateway#2). If
+it is confirmed, a new ADR adds it to the closed list of ADR 0022.
 
 Values that the spec leaves to the CSMS are not settings. The heartbeat interval
 and the retry interval of BootNotification come from the Decider's answer. The

@@ -87,13 +87,13 @@ jobs:
           path: reports
           retention-days: 7
 
-  # TEMPLATE SWITCH, off by default. A repository with PostgreSQL tests
-  # (build tag "postgres") turns this job on: change "if: false" to
-  # "if: true". The job starts PostgreSQL 19, the only database the engine
-  # supports, and runs every test with the postgres tag against it.
+  # TEMPLATE SWITCH, on in this repository: the migration runner and the
+  # core program have PostgreSQL tests (build tag "postgres"). The job
+  # starts PostgreSQL 19, the only database the engine supports, and runs
+  # every test with the postgres tag against it.
   postgres:
     name: PostgreSQL 19 tests
-    if: false
+    if: true
     runs-on: ubuntu-latest
     permissions:
       contents: read

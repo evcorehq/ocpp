@@ -8,6 +8,23 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Features
+
+- Add the core program `cmd/ocpp`: it reads the settings, runs the
+  migrations and waits for a signal to stop. Add its `Dockerfile`.
+- Add package `settings`: the core settings from the `OCPP_*` environment
+  variables, with `ErrMissing` and `ErrInvalid`.
+- Add package `migrate`: `Read` and `Run` apply plain SQL migrations per
+  PostgreSQL schema, each in a transaction with the schema first in the
+  search path, under an advisory lock. `Run` fails with
+  `ErrUnknownVersion` or `ErrChangedMigration` when the record does not
+  match the source.
+- Add package `migrations` with the first migration of the core:
+  `ocpp.station`, keyed by the identity in lower case.
+- Add package `registry`: `Station`, the `Store` port, `ErrUnknownStation`
+  and the in-memory store `Memory`. Identities compare without regard to
+  case.
+
 ### Build System
 
 - Add the shared tooling of the evcore Go repositories: CI (lint, tests with
