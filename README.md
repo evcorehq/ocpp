@@ -71,8 +71,8 @@ docker run -e OCPP_DATABASE_URL=postgres://ocpp@db:5432/ocpp ocpp
 | --- | --- |
 | [`cmd/ocpp`](cmd/ocpp) | The core program: reads the settings, runs the migrations |
 | [`settings`](settings) | The core settings, read from `OCPP_*` environment variables |
-| [`migrate`](migrate) | The migration runner: plain SQL files, one PostgreSQL schema per piece, an advisory lock |
-| [`migrations`](migrations) | The SQL migrations of the core's own tables (schema `ocpp`) |
+| [`migrate`](migrate) | The migration runner: plain SQL files, one record per source, an advisory lock |
+| [`migrations`](migrations) | The SQL migrations of the shared data model of every OCPP version |
 | [`registry`](registry) | The station registry: the `Store` port and an in-memory store |
 
 ## Dependencies

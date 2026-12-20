@@ -34,8 +34,9 @@ type Station struct {
 	// The registry compares identities without regard to case: "CS001"
 	// and "cs001" are one station. In OCPP 2.0.1 and 2.1 the identity is
 	// an identifierString, which is case-insensitive (Part 2, primitive
-	// datatypes). OCPP 1.6 states no case rule. Proposal: 1.6 follows the
-	// same rule, so one registry serves every version.
+	// datatypes). OCPP 1.6 states no case rule, so 1.6 follows the same
+	// rule: one registry serves every version, and a station keeps its
+	// identity when it moves from 1.6 to 2.x.
 	Identity string
 	// Subprotocol is the websocket subprotocol of the station's last
 	// connection, for example "ocpp1.6", "ocpp2.0.1" or "ocpp2.1". It

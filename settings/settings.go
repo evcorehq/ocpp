@@ -35,8 +35,8 @@ const (
 // DefaultAPIListenAddress is the API listener address when
 // OCPP_API_LISTEN_ADDRESS is empty.
 //
-// Proposal: port 8080 on every interface, the common default of HTTP
-// services. Not yet confirmed.
+// It is port 8080 on every interface, the common default of HTTP
+// services. Stations connect to the gateway, on port 9000 by default.
 const DefaultAPIListenAddress = ":8080"
 
 // ErrMissing reports that a required setting is empty.

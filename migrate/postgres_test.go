@@ -45,7 +45,8 @@ func TestRun_PostgreSQL(t *testing.T) {
 
 	t.Cleanup(func() {
 		_, _ = database.ExecContext(
-			ctx, "DROP SCHEMA IF EXISTS migrate_test CASCADE",
+			ctx, "DROP TABLE IF EXISTS migrate_thing; "+
+				"DELETE FROM schema_migration WHERE source = 'migratetest'",
 		)
 		_ = database.Close()
 	})
@@ -53,13 +54,13 @@ func TestRun_PostgreSQL(t *testing.T) {
 	src := migrate.Source{
 		FS: fstest.MapFS{
 			"0001_create.up.sql": sqlFile(
-				"CREATE TABLE thing (id int)",
+				"CREATE TABLE migrate_thing (id int)",
 			),
 			"0002_insert.up.sql": sqlFile(
-				"INSERT INTO thing VALUES (1)",
+				"INSERT INTO migrate_thing VALUES (1)",
 			),
 		},
-		Schema: "migrate_test",
+		Name: "migratetest",
 	}
 
 	// The second run must find nothing to apply.
@@ -73,8 +74,9 @@ func TestRun_PostgreSQL(t *testing.T) {
 	var things, records int
 
 	err = database.QueryRowContext(ctx,
-		"SELECT (SELECT count(*) FROM migrate_test.thing), "+
-			"(SELECT count(*) FROM migrate_test.schema_migration)",
+		"SELECT (SELECT count(*) FROM migrate_thing), "+
+			"(SELECT count(*) FROM schema_migration "+
+			"WHERE source = 'migratetest')",
 	).Scan(&things, &records)
 	if err != nil {
 		t.Fatalf("count: %v", err)
