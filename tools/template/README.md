@@ -63,6 +63,7 @@ here first, then in every repository, in the same way.
 | `.github/workflows/ci.yml` | Module hygiene, tests with the race detector on oldstable and stable Go, PostgreSQL 19 job (off by default), golangci-lint v2.15.0, go vet (also 386), docs smoke and Markdown lint, API diff, and one "Required checks" job |
 | `.github/workflows/weekly.yml` | Tests on Linux, macOS and Windows; fuzz and bench suites if present |
 | `.github/workflows/weekly-security.yml` | govulncheck and `go mod verify` |
+| `.github/workflows/dependency-review.yml` | Dependency Review on each pull request; needs the dependency graph on |
 | `.github/workflows/release.yml` | On a `v*` tag: checks the tag is annotated and signed by a GPG key of `https://github.com/aasanchez.gpg`, then publishes the release notes from `CHANGELOG.md` |
 | `.github/workflows/goreportcard.yml` | Refreshes Go Report Card on a tag |
 | `.github/dependabot.yml`, `pull_request_template.md`, `ISSUE_TEMPLATE/` | Dependency updates, PR checklist, issue forms |
@@ -84,8 +85,7 @@ here first, then in every repository, in the same way.
 - New "PostgreSQL 19 tests" CI job, off by default.
 - The API diff job and `release.sh` read the module path from `go.mod`.
 - `test-fuzz` and `test-bench` skip when the suite is missing.
-- Removed: the Dependency Review workflow (it fails with 403 on the new
-  repositories; a follow-up after M0), Codecov upload and `codecov.yml`,
+- Removed: Codecov upload and `codecov.yml`,
   the codec generator rules, the `exhaustruct` and `depguard` lists of
   ocpp21j, and the `testdata` ignore rule.
 - `wrapcheck` skips the errors of all six OCPP primitive libraries.
