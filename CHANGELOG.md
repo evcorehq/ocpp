@@ -35,7 +35,7 @@ with the section names of Conventional Changelog. The project follows
 
 - Add the engine design (`docs/design.md`) and its architecture decision
   records 0001 to 0028 (`docs/adr/`). ADR 0027 (one shared data model for
-  every OCPP version, owned by the core) and ADR 0028 (setting `OCPP_GATEWAY_ID`) are accepted. The
-  default API address is `:8080`, and the station address of the gateway is
-  `:9000`. OCPP 1.6 station identities compare without regard to case, as in
-  OCPP 2.0.1 and 2.1.
+  every OCPP version, owned by the core) and ADR 0028 (setting
+  `OCPP_GATEWAY_ID`) are accepted. The default API address is `:8080`, and
+  the station address of the gateway is `:9000`. OCPP 1.6 station identities
+  compare without regard to case, as in OCPP 2.0.1 and 2.1.
