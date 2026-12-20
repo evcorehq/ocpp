@@ -1,19 +1,19 @@
 // Package migrate applies plain SQL migrations to PostgreSQL on start.
 //
 // The core runs the migrations of every piece it composes when it starts
-// (docs/adr/0020). Each piece keeps its tables in its own PostgreSQL schema
-// (docs/adr/0027, Proposal) and ships its migrations as a [Source]: the
-// schema name and a file system that holds one file per migration.
+// (docs/adr/0020). All tables live in one PostgreSQL schema, the first
+// one in the search path of the connection, normally public, with plain
+// names (docs/adr/0027). Each piece ships its migrations as a [Source]: a
+// name and a file system that holds one file per migration.
 //
 // A migration file is named NNNN_name.up.sql: a version number of four or
 // more digits, an underscore, a short name in lower case and the suffix
 // .up.sql. Versions start at 1 and have no gap. A migration never changes
 // once released: a change is a new migration.
 //
-// [Run] records each applied migration, by version and name, in the table
-// schema_migration of the source's schema. It applies the missing ones in
-// order, each in its own transaction with the source's schema first in the
-// search path, so a migration file uses plain table names. It refuses to
+// [Run] records each applied migration, by source, version and name, in
+// the table schema_migration. It applies
+// the missing ones in order, each in its own transaction. It refuses to
 // run when a recorded name differs from the file's name. It holds a
 // PostgreSQL advisory lock for the whole run, so two core instances that
 // start at once never migrate together.
@@ -53,11 +53,11 @@ const lockKey int64 = 0x6f6370706d696772
 
 var (
 	fileName   = regexp.MustCompile(`^(\d{4,})_([a-z0-9_]+)\.up\.sql$`)
-	schemaName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+	sourceName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 )
 
-// ErrInvalidSource reports a source that Run cannot apply: a schema name
-// that is not a lower case PostgreSQL identifier, a file whose name does
+// ErrInvalidSource reports a source that Run cannot apply: a name that is
+// not a lower case identifier, a file whose name does
 // not follow NNNN_name.up.sql, or versions with a gap or a repeat.
 var ErrInvalidSource = errors.New("invalid migration source")
 
@@ -74,9 +74,9 @@ var ErrUnknownVersion = errors.New("database has an unknown migration")
 type Source struct {
 	// FS holds the migration files at its root. Other files are ignored.
 	FS fs.FS
-	// Schema is the PostgreSQL schema that holds the piece's tables and
-	// its schema_migration record, for example "ocpp16".
-	Schema string
+	// Name identifies the piece in the record table schema_migration, for
+	// example "ocppcore". It is a lower case identifier.
+	Name string
 }
 
 // Migration is one migration file.
@@ -90,13 +90,13 @@ type Migration struct {
 }
 
 // Read returns the migrations of src in version order. It returns an error
-// that wraps ErrInvalidSource when the schema name, a file name or the
+// that wraps ErrInvalidSource when the name, a file name or the
 // sequence of versions is wrong.
 func Read(src Source) ([]Migration, error) {
-	if !schemaName.MatchString(src.Schema) {
+	if !sourceName.MatchString(src.Name) {
 		return nil, fmt.Errorf(
-			"%w: schema %q is not a lower case identifier",
-			ErrInvalidSource, src.Schema,
+			"%w: name %q is not a lower case identifier",
+			ErrInvalidSource, src.Name,
 		)
 	}
 
@@ -114,7 +114,7 @@ func Read(src Source) ([]Migration, error) {
 		if migration.Version != want {
 			return nil, fmt.Errorf(
 				"%w: %s: version %d found where %d was expected",
-				ErrInvalidSource, src.Schema, migration.Version, want,
+				ErrInvalidSource, src.Name, migration.Version, want,
 			)
 		}
 	}
@@ -126,7 +126,7 @@ func Read(src Source) ([]Migration, error) {
 func readFiles(src Source) ([]Migration, error) {
 	entries, err := fs.ReadDir(src.FS, ".")
 	if err != nil {
-		return nil, fmt.Errorf("read migrations of %s: %w", src.Schema, err)
+		return nil, fmt.Errorf("read migrations of %s: %w", src.Name, err)
 	}
 
 	migrations := []Migration{}
@@ -152,21 +152,21 @@ func readFile(src Source, name string) (Migration, error) {
 	if parts == nil {
 		return Migration{}, fmt.Errorf(
 			"%w: %s: file %q is not named NNNN_name.up.sql",
-			ErrInvalidSource, src.Schema, name,
+			ErrInvalidSource, src.Name, name,
 		)
 	}
 
 	version, err := strconv.Atoi(parts[versionGroup])
 	if err != nil {
 		return Migration{}, fmt.Errorf(
-			"%w: %s: file %q: %w", ErrInvalidSource, src.Schema, name, err,
+			"%w: %s: file %q: %w", ErrInvalidSource, src.Name, name, err,
 		)
 	}
 
 	content, err := fs.ReadFile(src.FS, name)
 	if err != nil {
 		return Migration{}, fmt.Errorf(
-			"read migration %s/%s: %w", src.Schema, name, err,
+			"read migration %s/%s: %w", src.Name, name, err,
 		)
 	}
 
@@ -221,7 +221,7 @@ func apply(
 	plans [][]Migration,
 ) error {
 	for index, src := range sources {
-		err := applySource(ctx, conn, src.Schema, plans[index])
+		err := applySource(ctx, conn, src.Name, plans[index])
 		if err != nil {
 			return err
 		}
@@ -233,32 +233,32 @@ func apply(
 func applySource(
 	ctx context.Context,
 	conn *sql.Conn,
-	schema string,
+	source string,
 	migrations []Migration,
 ) error {
-	err := prepareRecord(ctx, conn, schema)
+	err := prepareRecord(ctx, conn, source)
 	if err != nil {
 		return err
 	}
 
-	applied, err := appliedMigrations(ctx, conn, schema)
+	applied, err := appliedMigrations(ctx, conn, source)
 	if err != nil {
 		return err
 	}
 
-	err = checkKnown(schema, applied, migrations)
+	err = checkKnown(source, applied, migrations)
 	if err != nil {
 		return err
 	}
 
-	return applyPending(ctx, conn, schema, migrations, applied)
+	return applyPending(ctx, conn, source, migrations, applied)
 }
 
 // applyPending applies, in order, each migration that is not applied yet.
 func applyPending(
 	ctx context.Context,
 	conn *sql.Conn,
-	schema string,
+	source string,
 	migrations []Migration,
 	applied map[int]string,
 ) error {
@@ -268,7 +268,7 @@ func applyPending(
 			continue
 		}
 
-		err := applyOne(ctx, conn, schema, migration)
+		err := applyOne(ctx, conn, source, migration)
 		if err != nil {
 			return err
 		}
@@ -281,7 +281,7 @@ func applyPending(
 // database holds a version that the source does not have, and one that
 // wraps ErrChangedMigration when a recorded name differs from the file's.
 func checkKnown(
-	schema string,
+	source string,
 	applied map[int]string,
 	migrations []Migration,
 ) error {
@@ -289,7 +289,7 @@ func checkKnown(
 		if version < firstVersion || version > len(migrations) {
 			return fmt.Errorf(
 				"migrate %s: version %d: %w",
-				schema, version, ErrUnknownVersion,
+				source, version, ErrUnknownVersion,
 			)
 		}
 
@@ -298,7 +298,7 @@ func checkKnown(
 			return fmt.Errorf(
 				"migrate %s: version %d is %q in the database, %q in the "+
 					"source: %w",
-				schema, version, name, file, ErrChangedMigration,
+				source, version, name, file, ErrChangedMigration,
 			)
 		}
 	}
@@ -306,21 +306,22 @@ func checkKnown(
 	return nil
 }
 
-// prepareRecord creates the schema and its schema_migration table.
-func prepareRecord(ctx context.Context, conn *sql.Conn, schema string) error {
-	statements := []string{
-		"CREATE SCHEMA IF NOT EXISTS " + schema,
-		"CREATE TABLE IF NOT EXISTS " + schema + ".schema_migration (" +
-			"version integer PRIMARY KEY, " +
-			"name text NOT NULL, " +
-			"applied_at timestamptz NOT NULL DEFAULT now())",
-	}
+// recordTable is the table that records the applied migrations of every
+// source.
+const recordTable = "schema_migration"
 
-	for _, statement := range statements {
-		_, err := conn.ExecContext(ctx, statement)
-		if err != nil {
-			return fmt.Errorf("migrate %s: prepare record: %w", schema, err)
-		}
+// prepareRecord creates the record table.
+func prepareRecord(ctx context.Context, conn *sql.Conn, source string) error {
+	_, err := conn.ExecContext(ctx,
+		"CREATE TABLE IF NOT EXISTS "+recordTable+" ("+
+			"source text NOT NULL, "+
+			"version integer NOT NULL, "+
+			"name text NOT NULL, "+
+			"applied_at timestamptz NOT NULL DEFAULT now(), "+
+			"PRIMARY KEY (source, version))",
+	)
+	if err != nil {
+		return fmt.Errorf("migrate %s: prepare record: %w", source, err)
 	}
 
 	return nil
@@ -330,15 +331,13 @@ func prepareRecord(ctx context.Context, conn *sql.Conn, schema string) error {
 func appliedMigrations(
 	ctx context.Context,
 	conn *sql.Conn,
-	schema string,
+	source string,
 ) (map[int]string, error) {
-	// Read checks the schema name, so it is a plain identifier.
-	query := "SELECT version, name FROM " + //nolint:gosec // see above
-		schema + ".schema_migration"
-
-	rows, err := conn.QueryContext(ctx, query)
+	rows, err := conn.QueryContext(ctx,
+		"SELECT version, name FROM "+recordTable+" WHERE source = $1", source,
+	)
 	if err != nil {
-		return nil, fmt.Errorf(readRecordFailed, schema, err)
+		return nil, fmt.Errorf(readRecordFailed, source, err)
 	}
 	defer rows.Close() //nolint:errcheck // rows.Err reports read failures
 
@@ -352,7 +351,7 @@ func appliedMigrations(
 
 		err := rows.Scan(&version, &name)
 		if err != nil {
-			return nil, fmt.Errorf(readRecordFailed, schema, err)
+			return nil, fmt.Errorf(readRecordFailed, source, err)
 		}
 
 		applied[version] = name
@@ -360,7 +359,7 @@ func appliedMigrations(
 
 	err = rows.Err()
 	if err != nil {
-		return nil, fmt.Errorf(readRecordFailed, schema, err)
+		return nil, fmt.Errorf(readRecordFailed, source, err)
 	}
 
 	return applied, nil
@@ -369,11 +368,11 @@ func appliedMigrations(
 func applyOne(
 	ctx context.Context,
 	conn *sql.Conn,
-	schema string,
+	source string,
 	migration Migration,
 ) error {
 	label := fmt.Sprintf(
-		"%s %04d_%s", schema, migration.Version, migration.Name,
+		"%s %04d_%s", source, migration.Version, migration.Name,
 	)
 
 	transaction, err := conn.BeginTx(ctx, nil)
@@ -381,23 +380,12 @@ func applyOne(
 		return fmt.Errorf("migrate %s: begin: %w", label, err)
 	}
 
-	// The migration runs with the source's schema first in the search
-	// path, so its files use plain table names. Read checks the schema
-	// name, so it is a plain identifier.
-	_, err = transaction.ExecContext(
-		ctx, "SET LOCAL search_path TO "+schema,
-	)
+	_, err = transaction.ExecContext(ctx, migration.SQL)
 	if err == nil {
-		_, err = transaction.ExecContext(ctx, migration.SQL)
-	}
-
-	if err == nil {
-		// Read checks the schema name, so it is a plain identifier.
-		insert := "INSERT INTO " + //nolint:gosec // see the line above
-			schema + ".schema_migration (version, name) VALUES ($1, $2)"
-
-		_, err = transaction.ExecContext(
-			ctx, insert, migration.Version, migration.Name,
+		_, err = transaction.ExecContext(ctx,
+			"INSERT INTO "+recordTable+
+				" (source, version, name) VALUES ($1, $2, $3)",
+			source, migration.Version, migration.Name,
 		)
 	}
 

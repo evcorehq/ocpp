@@ -20,5 +20,6 @@ version was fixed and the database also became the default queue.
 
 - The engine does not use the two features pulled from PostgreSQL 19: property
   graph queries and turning checksums on without a restart.
-- Each version engine's PostgreSQL adapter is a sub-package, so an embedder that
-  uses the in-memory store does not import a driver.
+- The PostgreSQL adapters of the shared data model live in evcorehq/ocpp
+  ([ADR 0027](0027-shared-data-model.md)), so an embedder of a version engine
+  that uses the in-memory store does not import a driver.

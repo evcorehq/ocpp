@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	schema       = "ocpp"
+	name         = "ocpp"
 	firstFile    = "0001_a.up.sql"
 	createTable  = "CREATE TABLE a (id int)"
 	addColumn    = "ALTER TABLE a ADD b int"
@@ -60,7 +60,7 @@ func record(version int64, name string) []driver.Value {
 }
 
 func source(files fs.FS) Source {
-	return Source{FS: files, Schema: schema}
+	return Source{FS: files, Name: name}
 }
 
 func lockStatement(verb string) string {
@@ -96,11 +96,11 @@ func TestRead_Empty(t *testing.T) {
 	}
 }
 
-func TestRead_InvalidSchema(t *testing.T) {
+func TestRead_InvalidName(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"Ocpp", "a.b", "", "1ocpp"} {
-		_, err := Read(Source{FS: fstest.MapFS{}, Schema: name})
+		_, err := Read(Source{FS: fstest.MapFS{}, Name: name})
 		if !errors.Is(err, ErrInvalidSource) {
 			t.Errorf("Read(%q): error %v, want ErrInvalidSource", name, err)
 		}
@@ -187,16 +187,16 @@ func TestRun_AppliesMissingMigrations(t *testing.T) {
 
 	want := []string{
 		lockStatement("lock"),
-		"CREATE SCHEMA IF NOT EXISTS ocpp",
-		"CREATE TABLE IF NOT EXISTS ocpp.schema_migration (" +
-			"version integer PRIMARY KEY, name text NOT NULL, " +
-			"applied_at timestamptz NOT NULL DEFAULT now())",
-		"SELECT version, name FROM ocpp.schema_migration",
+		"CREATE TABLE IF NOT EXISTS schema_migration (" +
+			"source text NOT NULL, version integer NOT NULL, " +
+			"name text NOT NULL, " +
+			"applied_at timestamptz NOT NULL DEFAULT now(), " +
+			"PRIMARY KEY (source, version))",
+		"SELECT version, name FROM schema_migration WHERE source = $1",
 		begin,
-		"SET LOCAL search_path TO ocpp",
 		addColumn,
-		"INSERT INTO ocpp.schema_migration (version, name) " +
-			"VALUES ($1, $2)[2 add_column]",
+		"INSERT INTO schema_migration (source, version, name) " +
+			"VALUES ($1, $2, $3)[ocpp 2 add_column]",
 		"COMMIT",
 		lockStatement(unlock),
 	}
@@ -227,7 +227,7 @@ func TestRun_InvalidSourceChangesNothing(t *testing.T) {
 	t.Parallel()
 
 	database := newFakeDB()
-	bad := Source{FS: fstest.MapFS{}, Schema: "Bad"}
+	bad := Source{FS: fstest.MapFS{}, Name: "Bad"}
 
 	err := Run(
 		context.Background(), database.open(t), source(twoMigrations()), bad,
@@ -301,9 +301,9 @@ func TestRun_DatabaseErrors(t *testing.T) {
 		"connect":       func(db *fakeDB) { db.failOpen = true },
 		"lock":          func(db *fakeDB) { db.failOn = "pg_advisory_lock" },
 		"unlock":        func(db *fakeDB) { db.failOn = "pg_advisory_unlock" },
-		"create schema": func(db *fakeDB) { db.failOn = "CREATE SCHEMA" },
+		"create record": func(db *fakeDB) { db.failOn = "CREATE TABLE" },
 		"query record":  func(db *fakeDB) { db.failOn = "SELECT version" },
-		"search path":   func(db *fakeDB) { db.failOn = "search_path" },
+		"migration":     func(db *fakeDB) { db.failOn = "ALTER TABLE" },
 		"read rows":     func(db *fakeDB) { db.failRows = true },
 		"scan row": func(db *fakeDB) {
 			db.records = [][]driver.Value{{"not a number", firstName}}

@@ -1,9 +1,8 @@
-// Package migrations holds the SQL migrations of the core's own tables.
+// Package migrations holds the SQL migrations of the engine's tables.
 //
-// The core keeps its tables in the PostgreSQL schema "ocpp"
-// (docs/adr/0027, Proposal). The core program runs these migrations on
-// start, with package migrate, before the migrations of the version
-// engines.
+// The core owns one data model for every OCPP version (docs/adr/0027):
+// one PostgreSQL schema, plain table names, no version prefix. The core
+// program runs these migrations on start, with package migrate.
 package migrations
 
 import (
@@ -12,13 +11,13 @@ import (
 	"github.com/evcorehq/ocpp/migrate"
 )
 
-// Schema is the PostgreSQL schema of the core's tables.
-const Schema = "ocpp"
+// Name identifies the core's migrations in the record table.
+const Name = "ocpp"
 
 //go:embed *.up.sql
 var files embed.FS
 
 // Source returns the core's migrations, ready for migrate.Run.
 func Source() migrate.Source {
-	return migrate.Source{FS: files, Schema: Schema}
+	return migrate.Source{FS: files, Name: Name}
 }

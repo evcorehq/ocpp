@@ -13,8 +13,8 @@ play needs migrations that run by themselves
 
 - All SQL is written by hand in `.sql` files. sqlc generates the Go code. No
   ORM.
-- Each version repository keeps its queries and migrations in its PostgreSQL
-  adapter sub-package.
+- evcorehq/ocpp keeps the queries and migrations of the shared data model of
+  all versions ([ADR 0027](0027-shared-data-model.md)).
 - Migrations are plain SQL files, embedded in the core binary and run on start
   by a small runner built on the standard library.
 - pgx is the PostgreSQL driver, used behind database/sql.
