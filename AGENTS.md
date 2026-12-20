@@ -1,0 +1,133 @@
+# AGENTS.md
+
+This file is for people and coding agents who change `ocpp`. It lists
+the tools you need, the commands to run and the rules of the project.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains the pull request process.
+
+## What this repository is
+
+`ocpp` composes the evcore OCPP engine: the core program, its settings,
+the station registry and the migration runner.
+
+What belongs here:
+
+- The core program under `cmd/ocpp`, and its settings. The settings list is
+  closed: [docs/design.md](docs/design.md#settings) holds it, with the
+  environment variable names. A new setting needs an ADR.
+- The migration runner, standard library only, with embedded SQL.
+- The station registry, a public package.
+- The gateway contract server and the Administration API server.
+- The engine's design ([docs/design.md](docs/design.md)) and its
+  architecture decision records ([docs/adr/](docs/adr/README.md)).
+
+What belongs to another piece:
+
+- OCPP-J session mechanics (pending CALLs, timeouts):
+  [ocppcore](https://github.com/evcorehq/ocppcore).
+- Message handling, domain, store and Decider ports of each version:
+  [ocpp16](https://github.com/evcorehq/ocpp16),
+  [ocpp201](https://github.com/evcorehq/ocpp201),
+  [ocpp21](https://github.com/evcorehq/ocpp21). Do not name an OCPP
+  message here.
+- The websocket: [ocppj-ws](https://github.com/evcorehq/ocppj-ws) and
+  [ocpp-gateway](https://github.com/evcorehq/ocpp-gateway). The core opens
+  no websocket.
+- Protos and generated API code:
+  [ocppapi](https://github.com/evcorehq/ocppapi).
+- Business answers and idTags: the CSMS, for example
+  [reference-csms](https://github.com/evcorehq/reference-csms).
+- Test-only code: none in the engine. Control adapters live in
+  [ocpp-conformance](https://github.com/evcorehq/ocpp-conformance).
+
+The core holds no state in memory. Keep every session fact in PostgreSQL.
+
+## Terminology
+
+The code uses the words of the OCPP spec. Reading the code should feel like
+reading the spec.
+
+| Spec term | Meaning |
+| --- | --- |
+| CSMS | Charging Station Management System. The engine is its protocol layer, not a CSMS. |
+| Charge Point (1.6), Charging Station (2.x) | The station that connects to the engine. The core calls it a station when the version does not matter. |
+| Charge Point identity, Charging Station identity | The last segment of the websocket URL path (OCPP-J 1.6 and 2.x section 3.1.1). The key of the station registry and of the queue. |
+| Subprotocol | `ocpp1.6`, `ocpp2.0.1` or `ocpp2.1`, negotiated on the websocket upgrade. It picks the version engine. |
+| Security profile | 1, 2 or 3: how a station authenticates (OCPP 1.6 Security Whitepaper, 2.x Part 2 A). |
+| Decider | The service the CSMS implements to give business answers. |
+| Gateway contract | Connect, ConnectResult, Frame, Send, Closed, Close: the messages between gateway and core. |
+
+## Prerequisites
+
+- Go 1.26 or later (the minimum in `go.mod`).
+- `make` and `git`.
+- For `make lint`: [golangci-lint](https://golangci-lint.run/) v2.15.0, the
+  version CI pins. It runs staticcheck, so staticcheck needs no install of
+  its own.
+- For `make lint-md`: [Node.js](https://nodejs.org/), for `npx`. The target
+  runs markdownlint-cli at the version that CI pins.
+- For `make format`: [gci](https://github.com/daixiang0/gci),
+  [gofumpt](https://github.com/mvdan/gofumpt),
+  [golines](https://github.com/segmentio/golines) and
+  [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`).
+- For `make test-postgres`: a PostgreSQL 19 server at `OCPP_DATABASE_URL`.
+
+`make api-diff` and `make release-check` download their tools with `go run`.
+
+## Commands
+
+The `Makefile` is the same in every Go repository of the engine.
+
+| Command | What it does |
+| --- | --- |
+| `make build` | Compile every package, and every command under `./cmd` into `bin/` |
+| `make test` | Unit tests with the race detector and coverage (target: 100%) |
+| `make test-example` | The `Example` functions |
+| `make test-postgres` | All tests with the `postgres` build tag, against `OCPP_DATABASE_URL` |
+| `make test-fuzz` | Fuzzers in `./tests_fuzz` (build tag `fuzz`), if any |
+| `make test-bench` | Benchmarks in `./tests_benchmark` (build tag `bench`), if any |
+| `make test-all` | Lint and every test suite, as before a release |
+| `make lint` | golangci-lint and go vet with every build tag; go vet also with `GOARCH=386`. It fails on any finding |
+| `make lint-md` | markdownlint on every Markdown file. It fails on any finding |
+| `make format` | Format the code |
+| `make api-diff` | Exported API changes compared with `origin/main` |
+| `make release-check` | Exported API changes since the latest release, and the suggested next version |
+
+## Rules
+
+- **Spec first.** Every OCPP rule cites its section, table, requirement id
+  or errata item. When the code and the spec differ, the spec wins. The spec
+  source is the repository `aasanchez/ocpp.md` (`OCPP16.md`, `OCPP201.md`,
+  `OCPP21.md`).
+- **Tie-breaker.** When the spec is not conclusive, follow EVerest
+  (libocpp) and cite it.
+- **Standard library first.** An outside module comes in only when the plan
+  lists it. Add it to `depguard` in `golangci.yml` and to the "Dependencies"
+  table of the README, with its reason. Logging is `log/slog`. Tests use
+  `testing` only: no testify.
+- **One way imports.** Pieces import from the low pieces up to the two
+  programs. No piece imports `ocpp-gateway` or `evcorehq/ocpp`.
+- **Domain code is pure.** Domain packages import only the OCPP primitive
+  libraries. They know no SQL, no gRPC, no queue and no websocket. Stores,
+  queues and APIs are ports, with adapters in their own sub-packages.
+- **Report, do not decide.** A library returns errors. It never panics, logs
+  or exits. Only a `main` package under `./cmd` logs and exits.
+- **Minimal API.** Export only what a caller needs. Weigh every new exported
+  name.
+- **Definition of done.** A change updates the tests, examples, godoc,
+  `doc.go`, README and a line under `Unreleased` in `CHANGELOG.md`, in the
+  same pull request.
+- **Open points.** When the plan leaves a point open that changes an API,
+  stored data or a certification result, write your reading as "Proposal"
+  in the ADR or pull request. Do not settle it alone.
+- **Generated code.** Files from sqlc or buf are generated: change the
+  `.sql` or `.proto` source and generate them again. Do not edit them by
+  hand. golangci-lint skips them.
+- **Branches** follow [Conventional Branch](https://conventionalbranch.org/):
+  `feature/`, `bugfix/`, `hotfix/`, `release/` or `chore/`, then a short
+  description in lower case with hyphens.
+- **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/).
+  Mark a breaking change with `type!:` or a `BREAKING CHANGE:` footer.
+- **No AI attribution** in commits, pull requests, issues, reviews or code
+  comments.
+- **Plain language** (ISO 24495-1) in docs, godoc and error text: lead with
+  the point, short sentences, active voice.
