@@ -81,6 +81,7 @@ here first, then in every repository, in the same way.
 - The API diff job and `release.sh` read the module path from `go.mod`.
 - `test-fuzz` and `test-bench` skip when the suite is missing.
 - Removed: the Dependency Review workflow (it fails with 403 on the new
-  repositories; a follow-up after M0), Codecov upload and `codecov.yml`, the codec generator rules, the
-  `exhaustruct` and `depguard` lists of ocpp21j, the `testdata` ignore rule.
+  repositories; a follow-up after M0), Codecov upload and `codecov.yml`,
+  the codec generator rules, the `exhaustruct` and `depguard` lists of
+  ocpp21j, and the `testdata` ignore rule.
 - `wrapcheck` skips the errors of all six OCPP primitive libraries.
