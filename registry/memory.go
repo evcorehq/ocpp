@@ -3,8 +3,15 @@ package registry
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 )
+
+// key returns the registry key of an identity: the identity in lower
+// case. See [Station.Identity].
+func key(identity string) string {
+	return strings.ToLower(identity)
+}
 
 // Memory is a [Store] in memory, for tests and for projects that embed
 // the engine. The core program itself keeps no state in memory
@@ -18,8 +25,8 @@ type Memory struct {
 
 var _ Store = (*Memory)(nil)
 
-// Station returns the station with the given identity, or an error that
-// wraps ErrUnknownStation.
+// Station returns the station with the given identity, compared without
+// regard to case, or an error that wraps ErrUnknownStation.
 func (m *Memory) Station(
 	ctx context.Context,
 	identity string,
@@ -32,7 +39,7 @@ func (m *Memory) Station(
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
-	station, ok := m.stations[identity]
+	station, ok := m.stations[key(identity)]
 	if !ok {
 		return Station{}, fmt.Errorf(
 			"registry: %q: %w", identity, ErrUnknownStation,
@@ -42,7 +49,8 @@ func (m *Memory) Station(
 	return station, nil
 }
 
-// Save adds the station, or replaces the station with the same identity.
+// Save adds the station, or replaces the station with the same identity,
+// compared without regard to case.
 func (m *Memory) Save(ctx context.Context, station Station) error {
 	err := ctx.Err()
 	if err != nil {
@@ -56,7 +64,7 @@ func (m *Memory) Save(ctx context.Context, station Station) error {
 		m.stations = make(map[string]Station)
 	}
 
-	m.stations[station.Identity] = station
+	m.stations[key(station.Identity)] = station
 
 	return nil
 }

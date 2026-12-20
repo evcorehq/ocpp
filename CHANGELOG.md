@@ -20,9 +20,10 @@ with the section names of Conventional Changelog. The project follows
   `ErrUnknownVersion` or `ErrChangedMigration` when the record does not
   match the source.
 - Add package `migrations` with the first migration of the core:
-  `ocpp.station`.
+  `ocpp.station`, keyed by the identity in lower case.
 - Add package `registry`: `Station`, the `Store` port, `ErrUnknownStation`
-  and the in-memory store `Memory`.
+  and the in-memory store `Memory`. Identities compare without regard to
+  case.
 
 ### Build System
 

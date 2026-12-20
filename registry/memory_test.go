@@ -9,6 +9,8 @@ import (
 )
 
 const (
+	ocpp16        = "ocpp1.6"
+	saveFailed    = "Save: unexpected error %v"
 	identity      = "CS001"
 	stationsCount = 16
 )
@@ -35,11 +37,11 @@ func TestMemory_SaveAndStation(t *testing.T) {
 	var store Memory
 
 	ctx := context.Background()
-	want := station("ocpp1.6", tlsBasicAuth)
+	want := station(ocpp16, tlsBasicAuth)
 
 	err := store.Save(ctx, want)
 	if err != nil {
-		t.Fatalf("Save: unexpected error %v", err)
+		t.Fatalf(saveFailed, err)
 	}
 
 	got, err := store.Station(ctx, identity)
@@ -56,18 +58,41 @@ func TestMemory_SaveReplaces(t *testing.T) {
 	ctx := context.Background()
 	want := station("ocpp2.1", tlsClientCertificate)
 
-	first := station("ocpp1.6", unsecuredBasicAuth)
+	first := station(ocpp16, unsecuredBasicAuth)
 
 	for _, saved := range []Station{first, want} {
 		err := store.Save(ctx, saved)
 		if err != nil {
-			t.Fatalf("Save: unexpected error %v", err)
+			t.Fatalf(saveFailed, err)
 		}
 	}
 
 	got, err := store.Station(ctx, identity)
 	if err != nil || got != want {
 		t.Errorf("Station = %+v, %v; want %+v, nil", got, err, want)
+	}
+}
+
+func TestMemory_IdentityIgnoresCase(t *testing.T) {
+	t.Parallel()
+
+	var store Memory
+
+	ctx := context.Background()
+	want := station("ocpp2.0.1", tlsBasicAuth)
+	want.Identity = "cs001"
+
+	for _, saved := range []Station{station(ocpp16, noProfile), want} {
+		err := store.Save(ctx, saved)
+		if err != nil {
+			t.Fatalf(saveFailed, err)
+		}
+	}
+
+	got, err := store.Station(ctx, identity)
+	if err != nil || got != want {
+		t.Errorf("Station(%q) = %+v, %v; want %+v, nil",
+			identity, got, err, want)
 	}
 }
 
