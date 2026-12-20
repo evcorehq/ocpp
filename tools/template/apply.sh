@@ -36,6 +36,13 @@ if [[ ! -d "${target}" ]]; then
   echo "target directory '${target}' does not exist" >&2
   exit 1
 fi
+# Resolve the target before the script changes into the template folder, so
+# a relative target such as "." means the caller's folder.
+target="$(cd "${target}" && pwd -P)"
+if [[ "${target}" == "$(cd "${src}" && pwd -P)" ]]; then
+  echo "target is the template folder itself; give the clone of the repository" >&2
+  exit 2
+fi
 if [[ ! "${repo}" =~ ^[a-z0-9-]+$ ]]; then
   echo "invalid repo '${repo}': use lower case letters, digits and hyphens" >&2
   exit 2
