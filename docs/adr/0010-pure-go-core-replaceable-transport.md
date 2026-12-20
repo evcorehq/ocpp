@@ -1,7 +1,7 @@
-# ADR 0010: A pure Go core with a replaceable transport
+# 0010. A pure Go core with a replaceable transport
 
-- **Status:** Accepted
-- **Date:** 2026-12-19
+- Status: Accepted
+- Date: 2026-12-19
 
 ## Context
 

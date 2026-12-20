@@ -1,7 +1,7 @@
-# ADR 0027: One PostgreSQL schema per version engine
+# 0027. One PostgreSQL schema per version engine
 
-- **Status:** Proposed
-- **Date:** 2026-12-20
+- Status: Proposal
+- Date: 2026-12-20
 
 ## Context
 

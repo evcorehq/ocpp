@@ -1,7 +1,7 @@
-# ADR 0004: A standalone service, plug and play
+# 0004. A standalone service, plug and play
 
-- **Status:** Accepted
-- **Date:** 2026-12-02
+- Status: Accepted
+- Date: 2026-12-02
 
 ## Context
 

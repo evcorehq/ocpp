@@ -1,7 +1,7 @@
-# ADR 0011: The gateway contract travels over a queue port
+# 0011. The gateway contract travels over a queue port
 
-- **Status:** Accepted
-- **Date:** 2026-12-20
+- Status: Accepted
+- Date: 2026-12-20
 
 ## Context
 

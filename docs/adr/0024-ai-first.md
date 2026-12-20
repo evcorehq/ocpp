@@ -1,7 +1,7 @@
-# ADR 0024: AI first: agents can build and operate the engine
+# 0024. AI first: agents can build and operate the engine
 
-- **Status:** Accepted
-- **Date:** 2026-12-20
+- Status: Accepted
+- Date: 2026-12-20
 
 ## Context
 

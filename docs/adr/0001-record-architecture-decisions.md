@@ -1,7 +1,7 @@
-# ADR 0001: Record architecture decisions
+# 0001. Record architecture decisions
 
-- **Status:** Accepted
-- **Date:** 2026-12-20
+- Status: Accepted
+- Date: 2026-12-20
 
 ## Context
 
@@ -20,9 +20,10 @@ repository.
   reused.
 - Each record has the fields Status and Date, and the sections Context, Decision
   and Consequences.
-- Status is one of: Proposed, Accepted, Superseded by ADR NNNN.
+- Status is one of: Proposal, Accepted, Superseded by NNNN. The blank form is
+  `0000-template.md`, from the shared tooling template.
 - A reading that the maintainer has not confirmed is marked "Proposal" inside
-  the record, or the whole record is Proposed.
+  the record, or the whole record has Status Proposal.
 - A record is never rewritten to change a decision. A new record supersedes it,
   and the old one points to the new one.
 - A decision that concerns only one piece lives in that piece's repository. This

@@ -1,7 +1,7 @@
-# ADR 0021: Standard library first
+# 0021. Standard library first
 
-- **Status:** Accepted
-- **Date:** 2026-12-20
+- Status: Accepted
+- Date: 2026-12-20
 
 ## Context
 

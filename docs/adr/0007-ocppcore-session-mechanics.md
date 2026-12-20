@@ -1,7 +1,7 @@
-# ADR 0007: ocppcore holds the shared session mechanics
+# 0007. ocppcore holds the shared session mechanics
 
-- **Status:** Accepted
-- **Date:** 2026-12-20
+- Status: Accepted
+- Date: 2026-12-20
 
 ## Context
 

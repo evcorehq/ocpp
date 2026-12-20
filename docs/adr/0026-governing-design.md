@@ -1,7 +1,7 @@
-# ADR 0026: The 2026-12-01 design governs the engine
+# 0026. The 2026-12-01 design governs the engine
 
-- **Status:** Accepted
-- **Date:** 2026-12-19
+- Status: Accepted
+- Date: 2026-12-19
 
 ## Context
 

@@ -32,4 +32,4 @@ Each record holds one decision of the engine as a whole.
 | [0024](0024-ai-first.md)                           | AI first: agents can build and operate the engine               | Accepted | 2026-12-20 |
 | [0025](0025-licence-and-releases.md)               | Licence and releases                                            | Accepted | 2026-12-19 |
 | [0026](0026-governing-design.md)                   | The 2026-12-01 design governs the engine                        | Accepted | 2026-12-19 |
-| [0027](0027-postgresql-schema-per-version.md)      | One PostgreSQL schema per version engine                        | Proposed | 2026-12-20 |
+| [0027](0027-postgresql-schema-per-version.md)      | One PostgreSQL schema per version engine                        | Proposal | 2026-12-20 |

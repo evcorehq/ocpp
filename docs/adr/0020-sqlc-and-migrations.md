@@ -1,7 +1,7 @@
-# ADR 0020: sqlc, no ORM, migrations on start
+# 0020. sqlc, no ORM, migrations on start
 
-- **Status:** Accepted
-- **Date:** 2026-12-20
+- Status: Accepted
+- Date: 2026-12-20
 
 ## Context
 

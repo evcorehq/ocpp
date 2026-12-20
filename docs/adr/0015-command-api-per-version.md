@@ -1,7 +1,7 @@
-# ADR 0015: A Command API per version
+# 0015. A Command API per version
 
-- **Status:** Accepted
-- **Date:** 2026-12-19
+- Status: Accepted
+- Date: 2026-12-19
 
 ## Context
 

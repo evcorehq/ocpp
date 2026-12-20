@@ -1,7 +1,7 @@
-# ADR 0014: APIs defined in proto: gRPC and REST
+# 0014. APIs defined in proto: gRPC and REST
 
-- **Status:** Accepted
-- **Date:** 2026-12-19
+- Status: Accepted
+- Date: 2026-12-19
 
 ## Context
 

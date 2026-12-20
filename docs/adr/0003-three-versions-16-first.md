@@ -1,7 +1,7 @@
-# ADR 0003: Three OCPP versions, 1.6 first
+# 0003. Three OCPP versions, 1.6 first
 
-- **Status:** Accepted
-- **Date:** 2026-12-19
+- Status: Accepted
+- Date: 2026-12-19
 
 ## Context
 

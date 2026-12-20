@@ -1,7 +1,7 @@
-# ADR 0005: Spec first, EVerest second, CitrineOS as the behaviour baseline
+# 0005. Spec first, EVerest second, CitrineOS as the behaviour baseline
 
-- **Status:** Accepted
-- **Date:** 2026-12-01
+- Status: Accepted
+- Date: 2026-12-01
 
 ## Context
 

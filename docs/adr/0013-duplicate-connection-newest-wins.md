@@ -1,7 +1,7 @@
-# ADR 0013: Duplicate connection: the newest wins
+# 0013. Duplicate connection: the newest wins
 
-- **Status:** Accepted
-- **Date:** 2026-12-19
+- Status: Accepted
+- Date: 2026-12-19
 
 ## Context
 

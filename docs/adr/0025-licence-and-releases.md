@@ -1,7 +1,7 @@
-# ADR 0025: Licence and releases
+# 0025. Licence and releases
 
-- **Status:** Accepted
-- **Date:** 2026-12-19
+- Status: Accepted
+- Date: 2026-12-19
 
 ## Context
 

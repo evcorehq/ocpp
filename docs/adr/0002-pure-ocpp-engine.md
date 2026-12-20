@@ -1,7 +1,7 @@
-# ADR 0002: A pure OCPP engine for the CSMS side
+# 0002. A pure OCPP engine for the CSMS side
 
-- **Status:** Accepted
-- **Date:** 2026-12-01
+- Status: Accepted
+- Date: 2026-12-01
 
 ## Context
 

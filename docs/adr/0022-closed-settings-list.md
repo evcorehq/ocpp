@@ -1,7 +1,7 @@
-# ADR 0022: A closed list of settings
+# 0022. A closed list of settings
 
-- **Status:** Accepted
-- **Date:** 2026-12-20
+- Status: Accepted
+- Date: 2026-12-20
 
 ## Context
 

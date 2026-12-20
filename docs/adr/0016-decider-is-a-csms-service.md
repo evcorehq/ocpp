@@ -1,7 +1,7 @@
-# ADR 0016: The Decider is a service the CSMS implements
+# 0016. The Decider is a service the CSMS implements
 
-- **Status:** Accepted
-- **Date:** 2026-12-19
+- Status: Accepted
+- Date: 2026-12-19
 
 ## Context
 

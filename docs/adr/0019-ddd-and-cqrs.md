@@ -1,7 +1,7 @@
-# ADR 0019: DDD and CQRS in each version engine
+# 0019. DDD and CQRS in each version engine
 
-- **Status:** Accepted
-- **Date:** 2026-12-20
+- Status: Accepted
+- Date: 2026-12-20
 
 ## Context
 

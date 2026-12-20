@@ -1,7 +1,7 @@
-# ADR 0006: Reusable pieces, one repository each
+# 0006. Reusable pieces, one repository each
 
-- **Status:** Accepted
-- **Date:** 2026-12-20
+- Status: Accepted
+- Date: 2026-12-20
 
 ## Context
 

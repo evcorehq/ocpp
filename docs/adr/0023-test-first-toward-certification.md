@@ -1,7 +1,7 @@
-# ADR 0023: Test first, toward certification
+# 0023. Test first, toward certification
 
-- **Status:** Accepted
-- **Date:** 2026-12-20
+- Status: Accepted
+- Date: 2026-12-20
 
 ## Context
 

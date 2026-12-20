@@ -1,7 +1,7 @@
-# ADR 0008: ocppj-ws is only the transport layer
+# 0008. ocppj-ws is only the transport layer
 
-- **Status:** Accepted
-- **Date:** 2026-12-20
+- Status: Accepted
+- Date: 2026-12-20
 
 ## Context
 

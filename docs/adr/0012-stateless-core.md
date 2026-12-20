@@ -1,7 +1,7 @@
-# ADR 0012: A stateless core
+# 0012. A stateless core
 
-- **Status:** Accepted
-- **Date:** 2026-12-20
+- Status: Accepted
+- Date: 2026-12-20
 
 ## Context
 

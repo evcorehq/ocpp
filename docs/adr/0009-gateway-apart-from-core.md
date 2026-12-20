@@ -1,7 +1,7 @@
-# ADR 0009: The gateway always runs apart from the core
+# 0009. The gateway always runs apart from the core
 
-- **Status:** Accepted
-- **Date:** 2026-12-20
+- Status: Accepted
+- Date: 2026-12-20
 
 ## Context
 

@@ -1,7 +1,7 @@
-# ADR 0018: PostgreSQL 19 and an in-memory store
+# 0018. PostgreSQL 19 and an in-memory store
 
-- **Status:** Accepted
-- **Date:** 2026-12-20
+- Status: Accepted
+- Date: 2026-12-20
 
 ## Context
 

@@ -1,7 +1,7 @@
-# ADR 0017: Decider fallback per message
+# 0017. Decider fallback per message
 
-- **Status:** Accepted
-- **Date:** 2026-12-20
+- Status: Accepted
+- Date: 2026-12-20
 
 ## Context
 
