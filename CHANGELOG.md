@@ -30,6 +30,8 @@ with the section names of Conventional Changelog. The project follows
 - Add the shared tooling of the evcore Go repositories: CI (lint, tests with
   the race detector, API diff), Makefile, release script, docs layout,
   AGENTS.md and the license files.
+- Restore the Dependency Review workflow: it checks the dependencies a pull
+  request adds or changes, now that the dependency graph is on.
 
 ### Documentation
 
