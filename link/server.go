@@ -318,14 +318,13 @@ func (s *Server) connect(
 		return s.publish(ctx, conn, accepted(""))
 	}
 
-	taken, err := s.takeOver(ctx, conn, nil)
+	taken, err := s.takeOver(ctx, conn, true, nil)
 	if err != nil {
 		return err
 	}
 
-	if taken == lostToNewer {
-		// A late Connect of a connection older than the open one: the
-		// newest wins (docs/adr/0013).
+	if taken == superseded {
+		// A Connect of a connection that already closed: keep it closed.
 		return s.publish(ctx, conn, closeBody(closeNormal, reasonReplaced))
 	}
 
@@ -370,8 +369,8 @@ func (s *Server) frame(ctx context.Context, conn Conn, frame Frame) error {
 	// (docs/adr/0030 section 4). The engine opens it before the route
 	// is stored, so a failed Open stores nothing and the queue delivers
 	// the Frame again.
-	taken, err := s.takeOver(ctx, conn, s.open)
-	if err != nil || taken == lostToNewer {
+	taken, err := s.takeOver(ctx, conn, false, s.open)
+	if err != nil || taken == superseded {
 		// A late Frame of a replaced or closed connection is dropped
 		// (docs/adr/0013).
 		return err
@@ -410,21 +409,21 @@ const (
 	tookOver = iota
 	// alreadyOpen: conn was already the open connection.
 	alreadyOpen
-	// lostToNewer: conn is closed, or older than the last connection.
-	lostToNewer
+	// superseded: conn is closed, or another connection is the last one.
+	superseded
 )
 
-// takeOver makes conn the open connection of its station, unless the
-// last connection is newer, or is conn and closed: the newest connection
-// wins (docs/adr/0013). It closes an older open connection, then calls
-// prepare, if not nil, before it stores conn. It reports which case
+// takeOver makes conn the open connection of its station when [leave]
+// lets it, connect telling whether conn comes from a Connect. It calls
+// prepare, if not nil, before it stores conn, and reports which case
 // applied.
 func (s *Server) takeOver(
 	ctx context.Context,
 	conn Conn,
+	connect bool,
 	prepare func(context.Context, Conn) error,
 ) (int, error) {
-	taken, err := s.leave(ctx, conn)
+	taken, err := s.leave(ctx, conn, connect)
 	if err != nil || taken != tookOver {
 		return taken, err
 	}
@@ -432,32 +431,41 @@ func (s *Server) takeOver(
 	if prepare != nil {
 		err = prepare(ctx, conn)
 		if err != nil {
-			return lostToNewer, err
+			return superseded, err
 		}
 	}
 
 	err = s.Routes.Open(ctx, conn)
 	if err != nil {
-		return lostToNewer, fmt.Errorf(wrapLink, err)
+		return superseded, fmt.Errorf(wrapLink, err)
 	}
 
 	return tookOver, nil
 }
 
-// leave reports whether conn may take over from the last connection of
-// its station, and closes that one when it is open and older.
-func (s *Server) leave(ctx context.Context, conn Conn) (int, error) {
+// leave reports whether conn may become the open connection of its
+// station, and closes the open one when conn replaces it.
+//
+// The newest connection is the one whose Connect came last in queue
+// order (docs/adr/0030 section 4, docs/adr/0013). So a Connect always
+// takes over, while a Frame or Closed takes over only when the server has
+// no record of the station at all.
+func (s *Server) leave(
+	ctx context.Context,
+	conn Conn,
+	connect bool,
+) (int, error) {
 	last, err := s.Routes.Link(ctx, conn.StationID)
 
 	switch {
 	case errors.Is(err, ErrOffline):
 		return tookOver, nil
 	case err != nil:
-		return lostToNewer, fmt.Errorf(wrapLink, err)
+		return superseded, fmt.Errorf(wrapLink, err)
 	case sameConnection(last.Conn, conn) && last.Open:
 		return alreadyOpen, nil
-	case !newer(conn, last.Conn):
-		return lostToNewer, nil
+	case sameConnection(last.Conn, conn) || !connect:
+		return superseded, nil
 	case last.Open:
 		return tookOver, s.replace(ctx, last.Conn)
 	default:
@@ -594,14 +602,6 @@ func checkEnvelope(conn Conn) error {
 // sameConnection reports whether a and b name the same socket.
 func sameConnection(a, b Conn) bool {
 	return a.ConnectionID == b.ConnectionID && a.GatewayID == b.GatewayID
-}
-
-// newer reports whether conn was made after route. Connection ids are
-// UUIDs of version 7, whose text order is their time order
-// (docs/adr/0030 section 1).
-func newer(conn, route Conn) bool {
-	return strings.ToLower(conn.ConnectionID) >
-		strings.ToLower(route.ConnectionID)
 }
 
 // accepted returns a ConnectResult that completes the upgrade with the

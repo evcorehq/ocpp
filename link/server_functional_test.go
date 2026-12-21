@@ -474,23 +474,35 @@ func TestHandle_NewestConnectionWins(t *testing.T) {
 	)
 }
 
-// ADR 0013: a Connect of an older connection that arrives late loses to
-// the open, newer one.
-func TestHandle_LateConnectOfOlderConnection(t *testing.T) {
+// ADR 0030 section 4: the newest connection is the latest Connect in
+// queue order, whatever the time in its id, because gateway node clocks
+// can differ. A Frame of a connection that is not the last one is dropped.
+func TestHandle_LatestConnectWins(t *testing.T) {
 	t.Parallel()
 
 	fix := newFixture(t)
 	fix.handle(t, connectMsg(station, newerConn, gatewayA, ocpp16))
+	fix.handle(t, connectMsg(station, firstConn, gatewayB, ocpp16))
+	fix.handle(t, frameMsg(station, newerConn, gatewayA))
+
+	wantAccepted(t, fix.next(t, gatewayA), ocpp16)
+	wantClose(t, fix.next(t, gatewayA), newerConn)
+	wantAccepted(t, fix.next(t, gatewayB), ocpp16)
+	fix.wantMethods(t, opened+newerConn, closed+newerConn, opened+firstConn)
+}
+
+// A Connect of a connection that already closed keeps it closed.
+func TestHandle_ConnectOfClosedConnection(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+	fix.handle(t, closedMsg(firstConn, gatewayA))
 	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
 
 	wantAccepted(t, fix.next(t, gatewayA), ocpp16)
 	wantClose(t, fix.next(t, gatewayA), firstConn)
-	fix.wantMethods(t, opened+newerConn)
-
-	route, err := fix.server.Route(context.Background(), station)
-	if err != nil || route.ConnectionID != newerConn {
-		t.Errorf("Route: %v, %v; want %s", route, err, newerConn)
-	}
+	fix.wantMethods(t, opened+firstConn, closed+firstConn)
 }
 
 // The queue delivers at least once: a repeated Connect opens the

@@ -16,8 +16,8 @@ with the section names of Conventional Changelog. The project follows
   Connect: the station registry decides (404 when unknown, OCPP-J 1.6
   section 3.2), then the first subprotocol the station offered that the
   core serves picks the version `Engine`; an empty subprotocol tells the
-  gateway to close. The newest connection of a station wins (ADR 0013),
-  by the time order of the UUIDv7 connection ids. A Frame passes to the
+  gateway to close. The newest connection of a station wins (ADR 0013):
+  the latest Connect in queue order takes over. A Frame passes to the
   engine as a `Frame` with its time of receipt; a Frame or Closed of an
   unknown connection rebuilds its route from the envelope. Engines send
   with `Server.Send`. `Server.CheckNodes` ends the connections of a gateway
