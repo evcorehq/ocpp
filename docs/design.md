@@ -145,27 +145,36 @@ The contract travels over a queue port, keyed by station id
 backend, so a small install needs nothing more. NATS JetStream or Kafka come in
 through the Queue URL setting.
 
-Each backend gives one consumer per station at a time: a lock per station in
-PostgreSQL, a subject per station in NATS, a partition key in Kafka. The M1 ADR
-on the queue fixes the detail.
+Each backend gives order per station, one consumer per station at a time, at
+least once delivery with dedupe, a backlog count per station and node
+heartbeats: a transaction advisory lock per station in PostgreSQL, a subject per
+station in NATS, a partition key in Kafka
+([ADR 0030](adr/0030-gateway-link-recovery-and-contract.md) section 7).
+Proposal: the port and its in-memory and PostgreSQL backends live in packages
+`queue`, `queue/memory` and `queue/postgres` of evcorehq/ocpp-gateway, and the
+core imports them.
+
+Every GatewayMessage carries the station id, the connection id, the gateway node
+id and the agreed subprotocol. So a core that lost its session state rebuilds a
+session from any message, and no re-announcement step exists.
 
 ### Recovery
 
-The M1 ADR on recovery writes these rules before the code, and tests each one.
-Its starting point comes from the original architecture:
+[ADR 0030](adr/0030-gateway-link-recovery-and-contract.md) fixes the rules and
+the test of each case. The recovery part is a Proposal until the maintainer
+confirms it.
 
-- When the core is away, the gateway keeps the station sockets, holds the
-  station frames in order up to a bound, and replays them when the core returns.
-  It closes a socket only after a time limit.
-- A station that connects while the core is away is refused and retries.
-- When a gateway node stops, its heartbeat in the queue ends, the core closes
-  that node's sessions, and the stations reconnect elsewhere.
-- A core restart needs no recovery step, because the core holds no state in
-  memory.
+| Case                                      | What happens                                                                                                                                         |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The core restarts                         | The sockets stay open. Frames wait in the queue, and the core takes them in order when it is back.                                                   |
+| The queue drops                           | The sockets stay open. The gateway holds frames in memory, in order, and publishes them when the queue is back.                                      |
+| Either goes on too long                   | The gateway closes a station's socket with 1011 when its oldest untaken frame is 30 seconds old, or it has 16 frames or 2 MiB untaken.               |
+| The gateway restarts                      | Its stations reconnect. The node's new boot id tells the core to close the node's old sessions. A node silent for 30 seconds loses all its sessions. |
+| A station connects while the core is away | The gateway refuses the upgrade with 503 after 10 seconds without ConnectResult, and at once when the queue does not work.                            |
+| The gateway stops                         | It closes each socket with 1001 and sends Closed for each.                                                                                           |
 
-Open point for that ADR: the original gateway answers a CALL left in flight with
-CALLERROR InternalError. Under ADR 0010 the gateway moves raw text only, so the
-station's own timeout and retry would cover that CALL.
+The gateway sends no CALLERROR for a CALL left in flight: it moves raw text
+only, so the station's own timeout and retry cover that CALL.
 
 ## A stateless core
 
