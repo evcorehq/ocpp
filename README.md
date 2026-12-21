@@ -95,7 +95,7 @@ modules:
 | --- | --- |
 | [github.com/jackc/pgx/v5](https://github.com/jackc/pgx) | The PostgreSQL driver, used only through `database/sql` (ADR 0020). Only `cmd/ocpp` and tests import it. |
 | [github.com/evcorehq/ocppapi](https://github.com/evcorehq/ocppapi) | The gateway contract and the API protos, with their generated Go code (ADR 0011, ADR 0014). It brings in [google.golang.org/protobuf](https://pkg.go.dev/google.golang.org/protobuf). |
-| [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: `session`, `dispatch`, `memstore` and the gRPC adapters `grpc/command` and `grpc/decider`. Only `cmd/ocpp` imports it. |
+| [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: `session`, `dispatch`, `memstore` and the gRPC adapters `grpc/command` and `grpc/decider`, with [ocpp16j](https://github.com/evcorehq/ocpp16j) for the CALL type of the Command adapter. Only `cmd/ocpp` imports them. |
 | [github.com/evcorehq/ocppcore](https://github.com/evcorehq/ocppcore) | The in-memory OCPP-J session store of M1. Only `cmd/ocpp` imports it. |
 | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | The API server, the Decider client and the health service (ADR 0014). |
 | [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | Only its packages `queue`, `queue/memory` and `queue/postgres`: the queue port that the core and the gateway share (ADR 0030 section 7, Proposal). The core imports nothing else of the gateway. |
