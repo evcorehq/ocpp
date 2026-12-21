@@ -26,6 +26,10 @@ const startTimeout = 30 * time.Second
 // databaseURLSetting is the setting that names the database.
 const databaseURLSetting = "OCPP_DATABASE_URL"
 
+// apiAddressSetting is the setting of the API address. The test takes a
+// free loopback port.
+const apiAddressSetting = "OCPP_API_LISTEN_ADDRESS"
+
 // lookupOf returns a lookup function over values, in place of
 // os.LookupEnv.
 func lookupOf(values map[string]string) func(string) (string, bool) {
@@ -35,9 +39,6 @@ func lookupOf(values map[string]string) func(string) (string, bool) {
 		return value, ok
 	}
 }
-
-// oneResult is the buffer of a channel that carries one result.
-const oneResult = 1
 
 // errNotPgx reports a database/sql connection that pgx does not hold.
 var errNotPgx = errors.New("not a pgx connection")
@@ -146,6 +147,7 @@ func TestRun_PostgreSQL(t *testing.T) {
 	go func() {
 		done <- run(ctx, lookupOf(map[string]string{
 			databaseURLSetting: address,
+			apiAddressSetting:  "127.0.0.1:0",
 		}), logs)
 	}()
 

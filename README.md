@@ -48,8 +48,10 @@ alone, by any project.
 ## Usage
 
 The core program reads its settings from environment variables. The only
-required one is the database URL. On start it runs the migrations, then
-waits; later milestones add the gateway contract and the API servers.
+required one is the database URL. On start it runs its migrations and
+those of the queue. Then it takes the gateway contract from the queue, runs
+the OCPP 1.6 engine, and serves the OCPP 1.6 Command service and the gRPC
+health service on `:8080`. It opens no websocket: the gateway does.
 
 ```sh
 go install github.com/evcorehq/ocpp/cmd/ocpp@latest
@@ -63,13 +65,21 @@ docker build -t ocpp .
 docker run -e OCPP_DATABASE_URL=postgres://ocpp@db:5432/ocpp ocpp
 ```
 
+`ocpp healthcheck` exits 0 when the core on the same host serves. The image
+has no shell, so its `HEALTHCHECK` runs it.
+
+In M1 the core keeps the station registry, the routes, the OCPP-J sessions
+and the OCPP 1.6 aggregates in memory (Proposal). A restart forgets them;
+the gateway's next frames rebuild routes and sessions (ADR 0030 section 4).
+The PostgreSQL stores come in M2.
+
 [docs/design.md](docs/design.md#settings) lists every setting.
 
 ## Packages
 
 | Package | What it holds |
 | --- | --- |
-| [`cmd/ocpp`](cmd/ocpp) | The core program: reads the settings, runs the migrations |
+| [`cmd/ocpp`](cmd/ocpp) | The core program: reads the settings, runs the migrations, composes the gateway link, the OCPP 1.6 engine and the API services |
 | [`settings`](settings) | The core settings, read from `OCPP_*` environment variables |
 | [`migrate`](migrate) | The migration runner: plain SQL files, one record per source, an advisory lock |
 | [`migrations`](migrations) | The SQL migrations of the shared data model of every OCPP version |
@@ -85,7 +95,10 @@ modules:
 | --- | --- |
 | [github.com/jackc/pgx/v5](https://github.com/jackc/pgx) | The PostgreSQL driver, used only through `database/sql` (ADR 0020). Only `cmd/ocpp` and tests import it. |
 | [github.com/evcorehq/ocppapi](https://github.com/evcorehq/ocppapi) | The gateway contract and the API protos, with their generated Go code (ADR 0011, ADR 0014). It brings in [google.golang.org/protobuf](https://pkg.go.dev/google.golang.org/protobuf). |
-| [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | Only its packages `queue`, `queue/memory` and later `queue/postgres`: the queue port that the core and the gateway share (ADR 0030 section 7, Proposal). The core imports nothing else of the gateway. |
+| [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: `session`, `dispatch`, `memstore` and the gRPC adapters `grpc/command` and `grpc/decider`. Only `cmd/ocpp` imports it. |
+| [github.com/evcorehq/ocppcore](https://github.com/evcorehq/ocppcore) | The in-memory OCPP-J session store of M1. Only `cmd/ocpp` imports it. |
+| [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | The API server, the Decider client and the health service (ADR 0014). |
+| [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | Only its packages `queue`, `queue/memory` and `queue/postgres`: the queue port that the core and the gateway share (ADR 0030 section 7, Proposal). The core imports nothing else of the gateway. |
 | [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |
 
 ## Tests
