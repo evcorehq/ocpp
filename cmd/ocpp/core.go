@@ -31,6 +31,10 @@ const nodeCheckInterval = 10 * time.Second
 
 // receivers is how many receivers take gateway messages from the queue at
 // once. The queue keeps the order of each station across receivers.
+//
+// Known bound (M2): a receiver holds its message while the Decider
+// answers, so four stations that wait on the Decider stall the other
+// stations of this instance for up to the Decider deadline.
 const receivers = 4
 
 // errorKey is the log key of an error.
