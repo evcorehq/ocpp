@@ -31,8 +31,8 @@ github.com/docker/go-units v0.5.0 h1:69rxXcBk27SvSaaxTtLh/8llcHD8vYHT7WSdRZ/jvr4
 github.com/docker/go-units v0.5.0/go.mod h1:fgPhTUdO+D/Jk86RDLlptpiXQzgHJF7gydDDbaIK4Dk=
 github.com/ebitengine/purego v0.10.1 h1:dewVBCBT2GaMu1SrNTYxQhgQBethzfhiwvZiLGP/qyY=
 github.com/ebitengine/purego v0.10.1/go.mod h1:iIjxzd6CiRiOG0UyXP+V1+jWqUXVjPKLAI0mRfJZTmQ=
-github.com/evcorehq/ocpp-gateway v0.0.0-20261221175547-ab490632b553 h1:l25wWeljeot8NN2ZE+QPMcXYoXcITQKSyMDCKENnmUk=
-github.com/evcorehq/ocpp-gateway v0.0.0-20261221175547-ab490632b553/go.mod h1:MnRUwLLrNlRIN6eAhtxNjpG5v6HOiUXiaJahilCagZQ=
+github.com/evcorehq/ocpp-gateway v0.0.0-20261221181842-2382bf10f61c h1:1If+OLlN3l0IHDWewfBgt38+wr8gqPQDQ8bX732H5hQ=
+github.com/evcorehq/ocpp-gateway v0.0.0-20261221181842-2382bf10f61c/go.mod h1:MnRUwLLrNlRIN6eAhtxNjpG5v6HOiUXiaJahilCagZQ=
 github.com/evcorehq/ocpp16 v0.0.0-20261221180406-a30fb64eef60 h1:tDnbz9gv1qfY0UFt0j6BMQy6x8/1lFIUDUtCwnoC/mk=
 github.com/evcorehq/ocpp16 v0.0.0-20261221180406-a30fb64eef60/go.mod h1:u+2rhDVAefn2rVRIsAZwekBxB2764KgbPZ/mWgPxvwA=
 github.com/evcorehq/ocpp16j v1.1.0 h1:Xt6afu74ZPNiZS6y8XYGLeYTL29gmAbTrPpDOtNO6U8=
@@ -41,8 +41,8 @@ github.com/evcorehq/ocpp16messages v1.3.0 h1:K+hdKToe30+EAZrEU2YOStqet4NMnd1UJXt
 github.com/evcorehq/ocpp16messages v1.3.0/go.mod h1:Cc/hUcK+WlazZKgxEJYijISXFCMwA+XYd3zzt8nihQ0=
 github.com/evcorehq/ocpp16types v1.2.0 h1:HK7fqyYlL7GiGoeNqcDhKw3Ni8yIqxtC3JNaJ0wDDY4=
 github.com/evcorehq/ocpp16types v1.2.0/go.mod h1:cLktvs0djJfvocNf6Wvh1k64V5xzHIuKf6L0bbjYc2Q=
-github.com/evcorehq/ocppapi v0.0.0-20261221175541-45b0d77700f7 h1:FCgfNWqFfCujsk3gk4/bQoZjIvm0AiqD6tMIH6fBBRg=
-github.com/evcorehq/ocppapi v0.0.0-20261221175541-45b0d77700f7/go.mod h1:Bp5LHYvItNEt7xVuGvf7WpZvwYoxoZ79bHmmEFZ+Kc4=
+github.com/evcorehq/ocppapi v0.0.0-20261221181700-8fee7e280122 h1:jluw21d6jtZ2+A3NQjtXl7xD7ctbUT7Y9mzAhPayxmA=
+github.com/evcorehq/ocppapi v0.0.0-20261221181700-8fee7e280122/go.mod h1:Bp5LHYvItNEt7xVuGvf7WpZvwYoxoZ79bHmmEFZ+Kc4=
 github.com/evcorehq/ocppcore v0.0.0-20261221131520-d61525c86ac4 h1:380kCutUxtCMeEi9q6r2ycnX87PlsAnp5HAU0gAyDro=
 github.com/evcorehq/ocppcore v0.0.0-20261221131520-d61525c86ac4/go.mod h1:u4dOLmKhEthhuPVlxPZ60ML0gP6vqQWVrwnb4o0cBNM=
 github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46 h1:6jhB3VYrusxcyXrJtFblt/hq+IOCAkHqPNW4oiXq9HQ=
