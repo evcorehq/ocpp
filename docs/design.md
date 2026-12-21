@@ -147,7 +147,7 @@ through the Queue URL setting.
 
 Each backend gives order per station, one consumer per station at a time, at
 least once delivery with dedupe, a backlog count per station and node
-heartbeats: a transaction advisory lock per station in PostgreSQL, a subject per
+heartbeats: an advisory lock per station in PostgreSQL, a subject per
 station in NATS, a partition key in Kafka
 ([ADR 0030](adr/0030-gateway-link-recovery-and-contract.md) section 7).
 Proposal: the port and its in-memory and PostgreSQL backends live in packages
@@ -155,8 +155,9 @@ Proposal: the port and its in-memory and PostgreSQL backends live in packages
 core imports them.
 
 Every GatewayMessage carries the station id, the connection id, the gateway node
-id and the agreed subprotocol. So a core that lost its session state rebuilds a
-session from any message, and no re-announcement step exists.
+id and the agreed subprotocol. So a core that lost its link record for a
+station rebuilds it from any message, and no re-announcement step exists. The
+newest connection is the latest Connect in the station's queue order.
 
 ### Recovery
 
@@ -164,14 +165,14 @@ session from any message, and no re-announcement step exists.
 the test of each case. The recovery part is a Proposal until the maintainer
 confirms it.
 
-| Case                                      | What happens                                                                                                                                         |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The core restarts                         | The sockets stay open. Frames wait in the queue, and the core takes them in order when it is back.                                                   |
-| The queue drops                           | The sockets stay open. The gateway holds frames in memory, in order, and publishes them when the queue is back.                                      |
-| Either goes on too long                   | The gateway closes a station's socket with 1011 when its oldest untaken frame is 30 seconds old, or it has 16 frames or 2 MiB untaken.               |
-| The gateway restarts                      | Its stations reconnect. The node's new boot id tells the core to close the node's old sessions. A node silent for 30 seconds loses all its sessions. |
-| A station connects while the core is away | The gateway refuses the upgrade with 503 after 10 seconds without ConnectResult, and at once when the queue does not work.                            |
-| The gateway stops                         | It closes each socket with 1001 and sends Closed for each.                                                                                           |
+| Case                                      | What happens                                                                                                                                   |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| The core restarts                         | The sockets stay open. Frames wait in the queue, and the core takes them in order when it is back.                                             |
+| The queue drops                           | The sockets stay open. The gateway holds frames in memory, in order, and publishes them when the queue is back.                                |
+| Either goes on too long                   | The gateway closes a station's socket with 1011 when its oldest untaken frame is 30 seconds old, or it has 16 frames or 2 MiB untaken.         |
+| The gateway restarts                      | Its stations reconnect. The node's new boot id tells the core to close the node's old links. A node silent for 30 seconds loses all its links. |
+| A station connects while the core is away | The gateway refuses the upgrade with 503 after 10 seconds without ConnectResult, and at once when the queue does not work.                     |
+| The gateway stops                         | It closes each socket with 1001 and sends Closed for each.                                                                                     |
 
 The gateway sends no CALLERROR for a CALL left in flight: it moves raw text
 only, so the station's own timeout and retry cover that CALL.
@@ -280,19 +281,19 @@ Convention over configuration needs a closed list. These are all the settings
 never protocol behaviour. This table is the single source for the names: every
 program reads its settings from these environment variables.
 
-| Setting                              | Environment variable          | Program | Required | Purpose                                                                                                                                  |
-| ------------------------------------ | ----------------------------- | ------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Database URL                         | `OCPP_DATABASE_URL`           | Both    | Yes      | PostgreSQL 19 or later. Migrations run on start. It also carries the queue unless a queue URL is set.                                    |
-| Queue URL                            | `OCPP_QUEUE_URL`              | Both    | No       | NATS JetStream or Kafka for the link between gateway and core, and for events. Empty: the queue runs in PostgreSQL.                      |
-| API listener address                 | `OCPP_API_LISTEN_ADDRESS`     | Core    | No       | gRPC, REST and MCP for the CSMS. Default: `:8080`.                                                                                       |
-| Decider address                      | `OCPP_DECIDER_ADDRESS`        | Core    | No       | The Decider service of the CSMS. Empty: the engine sends the spec fallback.                                                              |
-| Station listener address             | `OCPP_STATION_LISTEN_ADDRESS` | Gateway | No       | Where stations connect. Default: `:9000`.                                                                                                |
-| TLS certificate                      | `OCPP_TLS_CERT_FILE`          | Gateway | No       | With the key, turns on wss, for security profiles 2 and 3.                                                                               |
-| TLS key                              | `OCPP_TLS_KEY_FILE`           | Gateway | No       | The key of the TLS certificate.                                                                                                          |
-| Trusted CA certificates for stations | `OCPP_STATION_CA_FILE`        | Gateway | No       | Turns on security profile 3 (client certificates). The file may hold more than one CA, for migrations.                                   |
-| Gateway node id                      | `OCPP_GATEWAY_ID`             | Gateway | No       | The name of this gateway node on the queue, matched by `gateway_id` in the gateway contract's Connect. Default: the host name.           |
-| Log level                            | `OCPP_LOG_LEVEL`              | Both    | No       | Operations only.                                                                                                                         |
-| Telemetry endpoint                   | `OCPP_TELEMETRY_ENDPOINT`     | Both    | No       | Operations only.                                                                                                                         |
+| Setting                              | Environment variable          | Program | Required | Purpose                                                                                                                     |
+| ------------------------------------ | ----------------------------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Database URL                         | `OCPP_DATABASE_URL`           | Both    | Yes      | PostgreSQL 19 or later. Migrations run on start. It also carries the queue unless a queue URL is set.                       |
+| Queue URL                            | `OCPP_QUEUE_URL`              | Both    | No       | NATS JetStream or Kafka for the link between gateway and core, and for events. Empty: the queue runs in PostgreSQL.         |
+| API listener address                 | `OCPP_API_LISTEN_ADDRESS`     | Core    | No       | gRPC, REST and MCP for the CSMS. Default: `:8080`.                                                                          |
+| Decider address                      | `OCPP_DECIDER_ADDRESS`        | Core    | No       | The Decider service of the CSMS. Empty: the engine sends the spec fallback.                                                 |
+| Station listener address             | `OCPP_STATION_LISTEN_ADDRESS` | Gateway | No       | Where stations connect. Default: `:9000`.                                                                                   |
+| TLS certificate                      | `OCPP_TLS_CERT_FILE`          | Gateway | No       | With the key, turns on wss, for security profiles 2 and 3.                                                                  |
+| TLS key                              | `OCPP_TLS_KEY_FILE`           | Gateway | No       | The key of the TLS certificate.                                                                                             |
+| Trusted CA certificates for stations | `OCPP_STATION_CA_FILE`        | Gateway | No       | Turns on security profile 3 (client certificates). The file may hold more than one CA, for migrations.                      |
+| Gateway node id                      | `OCPP_GATEWAY_ID`             | Gateway | No       | The name of this gateway node on the queue, sent as `gateway_id` in every gateway contract message. Default: the host name. |
+| Log level                            | `OCPP_LOG_LEVEL`              | Both    | No       | Operations only.                                                                                                            |
+| Telemetry endpoint                   | `OCPP_TELEMETRY_ENDPOINT`     | Both    | No       | Operations only.                                                                                                            |
 
 `OCPP_GATEWAY_ID` comes from the gateway program (ocpp-gateway#2).
 [ADR 0028](adr/0028-gateway-node-id-setting.md) adds it to the closed list of

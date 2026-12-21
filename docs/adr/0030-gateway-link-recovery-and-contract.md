@@ -77,13 +77,13 @@ Reasons for the two changes:
 
 New contract fields and messages:
 
-| Where          | Field or message                | Meaning                                                                                                                            |
-| -------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| GatewayMessage | `gateway_id` (6)                | The node that sent it and holds the socket                                                                                         |
-| GatewayMessage | `subprotocol` (7)               | The agreed subprotocol, for example `ocpp1.6`. Empty on Connect, and on Closed after a refusal                                     |
-| CoreMessage    | `gateway_id` (6)                | The node that must take it. The queue routes on it                                                                                 |
-| NodeHeartbeat  | `gateway_id` (1), `boot_id` (2) | A gateway node is alive (section 5)                                                                                                |
-| ids            | `connection_id`, `boot_id`      | A UUID version 7 (RFC 9562) in its text form, made by the gateway node. Its time order lets the core compare two ids without state |
+| Where          | Field or message                | Meaning                                                                                                                                                                                |
+| -------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GatewayMessage | `gateway_id` (6)                | The node that sent it and holds the socket                                                                                                                                             |
+| GatewayMessage | `subprotocol` (7)               | The agreed subprotocol, for example `ocpp1.6`. Empty on Connect, and on Closed after a refusal                                                                                         |
+| CoreMessage    | `gateway_id` (6)                | The node that must take it. The queue routes on it                                                                                                                                     |
+| NodeHeartbeat  | `gateway_id` (1), `boot_id` (2) | A gateway node is alive (section 5)                                                                                                                                                    |
+| ids            | `connection_id`, `boot_id`      | A UUID version 7 (RFC 9562) in its text form, made by the gateway node. Only ids of one node compare by time (section 5). Between nodes, the station's queue order decides (section 4) |
 
 ### 2. Recovery while the core is away (Proposal)
 
@@ -121,12 +121,12 @@ and cannot serve the request, which is 1011.
 
 ### 3. The four cases
 
-| Case                                      | Expected behaviour                                                                                                                                                                                                                                                                                                                                   | Test that proves it (evcorehq/ocpp-gateway, functional with the in-memory queue and integration with PostgreSQL)              |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| The core restarts                         | The socket stays open. Frames wait in the queue. The new core takes them in order and answers. With a session store in PostgreSQL nothing else happens. With the in-memory store the core rebuilds the session from the envelope.                                                                                                                    | `TestRecovery_coreRestartKeepsSocket`: M1 done-when 2. A frame sent while the core is away gets its answer after the restart. |
-| The queue drops                           | The socket stays open. Frames wait in memory, in order, and are published in order when the queue is back. The limits of section 2 apply. A node that cannot write its heartbeat for 30 seconds closes all its sockets with 1011, because the core has then closed its sessions (section 5).                                                         | `TestRecovery_queueDropKeepsOrder` and `TestRecovery_queueDropPastLimitCloses`                                                |
-| The gateway restarts                      | Its sockets are lost and the stations reconnect. The node starts with a new `boot_id`. When the core sees it, it closes every session of that node whose `connection_id` is older than the `boot_id`. If the node does not come back, its heartbeat ends and the core closes all its sessions after 30 seconds.                                      | `TestRecovery_gatewayRestartDropsSessions` (the core side of this test runs in evcorehq/ocpp)                                 |
-| A station connects while the core is away | The gateway publishes Connect and waits up to 10 seconds for ConnectResult. Then it refuses the upgrade with 503 Service Unavailable and publishes Closed (1006, "connect timed out") for that `connection_id`, so a late ConnectResult finds nothing and the core ends the session it opened. When the queue does not work, it answers 503 at once. | `TestRecovery_connectWhileCoreAwayRefuses`                                                                                    |
+| Case                                      | Expected behaviour                                                                                                                                                                                                                                                                                                                                   | Test that proves it (evcorehq/ocpp-gateway, functional with the in-memory queue and integration with PostgreSQL)                                                 |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The core restarts                         | The socket stays open. Frames wait in the queue. The new core takes them in order and answers. With a session store in PostgreSQL nothing else happens. With the in-memory store the core rebuilds the link from the envelope and serves the station without a boot record (section 4).                                                              | `TestRecovery_coreRestartKeepsSocket`: M1 done-when 2. The socket stays open, and a Heartbeat sent while the core is away gets its CALLRESULT after the restart. |
+| The queue drops                           | The socket stays open. Frames wait in memory, in order, and are published in order when the queue is back. The limits of section 2 apply. A node that cannot write its heartbeat for 20 seconds closes all its sockets with 1011, before the core closes its links at 30 seconds (section 5).                                                        | `TestRecovery_queueDropKeepsOrder` and `TestRecovery_queueDropPastLimitCloses`                                                                                   |
+| The gateway restarts                      | Its sockets are lost and the stations reconnect. The node starts with a new `boot_id`. When the core sees it, it closes every session of that node whose `connection_id` is older than the `boot_id`. If the node does not come back, its heartbeat ends and the core closes all its sessions after 30 seconds.                                      | `TestRecovery_gatewayRestartDropsSessions` (the core side of this test runs in evcorehq/ocpp)                                                                    |
+| A station connects while the core is away | The gateway publishes Connect and waits up to 10 seconds for ConnectResult. Then it refuses the upgrade with 503 Service Unavailable and publishes Closed (1006, "connect timed out") for that `connection_id`, so a late ConnectResult finds nothing and the core ends the session it opened. When the queue does not work, it answers 503 at once. | `TestRecovery_connectWhileCoreAwayRefuses`                                                                                                                       |
 
 10 seconds for ConnectResult: the core decides on a Connect from its store in
 milliseconds, and the station's own timeouts are around 30 seconds. 503 is the
@@ -142,9 +142,39 @@ station model.
 
 No new message and no Connect flag. Every GatewayMessage carries
 `station_id`, `connection_id`, `gateway_id` and `subprotocol`. That is all the
-session state the link needs. A core that lost its session state, for example
-with the in-memory store, rebuilds the session from the first message it takes
-for that station.
+state the link needs.
+
+The core keeps one link record per station: the current `connection_id`, the
+gateway node, the subprotocol, and whether the link is open or closed. It
+lives in the session store: PostgreSQL in the engine
+([ADR 0012](0012-stateless-core.md)), memory in M1. The rules:
+
+- **The newest connection** is the one of the latest Connect in the station's
+  queue order (section 7), never the larger UUID. Two nodes' clocks can differ,
+  and a reconnect can land on another node. A Connect replaces the record and
+  closes the old connection ([ADR 0013](0013-duplicate-connection-newest-wins.md)).
+- **A message for another connection is dropped**: a late frame of an old
+  connection, a frame after the core closed the link (newest wins, a gone
+  node, a restarted node), and a frame after the Closed that follows a 503.
+- **Rebuild only without a record.** When the core has no record for the
+  station at all, it takes the link from the envelope of the first message.
+  That happens only when the record is lost, which the in-memory store does on
+  a core restart.
+
+The in-memory core cannot know a connection it closed before its restart. That
+is acceptable: the gateway closed that socket when the Close reached it, so
+only frames queued before then can arrive, and the Closed that follows them in
+queue order ends the rebuilt link.
+
+A core without a boot record for the station, after a restart with the
+in-memory store, serves its messages as from a station that is booted and
+accepted (Proposal). The station does not boot again on its own: it kept its
+socket, and even after a reconnect it sends no BootNotification unless its
+boot data changed (OCPP-J 1.6 section 5.4). Open transactions are lost with the
+store: the version engine answers a StopTransaction or MeterValues of a
+transaction it does not know as it would answer any unknown transaction. M1
+compares this with CitrineOS v2.1.0, and a difference goes to
+`discrepancies.md` in ocpp-conformance.
 
 This replaces the re-announcement step of the plan. A re-announcement would
 reach the core after the frames the queue already holds for that station, so
@@ -157,24 +187,27 @@ happened before.
 
 ### 5. Node liveness
 
-- Every gateway node writes a NodeHeartbeat to the queue every 10 seconds:
-  its `gateway_id` and its `boot_id`, a UUID version 7 made when the node
-  starts.
+- Every gateway node writes a NodeHeartbeat every 10 seconds: its
+  `gateway_id` and its `boot_id`, a UUID version 7 made when the node starts.
+  It has no station id, so it does not travel in the per-station stream: the
+  backend keeps it apart, in its own table (PostgreSQL) or subject (NATS).
 - A core instance checks the heartbeats. Only one instance does it at a time,
   under a lock in the queue backend.
 - A node with no heartbeat for 30 seconds is gone. The core closes all its
-  sessions as if a Closed (1006) had arrived for each. A command to one of
+  links as if a Closed (1006) had arrived for each. A command to one of
   those stations then fails at once.
 - A heartbeat with a new `boot_id` means the node restarted. The core closes
-  every session of that node whose `connection_id` is older than the
+  every link of that node whose `connection_id` is older than the
   `boot_id`. Both ids come from the node's own clock, so the comparison needs
   no shared clock.
-- A node that cannot write its heartbeat for 30 seconds closes all its sockets
-  with 1011 (section 3, the queue drops).
+- A node that cannot write its heartbeat for 20 seconds closes all its sockets
+  with 1011 (section 3, the queue drops). 20 is below the core's 30, so the
+  sockets are gone before the core closes their links, and no frame of a
+  closed link can follow.
 - When a node starts, the backend drops the CoreMessages left for it from an
   earlier boot.
 
-Three missed heartbeats make 30 seconds: the same scale as the station's
+Three missed heartbeats make 30 seconds on the core side: the same scale as the station's
 timeout, and one small write per node every 10 seconds.
 
 ### 6. A CALL in flight when the core goes away
@@ -184,7 +217,10 @@ a frame is a CALL. The station's CALL waits in the queue. When the core is back
 within 30 seconds, it answers. The station may have timed the CALL out already.
 Then it ignores the late CALLRESULT and retries a transaction message
 (OCPP 1.6 section 3.7.1). EVerest resends a transaction message with the same
-message id, so the core's dedupe by message id applies it once.
+message id. The core applies a repeated CALL once, and answers every copy with
+the answer it stored for the first: the same CALLRESULT or CALLERROR. Skipping
+the copy would leave the station's retry without an answer, so it would retry
+up to its limit and drop the message.
 
 A CALL from the core that is in flight when the core goes away: the station's
 CALLRESULT waits in the queue. A core with its session state in PostgreSQL
@@ -215,15 +251,17 @@ Every backend gives:
 
 How each backend does it:
 
-| Backend                  | One consumer per station                                          | Order and dedupe                     |
-| ------------------------ | ----------------------------------------------------------------- | ------------------------------------ |
-| PostgreSQL (default, M1) | A transaction advisory lock on the station key, lower(station id) | A sequence per row; oldest row first |
-| NATS JetStream (later)   | A subject per station                                             | Stream sequence                      |
-| Kafka (later)            | Station id as the partition key                                   | Offset per partition                 |
+| Backend                  | One consumer per station                               | Order and dedupe                     |
+| ------------------------ | ------------------------------------------------------ | ------------------------------------ |
+| PostgreSQL (default, M1) | An advisory lock on the station key, lower(station id) | A sequence per row; oldest row first |
+| NATS JetStream (later)   | A subject per station                                  | Stream sequence                      |
+| Kafka (later)            | Station id as the partition key                        | Offset per partition                 |
 
-Track details for PostgreSQL (wake-up by LISTEN/NOTIFY or polling, table
-names under [ADR 0027](0027-shared-data-model.md)) belong to the backend's
-pull request.
+The PostgreSQL backend pull request says whether the lock is held per session
+or per transaction, and why: a transaction held open while the core waits for
+the Decider is the cost to weigh. Other details for PostgreSQL also belong to
+that pull request: wake-up by LISTEN/NOTIFY or polling, and table names under
+[ADR 0027](0027-shared-data-model.md).
 
 Where it lives (Proposal): the port in package `queue`, an in-memory backend in
 `queue/memory` and the PostgreSQL backend in `queue/postgres`, all in
