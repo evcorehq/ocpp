@@ -11,34 +11,35 @@ import (
 const wrapRoutes = "routes: %w"
 
 // MemoryRoutes is a [Routes] store in memory, for tests and for the M1
-// core. The zero value is empty and ready to use.
+// core. It keeps one record per station. The zero value is empty and
+// ready to use.
 type MemoryRoutes struct {
-	routes map[string]Conn
-	mu     sync.RWMutex
+	links map[string]Link
+	mu    sync.RWMutex
 }
 
 var _ Routes = (*MemoryRoutes)(nil)
 
-// Route returns the open connection of the station, or an error that wraps
-// ErrOffline.
-func (m *MemoryRoutes) Route(
+// Link returns the last connection of the station, or an error that wraps
+// ErrOffline when there is none.
+func (m *MemoryRoutes) Link(
 	ctx context.Context,
 	stationID string,
-) (Conn, error) {
+) (Link, error) {
 	err := ctx.Err()
 	if err != nil {
-		return Conn{}, fmt.Errorf(wrapRoutes, err)
+		return Link{}, fmt.Errorf(wrapRoutes, err)
 	}
 
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
-	conn, ok := m.routes[routeKey(stationID)]
+	link, ok := m.links[routeKey(stationID)]
 	if !ok {
-		return Conn{}, fmt.Errorf("routes: %q: %w", stationID, ErrOffline)
+		return Link{}, fmt.Errorf("routes: %q: %w", stationID, ErrOffline)
 	}
 
-	return conn, nil
+	return link, nil
 }
 
 // Node returns the open connections that the gateway node holds, in no
@@ -57,18 +58,18 @@ func (m *MemoryRoutes) Node(
 
 	var conns []Conn
 
-	for _, conn := range m.routes {
-		if conn.GatewayID == gatewayID {
-			conns = append(conns, conn)
+	for _, link := range m.links {
+		if link.Open && link.Conn.GatewayID == gatewayID {
+			conns = append(conns, link.Conn)
 		}
 	}
 
 	return conns, nil
 }
 
-// Save stores conn as the open connection of its station, in place of any
+// Open stores conn as the open connection of its station, in place of any
 // other.
-func (m *MemoryRoutes) Save(ctx context.Context, conn Conn) error {
+func (m *MemoryRoutes) Open(ctx context.Context, conn Conn) error {
 	err := ctx.Err()
 	if err != nil {
 		return fmt.Errorf(wrapRoutes, err)
@@ -77,21 +78,18 @@ func (m *MemoryRoutes) Save(ctx context.Context, conn Conn) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if m.routes == nil {
-		m.routes = make(map[string]Conn)
+	if m.links == nil {
+		m.links = make(map[string]Link)
 	}
 
-	m.routes[routeKey(conn.StationID)] = conn
+	m.links[routeKey(conn.StationID)] = Link{Conn: conn, Open: true}
 
 	return nil
 }
 
-// Delete removes the route of the station when its ConnectionID equals
-// connectionID, and reports whether it removed one.
-func (m *MemoryRoutes) Delete(
-	ctx context.Context,
-	stationID, connectionID string,
-) (bool, error) {
+// Close marks conn closed when it is the open connection of its station,
+// and reports whether it did.
+func (m *MemoryRoutes) Close(ctx context.Context, conn Conn) (bool, error) {
 	err := ctx.Err()
 	if err != nil {
 		return false, fmt.Errorf(wrapRoutes, err)
@@ -100,14 +98,15 @@ func (m *MemoryRoutes) Delete(
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	key := routeKey(stationID)
+	key := routeKey(conn.StationID)
 
-	conn, ok := m.routes[key]
-	if !ok || conn.ConnectionID != connectionID {
+	link, ok := m.links[key]
+	if !ok || !link.Open || !sameConnection(link.Conn, conn) {
 		return false, nil
 	}
 
-	delete(m.routes, key)
+	link.Open = false
+	m.links[key] = link
 
 	return true, nil
 }

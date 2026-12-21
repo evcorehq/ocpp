@@ -175,12 +175,16 @@ func (s *Server) Send(ctx context.Context, conn Conn, data []byte) error {
 // [ErrOffline]. The Command API uses it to fail a command to an offline
 // station at once.
 func (s *Server) Route(ctx context.Context, stationID string) (Conn, error) {
-	conn, err := s.Routes.Route(ctx, stationID)
+	link, err := s.Routes.Link(ctx, stationID)
 	if err != nil {
 		return Conn{}, fmt.Errorf(wrapLink, err)
 	}
 
-	return conn, nil
+	if !link.Open {
+		return Conn{}, fmt.Errorf("link: %q: %w", stationID, ErrOffline)
+	}
+
+	return link.Conn, nil
 }
 
 // CheckNodes applies the gateway node heartbeats (docs/adr/0030 section
@@ -314,7 +318,7 @@ func (s *Server) connect(
 		return s.publish(ctx, conn, accepted(""))
 	}
 
-	taken, err := s.takeOver(ctx, conn)
+	taken, err := s.takeOver(ctx, conn, nil)
 	if err != nil {
 		return err
 	}
@@ -361,25 +365,16 @@ func (s *Server) frame(ctx context.Context, conn Conn, frame Frame) error {
 		return nil
 	}
 
-	taken, err := s.takeOver(ctx, conn)
+	// When the server does not know the connection, for example after a
+	// core restart with the in-memory store, the message describes it
+	// (docs/adr/0030 section 4). The engine opens it before the route
+	// is stored, so a failed Open stores nothing and the queue delivers
+	// the Frame again.
+	taken, err := s.takeOver(ctx, conn, s.open)
 	if err != nil || taken == lostToNewer {
-		// A late Frame of a replaced connection is dropped
+		// A late Frame of a replaced or closed connection is dropped
 		// (docs/adr/0013).
 		return err
-	}
-
-	if taken == tookOver {
-		// The server did not know the connection, for example after a
-		// core restart with the in-memory store: the message describes
-		// it (docs/adr/0030 section 4).
-		err = s.open(ctx, conn)
-		if err != nil {
-			_, delErr := s.Routes.Delete(
-				ctx, conn.StationID, conn.ConnectionID,
-			)
-
-			return errors.Join(err, delErr)
-		}
 	}
 
 	err = s.Engines[conn.Subprotocol].Frame(ctx, conn, frame)
@@ -391,17 +386,18 @@ func (s *Server) frame(ctx context.Context, conn Conn, frame Frame) error {
 }
 
 func (s *Server) closed(ctx context.Context, conn Conn) error {
-	route, err := s.Routes.Route(ctx, conn.StationID)
+	link, err := s.Routes.Link(ctx, conn.StationID)
 
 	switch {
-	case err == nil && sameConnection(route, conn):
-		return s.end(ctx, route)
+	case err == nil && link.Open && sameConnection(link.Conn, conn):
+		return s.end(ctx, link.Conn)
 	case err == nil:
-		// A late Closed of a replaced connection (docs/adr/0013).
+		// A repeated Closed, or a late one of a replaced connection
+		// (docs/adr/0013).
 		return nil
 	case errors.Is(err, ErrOffline):
-		// The route is gone, for example after a core restart with the
-		// in-memory store. The engine may still hold the session.
+		// No record, for example after a core restart with the in-memory
+		// store. The engine may still hold the session.
 		return s.closeEngine(ctx, conn)
 	default:
 		return fmt.Errorf(wrapLink, err)
@@ -414,37 +410,59 @@ const (
 	tookOver = iota
 	// alreadyOpen: conn was already the open connection.
 	alreadyOpen
-	// lostToNewer: the open connection is newer than conn.
+	// lostToNewer: conn is closed, or older than the last connection.
 	lostToNewer
 )
 
-// takeOver makes conn the open connection of its station, unless the open
-// connection is newer: the newest connection wins (docs/adr/0013). It
-// closes an older open connection, and reports which case applied.
-func (s *Server) takeOver(ctx context.Context, conn Conn) (int, error) {
-	old, err := s.Routes.Route(ctx, conn.StationID)
+// takeOver makes conn the open connection of its station, unless the
+// last connection is newer, or is conn and closed: the newest connection
+// wins (docs/adr/0013). It closes an older open connection, then calls
+// prepare, if not nil, before it stores conn. It reports which case
+// applied.
+func (s *Server) takeOver(
+	ctx context.Context,
+	conn Conn,
+	prepare func(context.Context, Conn) error,
+) (int, error) {
+	taken, err := s.leave(ctx, conn)
+	if err != nil || taken != tookOver {
+		return taken, err
+	}
 
-	switch {
-	case err == nil && sameConnection(old, conn):
-		return alreadyOpen, nil
-	case err == nil && !newer(conn, old):
-		return lostToNewer, nil
-	case err == nil:
-		err = s.replace(ctx, old)
+	if prepare != nil {
+		err = prepare(ctx, conn)
 		if err != nil {
 			return lostToNewer, err
 		}
-	case !errors.Is(err, ErrOffline):
-		return lostToNewer, fmt.Errorf(wrapLink, err)
-	default:
 	}
 
-	err = s.Routes.Save(ctx, conn)
+	err = s.Routes.Open(ctx, conn)
 	if err != nil {
 		return lostToNewer, fmt.Errorf(wrapLink, err)
 	}
 
 	return tookOver, nil
+}
+
+// leave reports whether conn may take over from the last connection of
+// its station, and closes that one when it is open and older.
+func (s *Server) leave(ctx context.Context, conn Conn) (int, error) {
+	last, err := s.Routes.Link(ctx, conn.StationID)
+
+	switch {
+	case errors.Is(err, ErrOffline):
+		return tookOver, nil
+	case err != nil:
+		return lostToNewer, fmt.Errorf(wrapLink, err)
+	case sameConnection(last.Conn, conn) && last.Open:
+		return alreadyOpen, nil
+	case !newer(conn, last.Conn):
+		return lostToNewer, nil
+	case last.Open:
+		return tookOver, s.replace(ctx, last.Conn)
+	default:
+		return tookOver, nil
+	}
 }
 
 // replace closes old, the open connection of a station that connected
@@ -458,9 +476,9 @@ func (s *Server) replace(ctx context.Context, old Conn) error {
 	return s.end(ctx, old)
 }
 
-// end removes the route of conn and ends its session in the engine.
+// end marks conn closed and ends its session in the engine.
 func (s *Server) end(ctx context.Context, conn Conn) error {
-	_, err := s.Routes.Delete(ctx, conn.StationID, conn.ConnectionID)
+	_, err := s.Routes.Close(ctx, conn)
 	if err != nil {
 		return fmt.Errorf(wrapLink, err)
 	}

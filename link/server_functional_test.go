@@ -593,6 +593,11 @@ func TestHandle_Closed(t *testing.T) {
 	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
 	fix.handle(t, closedMsg(firstConn, gatewayA))
 
+	// A late Frame of the closed connection does not open it again
+	// (docs/adr/0030 section 4).
+	fix.handle(t, frameMsg(station, firstConn, gatewayA))
+	fix.handle(t, closedMsg(firstConn, gatewayA))
+
 	fix.wantMethods(t, opened+firstConn, closed+firstConn)
 
 	conn := fix.engine.calls[first].conn

@@ -59,21 +59,32 @@ type Engine interface {
 	Closed(ctx context.Context, conn Conn) error
 }
 
-// Routes keeps the open connection of each station. The key is the station
-// identity, compared without regard to case. An implementation is safe for
-// concurrent use.
+// Link is the last connection of a station that the core knows: open,
+// or closed (docs/adr/0030 section 4). The closed record keeps a late
+// message of that connection from opening it again.
+type Link struct {
+	// Conn is the connection.
+	Conn Conn
+	// Open is false once the connection closed, its gateway node is gone,
+	// or a newer connection replaced it.
+	Open bool
+}
+
+// Routes keeps the last connection of each station, open or closed. The
+// key is the station identity, compared without regard to case. An
+// implementation is safe for concurrent use.
 type Routes interface {
-	// Route returns the open connection of the station, or an error that
-	// wraps ErrOffline.
-	Route(ctx context.Context, stationID string) (Conn, error)
+	// Link returns the last connection of the station, or an error that
+	// wraps ErrOffline when the store has none.
+	Link(ctx context.Context, stationID string) (Link, error)
 	// Node returns the open connections that the gateway node holds, in
 	// no order.
 	Node(ctx context.Context, gatewayID string) ([]Conn, error)
-	// Save stores conn as the open connection of its station, in place of
+	// Open stores conn as the open connection of its station, in place of
 	// any other.
-	Save(ctx context.Context, conn Conn) error
-	// Delete removes the route of the station only when its ConnectionID
-	// equals connectionID, so that closing an older connection never
-	// removes the route of a newer one. It reports whether it removed one.
-	Delete(ctx context.Context, stationID, connectionID string) (bool, error)
+	Open(ctx context.Context, conn Conn) error
+	// Close marks conn closed, only when it is the last connection of its
+	// station, so that closing an older connection never touches a newer
+	// one. It reports whether it closed an open connection.
+	Close(ctx context.Context, conn Conn) (bool, error)
 }

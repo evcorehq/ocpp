@@ -21,8 +21,10 @@ with the section names of Conventional Changelog. The project follows
   engine as a `Frame` with its time of receipt; a Frame or Closed of an
   unknown connection rebuilds its route from the envelope. Engines send
   with `Server.Send`. `Server.CheckNodes` ends the connections of a gateway
-  node whose heartbeat stopped or that restarted. `Routes` keeps the open
-  connection of each station; `MemoryRoutes` is the in-memory store.
+  node whose heartbeat stopped or that restarted. `Routes` keeps the last
+  connection of each station as a `Link`, open or closed, so a late message
+  of a closed connection never opens it again; `MemoryRoutes` is the
+  in-memory store.
   `ErrOffline` reports a station with no open connection, and
   `ErrBadMessage` a gateway message that breaks the contract.
 - Add the core program `cmd/ocpp`: it reads the settings, runs the

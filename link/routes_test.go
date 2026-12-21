@@ -8,79 +8,116 @@ import (
 	"testing"
 )
 
-// The connection the routes tests store.
+// The connections the routes tests store.
 const (
 	routeStation  = "CS002"
-	routeConn     = "route-conn-1"
-	otherConn     = "route-conn-2"
+	routeConn     = "019b4000-0000-7000-8000-00000000000a"
+	otherConn     = "019b4000-0000-7000-8000-00000000000b"
 	routeGateway  = "route-gateway"
 	routeProtocol = "ocpp1.6"
 )
 
-// saveFailed reports an error of Save.
-const saveFailed = "Save: %v"
+// openFailed reports an error of Open.
+const openFailed = "Open: %v"
 
-func TestMemoryRoutes(t *testing.T) {
+func routeConnOf(connID string) Conn {
+	return Conn{
+		StationID:    routeStation,
+		ConnectionID: connID,
+		GatewayID:    routeGateway,
+		Subprotocol:  routeProtocol,
+	}
+}
+
+func TestMemoryRoutes_Link(t *testing.T) {
 	t.Parallel()
 
 	var routes MemoryRoutes
 
 	ctx := context.Background()
 
-	_, err := routes.Route(ctx, routeStation)
+	_, err := routes.Link(ctx, routeStation)
 	if !errors.Is(err, ErrOffline) {
-		t.Fatalf("Route on empty store: %v, want ErrOffline", err)
+		t.Fatalf("Link on empty store: %v, want ErrOffline", err)
 	}
 
-	conn := Conn{
-		StationID:    routeStation,
-		ConnectionID: routeConn,
-		GatewayID:    routeGateway,
-		Subprotocol:  routeProtocol,
-	}
-
-	err = routes.Save(ctx, conn)
+	err = routes.Open(ctx, routeConnOf(routeConn))
 	if err != nil {
-		t.Fatalf(saveFailed, err)
+		t.Fatalf(openFailed, err)
 	}
 
-	got, err := routes.Route(ctx, "cs002")
-	if err != nil || got != conn {
-		t.Errorf("Route in lower case: %v, %v; want %v", got, err, conn)
+	got, err := routes.Link(ctx, "cs002")
+	if err != nil || !got.Open || got.Conn != routeConnOf(routeConn) {
+		t.Errorf("Link in lower case: %v, %v", got, err)
 	}
 }
 
-func TestMemoryRoutes_Delete(t *testing.T) {
+func TestMemoryRoutes_Close(t *testing.T) {
 	t.Parallel()
 
 	var routes MemoryRoutes
 
 	ctx := context.Background()
 
-	err := routes.Save(ctx, Conn{
-		StationID:    routeStation,
-		ConnectionID: routeConn,
-		GatewayID:    routeGateway,
-		Subprotocol:  routeProtocol,
-	})
+	err := routes.Open(ctx, routeConnOf(routeConn))
 	if err != nil {
-		t.Fatalf(saveFailed, err)
+		t.Fatalf(openFailed, err)
 	}
 
-	removed, err := routes.Delete(ctx, routeStation, otherConn)
-	if err != nil || removed {
-		t.Errorf(
-			"Delete of another connection: %v, %v; want false",
-			removed,
-			err,
-		)
+	// Another connection, the open one, then the open one again.
+	steps := []struct {
+		connID string
+		want   bool
+	}{
+		{connID: otherConn, want: false},
+		{connID: routeConn, want: true},
+		{connID: routeConn, want: false},
 	}
 
-	removed, err = routes.Delete(ctx, "Cs002", routeConn)
-	if err != nil || !removed {
-		t.Errorf("Delete: %v, %v; want true", removed, err)
+	for _, step := range steps {
+		closed, err := routes.Close(ctx, routeConnOf(step.connID))
+		if err != nil || closed != step.want {
+			t.Errorf("Close %s: %v, %v; want %v",
+				step.connID, closed, err, step.want)
+		}
+	}
+
+	got, err := routes.Link(ctx, routeStation)
+	if err != nil || got.Open {
+		t.Errorf("Link after Close: %v, %v; want a closed record", got, err)
 	}
 }
+
+func TestMemoryRoutes_Node(t *testing.T) {
+	t.Parallel()
+
+	var routes MemoryRoutes
+
+	ctx := context.Background()
+
+	err := routes.Open(ctx, routeConnOf(routeConn))
+	if err != nil {
+		t.Fatalf(openFailed, err)
+	}
+
+	conns, err := routes.Node(ctx, routeGateway)
+	if err != nil || len(conns) != oneRoute {
+		t.Errorf("Node: %v, %v; want one connection", conns, err)
+	}
+
+	_, _ = routes.Close(ctx, routeConnOf(routeConn))
+
+	conns, err = routes.Node(ctx, routeGateway)
+	if err != nil || len(conns) != noRoutes {
+		t.Errorf("Node after Close: %v, %v; want none", conns, err)
+	}
+}
+
+// Counts of connections.
+const (
+	noRoutes = 0
+	oneRoute = 1
+)
 
 func TestMemoryRoutes_CanceledContext(t *testing.T) {
 	t.Parallel()
@@ -90,26 +127,23 @@ func TestMemoryRoutes_CanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := routes.Route(ctx, routeStation)
+	_, err := routes.Link(ctx, routeStation)
 	if !errors.Is(err, context.Canceled) {
-		t.Errorf("Route: %v", err)
+		t.Errorf("Link: %v", err)
 	}
 
-	err = routes.Save(
-		ctx,
-		Conn{
-			StationID:    routeStation,
-			ConnectionID: "",
-			GatewayID:    "",
-			Subprotocol:  "",
-		},
-	)
+	_, err = routes.Node(ctx, routeGateway)
 	if !errors.Is(err, context.Canceled) {
-		t.Errorf("Save: %v", err)
+		t.Errorf("Node: %v", err)
 	}
 
-	_, err = routes.Delete(ctx, routeStation, routeConn)
+	err = routes.Open(ctx, routeConnOf(routeConn))
 	if !errors.Is(err, context.Canceled) {
-		t.Errorf("Delete: %v", err)
+		t.Errorf("Open: %v", err)
+	}
+
+	_, err = routes.Close(ctx, routeConnOf(routeConn))
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Close: %v", err)
 	}
 }
