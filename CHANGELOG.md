@@ -27,6 +27,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Build System
 
+- Add bats tests of the release scripts (`scripts/*.bats`, from the shared
+  template), the `make test-scripts` target and the CI job "Script tests",
+  which the required checks now include.
 - Add the shared tooling of the evcore Go repositories: CI (lint, tests with
   the race detector, API diff), Makefile, release script, docs layout,
   AGENTS.md and the license files.
