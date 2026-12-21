@@ -77,14 +77,14 @@ Reasons for the two changes:
 
 New contract fields and messages:
 
-| Where          | Field or message                | Meaning                                                                                                                                                                                |
-| -------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GatewayMessage | `gateway_id` (6)                | The node that sent it and holds the socket                                                                                                                                             |
-| GatewayMessage | `subprotocol` (7)               | The agreed subprotocol, for example `ocpp1.6`. Empty on Connect, and on the Closed after a Connect that got no ConnectResult in time (503)                                             |
-| Frame          | `received_at` (2)               | When the gateway read the frame from the socket (section 6a)                                                                                                                           |
-| CoreMessage    | `gateway_id` (6)                | The node that must take it. The queue routes on it                                                                                                                                     |
-| NodeHeartbeat  | `gateway_id` (1), `boot_id` (2) | A gateway node is alive (section 5)                                                                                                                                                    |
-| ids            | `connection_id`, `boot_id`      | A UUID version 7 (RFC 9562) in its text form, made by the gateway node. Only ids of one node compare by time (section 5). Between nodes, the station's queue order decides (section 4) |
+| Where          | Field or message                | Meaning                                                                                                                                                                                                   |
+| -------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GatewayMessage | `gateway_id` (6)                | The node that sent it and holds the socket                                                                                                                                                                |
+| GatewayMessage | `subprotocol` (7)               | The agreed subprotocol, for example `ocpp1.6`. Empty on Connect, on the Closed after Accepted with an empty subprotocol (1002), and on the Closed after a Connect that got no ConnectResult in time (503) |
+| Frame          | `received_at` (2)               | When the gateway read the frame from the socket (section 6a)                                                                                                                                              |
+| CoreMessage    | `gateway_id` (6)                | The node that must take it. The queue routes on it                                                                                                                                                        |
+| NodeHeartbeat  | `gateway_id` (1), `boot_id` (2) | A gateway node is alive (section 5)                                                                                                                                                                       |
+| ids            | `connection_id`, `boot_id`      | A UUID version 7 (RFC 9562) in its text form, made by the gateway node. Only ids of one node compare by time (section 5). Between nodes, the station's queue order decides (section 4)                    |
 
 ### 2. Recovery while the core is away (Proposal)
 
