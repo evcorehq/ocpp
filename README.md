@@ -74,6 +74,7 @@ docker run -e OCPP_DATABASE_URL=postgres://ocpp@db:5432/ocpp ocpp
 | [`migrate`](migrate) | The migration runner: plain SQL files, one record per source, an advisory lock |
 | [`migrations`](migrations) | The SQL migrations of the shared data model of every OCPP version |
 | [`registry`](registry) | The station registry: the `Store` port and an in-memory store |
+| [`link`](link) | The core side of the gateway contract: answers Connect, picks the version engine by subprotocol, passes frames, lets the newest connection win, ends the connections of a gone gateway node |
 
 ## Dependencies
 
@@ -83,6 +84,8 @@ modules:
 | Module | Why |
 | --- | --- |
 | [github.com/jackc/pgx/v5](https://github.com/jackc/pgx) | The PostgreSQL driver, used only through `database/sql` (ADR 0020). Only `cmd/ocpp` and tests import it. |
+| [github.com/evcorehq/ocppapi](https://github.com/evcorehq/ocppapi) | The gateway contract and the API protos, with their generated Go code (ADR 0011, ADR 0014). It brings in [google.golang.org/protobuf](https://pkg.go.dev/google.golang.org/protobuf). |
+| [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | Only its packages `queue`, `queue/memory` and later `queue/postgres`: the queue port that the core and the gateway share (ADR 0030 section 7, Proposal). The core imports nothing else of the gateway. |
 | [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |
 
 ## Tests

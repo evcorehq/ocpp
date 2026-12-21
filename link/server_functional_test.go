@@ -1,0 +1,961 @@
+//go:build !unit && !integration
+
+package link
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/evcorehq/ocpp-gateway/queue"
+	"github.com/evcorehq/ocpp-gateway/queue/memory"
+	"github.com/evcorehq/ocpp/registry"
+	"github.com/evcorehq/ocppapi/gateway"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+const (
+	ocpp16   = "ocpp1.6"
+	ocpp201  = "ocpp2.0.1"
+	station  = "CS001"
+	gatewayA = "gateway-a"
+	gatewayB = "gateway-b"
+	// Connection ids and a boot id: UUIDs of version 7, in time order
+	// (docs/adr/0030 section 1).
+	firstConn = "019b4000-0000-7000-8000-000000000001"
+	bootID    = "019b4000-0000-7000-8000-000000000002"
+	newerConn = "019b4000-0000-7000-8000-000000000003"
+)
+
+// heartbeat is a CALL in the layout of OCPP-J 1.6 section 4.2.1. The
+// server passes it on unread.
+const heartbeat = `[2,"19223201","Heartbeat",{}]`
+
+// Counts, positions and codes the tests compare with.
+const (
+	noMessages    = 0
+	oneMessage    = 1
+	first         = 0
+	second        = 1
+	third         = 2
+	readUnix      = 1_797_858_000
+	normalClosure = 1000
+	quiet         = 50 * time.Millisecond
+	reports       = 2
+	wait          = time.Second
+)
+
+// Engine methods, as fixture.methods names them.
+const (
+	opened = "Open "
+	framed = "Frame "
+	closed = "Closed "
+)
+
+// Test failure texts.
+const (
+	gatewayEndFailed = "gateway end: %v"
+	wantBroken       = "Handle: %v, want errBroken"
+)
+
+var errBroken = errors.New("broken")
+
+// brokenQueue is a core end whose Publish or Nodes fail.
+type brokenQueue struct {
+	queue.Core
+
+	publishErr error
+	nodesErr   error
+	forgetErr  error
+}
+
+func (q *brokenQueue) Publish(ctx context.Context, msg queue.Message) error {
+	if q.publishErr != nil {
+		return q.publishErr
+	}
+
+	return q.Core.Publish(ctx, msg) //nolint:wrapcheck // a pass-through
+}
+
+func (q *brokenQueue) Nodes(ctx context.Context) ([]queue.Node, error) {
+	if q.nodesErr != nil {
+		return nil, q.nodesErr
+	}
+
+	return q.Core.Nodes(ctx) //nolint:wrapcheck // a pass-through
+}
+
+func (q *brokenQueue) Forget(ctx context.Context, node string) error {
+	if q.forgetErr != nil {
+		return q.forgetErr
+	}
+
+	return q.Core.Forget(ctx, node) //nolint:wrapcheck // a pass-through
+}
+
+// call is one call the server made on an engine.
+type call struct {
+	receivedAt time.Time
+	method     string
+	conn       Conn
+	data       string
+}
+
+// fakeEngine records the calls of the server. It fails each call while
+// err is set.
+type fakeEngine struct {
+	calls []call
+	err   error
+}
+
+func (e *fakeEngine) Open(_ context.Context, conn Conn) error {
+	e.calls = append(
+		e.calls,
+		call{method: "Open", conn: conn, data: "", receivedAt: time.Time{}},
+	)
+
+	return e.err
+}
+
+func (e *fakeEngine) Frame(_ context.Context, conn Conn, frame Frame) error {
+	e.calls = append(e.calls, call{
+		method:     "Frame",
+		conn:       conn,
+		data:       string(frame.Data),
+		receivedAt: frame.ReceivedAt,
+	})
+
+	return e.err
+}
+
+func (e *fakeEngine) Closed(_ context.Context, conn Conn) error {
+	e.calls = append(
+		e.calls,
+		call{method: "Closed", conn: conn, data: "", receivedAt: time.Time{}},
+	)
+
+	return e.err
+}
+
+type fixture struct {
+	server   *Server
+	broker   *memory.Broker
+	queue    *brokenQueue
+	engine   *fakeEngine
+	registry *registry.Memory
+}
+
+// newFixture returns a server with one 1.6 engine and the station CS001
+// in the registry, on an in-memory queue.
+func newFixture(t *testing.T) fixture {
+	t.Helper()
+
+	broker := memory.NewBroker()
+
+	fix := fixture{
+		server: nil,
+		broker: broker,
+		queue: &brokenQueue{
+			Core:       broker.Core(),
+			publishErr: nil,
+			nodesErr:   nil,
+			forgetErr:  nil,
+		},
+		engine:   &fakeEngine{calls: nil, err: nil},
+		registry: &registry.Memory{},
+	}
+
+	err := fix.registry.Save(context.Background(), registry.Station{
+		Identity: station, Subprotocol: "", SecurityProfile: noSecurityProfile,
+	})
+	if err != nil {
+		t.Fatalf("registry: %v", err)
+	}
+
+	fix.server = &Server{
+		Queue:        fix.queue,
+		Registry:     fix.registry,
+		Routes:       new(MemoryRoutes),
+		Engines:      map[string]Engine{ocpp16: fix.engine},
+		Now:          nil,
+		AdmitUnknown: false,
+	}
+
+	return fix
+}
+
+func envelope(stationID, connID, gatewayID string) *gateway.GatewayMessage {
+	return &gateway.GatewayMessage{
+		StationId:    stationID,
+		ConnectionId: connID,
+		GatewayId:    gatewayID,
+		Subprotocol:  "",
+		Body:         nil,
+	}
+}
+
+func connectMsg(
+	stationID, connID, gatewayID string,
+	subprotocols ...string,
+) *gateway.GatewayMessage {
+	msg := envelope(stationID, connID, gatewayID)
+	connect := &gateway.Connect{ //nolint:exhaustruct_v5 // a deprecated field
+		Subprotocols:       subprotocols,
+		Tls:                false,
+		ClientCertificates: nil,
+		Authorization:      "",
+	}
+	msg.Body = &gateway.GatewayMessage_Connect{Connect: connect}
+
+	return msg
+}
+
+func frameMsg(stationID, connID, gatewayID string) *gateway.GatewayMessage {
+	msg := envelope(stationID, connID, gatewayID)
+	msg.Subprotocol = ocpp16
+	msg.Body = &gateway.GatewayMessage_Frame{
+		Frame: &gateway.Frame{Data: []byte(heartbeat), ReceivedAt: nil},
+	}
+
+	return msg
+}
+
+func closedMsg(connID, gatewayID string) *gateway.GatewayMessage {
+	msg := envelope(station, connID, gatewayID)
+	msg.Subprotocol = ocpp16
+	msg.Body = &gateway.GatewayMessage_Closed{Closed: &gateway.Closed{
+		Code: normalClosure, Reason: "",
+	}}
+
+	return msg
+}
+
+func (fix fixture) handle(t *testing.T, msg *gateway.GatewayMessage) {
+	t.Helper()
+
+	err := fix.server.Handle(context.Background(), msg)
+	if err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+}
+
+// next returns the next message the core sent to the gateway node.
+func (fix fixture) next(t *testing.T, node string) *gateway.CoreMessage {
+	t.Helper()
+
+	end, err := fix.broker.Gateway(node)
+	if err != nil {
+		t.Fatalf(gatewayEndFailed, err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+
+	delivery, err := end.Receive(ctx)
+	if err != nil {
+		t.Fatalf("no message for %s: %v", node, err)
+	}
+
+	var msg gateway.CoreMessage
+
+	err = proto.Unmarshal(delivery.Message().Body, &msg)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	err = delivery.Ack(ctx)
+	if err != nil {
+		t.Fatalf("ack: %v", err)
+	}
+
+	if msg.GetGatewayId() != node || delivery.Message().Node != node {
+		t.Errorf("message for %s names node %q", node, msg.GetGatewayId())
+	}
+
+	return &msg
+}
+
+// none checks that the core sent nothing more to the gateway node.
+func (fix fixture) none(t *testing.T, node string) {
+	t.Helper()
+
+	end, err := fix.broker.Gateway(node)
+	if err != nil {
+		t.Fatalf(gatewayEndFailed, err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), quiet)
+	defer cancel()
+
+	delivery, err := end.Receive(ctx)
+	if err == nil {
+		t.Errorf("unexpected message for %s: %v", node, delivery.Message())
+	}
+}
+
+func (fix fixture) methods() []string {
+	methods := make([]string, noMessages, len(fix.engine.calls))
+	for _, c := range fix.engine.calls {
+		methods = append(methods, c.method+" "+c.conn.ConnectionID)
+	}
+
+	return methods
+}
+
+func (fix fixture) wantMethods(t *testing.T, want ...string) {
+	t.Helper()
+
+	if got := fix.methods(); !slices.Equal(got, want) {
+		t.Errorf("engine calls %v, want %v", got, want)
+	}
+}
+
+func wantAccepted(t *testing.T, msg *gateway.CoreMessage, want string) {
+	t.Helper()
+
+	accepted := msg.GetConnectResult().GetAccepted()
+	if accepted == nil || accepted.GetSubprotocol() != want {
+		t.Errorf("got %v, want Accepted %q", msg, want)
+	}
+}
+
+func wantClose(t *testing.T, msg *gateway.CoreMessage, connID string) {
+	t.Helper()
+
+	if msg.GetClose().GetCode() != normalClosure ||
+		msg.GetConnectionId() != connID {
+		t.Errorf("got %v, want Close 1000 for %s", msg, connID)
+	}
+}
+
+func TestHandle_ConnectAcceptsKnownStation(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	msg := fix.next(t, gatewayA)
+	wantAccepted(t, msg, ocpp16)
+
+	if msg.GetStationId() != station || msg.GetConnectionId() != firstConn {
+		t.Errorf("ConnectResult for %s/%s", msg.GetStationId(),
+			msg.GetConnectionId())
+	}
+
+	fix.none(t, gatewayA)
+	fix.wantMethods(t, opened+firstConn)
+
+	want := Conn{
+		StationID:    station,
+		ConnectionID: firstConn,
+		GatewayID:    gatewayA,
+		Subprotocol:  ocpp16,
+	}
+
+	route, err := fix.server.Route(context.Background(), station)
+	if err != nil || route != want {
+		t.Errorf("Route: %v, %v; want %v", route, err, want)
+	}
+}
+
+// OCPP-J 1.6 section 3.2: the CSMS answers 404 to an unknown identity.
+func TestHandle_ConnectRefusesUnknownStation(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg("CS999", firstConn, gatewayA, ocpp16))
+
+	refused := fix.next(t, gatewayA).GetConnectResult().GetRefused()
+	if refused.GetHttpStatus() != statusNotFound {
+		t.Errorf("got %v, want Refused 404", refused)
+	}
+
+	fix.wantMethods(t)
+}
+
+func TestHandle_ConnectAdmitsUnknownStation(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.server.AdmitUnknown = true
+	fix.handle(t, connectMsg("CS999", firstConn, gatewayA, ocpp16))
+
+	wantAccepted(t, fix.next(t, gatewayA), ocpp16)
+
+	_, err := fix.registry.Station(context.Background(), "cs999")
+	if err != nil {
+		t.Errorf("registry: %v, want the station added", err)
+	}
+}
+
+// OCPP-J 1.6 section 3.2: the station lists its subprotocols in order of
+// preference; the server takes the first one it serves.
+func TestHandle_ConnectPicksFirstServedSubprotocol(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		engines []string
+		want    string
+	}{
+		{name: "only 1.6 served", engines: []string{ocpp16}, want: ocpp16},
+		{
+			name:    "both served",
+			engines: []string{ocpp16, ocpp201},
+			want:    ocpp201,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			fix := newFixture(t)
+			for _, subprotocol := range test.engines {
+				fix.server.Engines[subprotocol] = fix.engine
+			}
+
+			fix.handle(
+				t,
+				connectMsg(station, firstConn, gatewayA, ocpp201, ocpp16),
+			)
+
+			wantAccepted(t, fix.next(t, gatewayA), test.want)
+		})
+	}
+}
+
+// OCPP-J 1.6 section 3.2: with no agreed subprotocol the CSMS completes
+// the handshake without the header and closes at once. The gateway closes
+// on an empty subprotocol (docs/adr/0030 section 1).
+func TestHandle_ConnectWithoutServedSubprotocol(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, "ocpp1.5"))
+
+	wantAccepted(t, fix.next(t, gatewayA), "")
+	fix.none(t, gatewayA)
+	fix.wantMethods(t)
+
+	_, err := fix.server.Route(context.Background(), station)
+	if !errors.Is(err, ErrOffline) {
+		t.Errorf("Route: %v, want ErrOffline", err)
+	}
+}
+
+// ADR 0013: the newest connection wins; the core closes the older one and
+// drops its late messages.
+func TestHandle_NewestConnectionWins(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+	fix.handle(t, connectMsg(station, newerConn, gatewayB, ocpp16))
+
+	wantAccepted(t, fix.next(t, gatewayA), ocpp16)
+	wantClose(t, fix.next(t, gatewayA), firstConn)
+	wantAccepted(t, fix.next(t, gatewayB), ocpp16)
+
+	fix.handle(t, frameMsg(station, firstConn, gatewayA))
+	fix.handle(t, closedMsg(firstConn, gatewayA))
+	fix.handle(t, frameMsg(station, newerConn, gatewayB))
+	fix.handle(t, closedMsg(newerConn, gatewayB))
+
+	fix.wantMethods(t,
+		opened+firstConn,
+		closed+firstConn,
+		opened+newerConn,
+		framed+newerConn,
+		closed+newerConn,
+	)
+}
+
+// ADR 0030 section 4: the newest connection is the latest Connect in
+// queue order, whatever the time in its id, because gateway node clocks
+// can differ. A Frame of a connection that is not the last one is dropped.
+func TestHandle_LatestConnectWins(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, newerConn, gatewayA, ocpp16))
+	fix.handle(t, connectMsg(station, firstConn, gatewayB, ocpp16))
+	fix.handle(t, frameMsg(station, newerConn, gatewayA))
+
+	wantAccepted(t, fix.next(t, gatewayA), ocpp16)
+	wantClose(t, fix.next(t, gatewayA), newerConn)
+	wantAccepted(t, fix.next(t, gatewayB), ocpp16)
+	fix.wantMethods(t, opened+newerConn, closed+newerConn, opened+firstConn)
+}
+
+// A Connect of a connection that already closed keeps it closed.
+func TestHandle_ConnectOfClosedConnection(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+	fix.handle(t, closedMsg(firstConn, gatewayA))
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	wantAccepted(t, fix.next(t, gatewayA), ocpp16)
+	wantClose(t, fix.next(t, gatewayA), firstConn)
+	fix.wantMethods(t, opened+firstConn, closed+firstConn)
+}
+
+// The queue delivers at least once: a repeated Connect opens the
+// connection again and answers again, so a failed Open is retried.
+func TestHandle_RepeatedConnectRetriesOpen(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.engine.err = errBroken
+
+	err := fix.server.Handle(
+		context.Background(),
+		connectMsg(station, firstConn, gatewayA, ocpp16),
+	)
+	if !errors.Is(err, errBroken) {
+		t.Fatalf(wantBroken, err)
+	}
+
+	fix.none(t, gatewayA)
+
+	fix.engine.err = nil
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	wantAccepted(t, fix.next(t, gatewayA), ocpp16)
+	fix.wantMethods(t, opened+firstConn, opened+firstConn)
+}
+
+// The registry and the routes compare identities without regard to case.
+func TestHandle_FrameReachesEngine(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+	fix.handle(t, frameMsg("cs001", firstConn, gatewayA))
+
+	last := fix.engine.calls[len(fix.engine.calls)-oneMessage]
+	if last.method != "Frame" || last.data != heartbeat {
+		t.Errorf("engine call %v, want Frame %s", last, heartbeat)
+	}
+}
+
+// docs/adr/0030 section 4: the server rebuilds a connection it does not
+// know from the message, for example after a core restart.
+func TestHandle_FrameRebuildsRoute(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, frameMsg(station, firstConn, gatewayA))
+
+	fix.wantMethods(t, opened+firstConn, framed+firstConn)
+
+	err := fix.server.Send(context.Background(), fix.engine.calls[first].conn,
+		[]byte(heartbeat))
+	if err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+
+	if got := fix.next(t, gatewayA).GetSend().GetData(); string(
+		got,
+	) != heartbeat {
+		t.Errorf("Send %s, want %s", got, heartbeat)
+	}
+}
+
+func TestHandle_FrameRebuildFailsOpen(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.engine.err = errBroken
+
+	err := fix.server.Handle(
+		context.Background(),
+		frameMsg(station, firstConn, gatewayA),
+	)
+	if !errors.Is(err, errBroken) {
+		t.Fatalf(wantBroken, err)
+	}
+
+	_, err = fix.server.Route(context.Background(), station)
+	if !errors.Is(err, ErrOffline) {
+		t.Errorf("Route: %v, want no route after a failed Open", err)
+	}
+}
+
+func TestHandle_FrameOfUnservedSubprotocolDropped(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	msg := frameMsg(station, firstConn, gatewayA)
+	msg.Subprotocol = ocpp201
+
+	fix.handle(t, msg)
+	fix.wantMethods(t)
+}
+
+func TestHandle_Closed(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+	fix.handle(t, closedMsg(firstConn, gatewayA))
+
+	// A late Frame of the closed connection does not open it again
+	// (docs/adr/0030 section 4).
+	fix.handle(t, frameMsg(station, firstConn, gatewayA))
+	fix.handle(t, closedMsg(firstConn, gatewayA))
+
+	fix.wantMethods(t, opened+firstConn, closed+firstConn)
+
+	conn := fix.engine.calls[first].conn
+
+	err := fix.server.Send(context.Background(), conn, []byte(heartbeat))
+	if !errors.Is(err, ErrOffline) {
+		t.Errorf("Send after Closed: %v, want ErrOffline", err)
+	}
+}
+
+// A Closed of a connection the server does not know still reaches the
+// engine, which may hold its session after a core restart.
+func TestHandle_ClosedWithoutRoute(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, closedMsg(firstConn, gatewayA))
+
+	fix.wantMethods(t, closed+firstConn)
+}
+
+func TestSend_ToReplacedConnection(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+	fix.handle(t, connectMsg(station, newerConn, gatewayA, ocpp16))
+
+	err := fix.server.Send(
+		context.Background(),
+		fix.engine.calls[first].conn,
+		[]byte(heartbeat),
+	)
+	if !errors.Is(err, ErrOffline) {
+		t.Errorf("Send to a replaced connection: %v, want ErrOffline", err)
+	}
+}
+
+// docs/adr/0030 section 5: a gateway node with no heartbeat for 30
+// seconds is gone; a new boot id ends the connections older than it.
+func TestCheckNodes(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.server.AdmitUnknown = true
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+	fix.handle(t, connectMsg("CS002", newerConn, gatewayA, ocpp16))
+	fix.handle(t, connectMsg("CS003", firstConn, gatewayB, ocpp16))
+
+	beat(t, fix, gatewayA, bootID)
+
+	err := fix.server.CheckNodes(context.Background())
+	if err != nil {
+		t.Fatalf("CheckNodes: %v", err)
+	}
+
+	for stationID, online := range map[string]bool{
+		station: false, "CS002": true, "CS003": true,
+	} {
+		_, err = fix.server.Route(context.Background(), stationID)
+		if errors.Is(err, ErrOffline) == online {
+			t.Errorf("%s: Route %v, want online %v", stationID, err, online)
+		}
+	}
+}
+
+func TestCheckNode_Gone(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	err := fix.server.checkNode(context.Background(), queue.Node{
+		ID: gatewayA, Boot: bootID, Age: NodeTimeout,
+	})
+	if err != nil {
+		t.Fatalf("checkNode: %v", err)
+	}
+
+	fix.wantMethods(t, opened+firstConn, closed+firstConn)
+
+	fix.queue.forgetErr = errBroken
+
+	err = fix.server.checkNode(context.Background(), queue.Node{
+		ID: gatewayA, Boot: bootID, Age: NodeTimeout,
+	})
+	if !errors.Is(err, errBroken) {
+		t.Errorf("checkNode: %v, want the Forget error", err)
+	}
+}
+
+func beat(t *testing.T, fix fixture, node, boot string) {
+	t.Helper()
+
+	end, err := fix.broker.Gateway(node)
+	if err != nil {
+		t.Fatalf(gatewayEndFailed, err)
+	}
+
+	err = end.Beat(context.Background(), boot)
+	if err != nil {
+		t.Fatalf("Beat: %v", err)
+	}
+}
+
+func TestCheckNodes_QueueFails(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.queue.nodesErr = errBroken
+
+	err := fix.server.CheckNodes(context.Background())
+	if !errors.Is(err, errBroken) {
+		t.Errorf("CheckNodes: %v, want errBroken", err)
+	}
+}
+
+func TestHandle_BadMessage(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		msg  *gateway.GatewayMessage
+	}{
+		{name: "no station id", msg: frameMsg("", firstConn, gatewayA)},
+		{name: "no connection id", msg: frameMsg(station, "", gatewayA)},
+		{name: "no gateway id", msg: frameMsg(station, firstConn, "")},
+		{name: "no body", msg: envelope(station, firstConn, gatewayA)},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			fix := newFixture(t)
+
+			err := fix.server.Handle(context.Background(), test.msg)
+			if !errors.Is(err, ErrBadMessage) {
+				t.Errorf("Handle: %v, want ErrBadMessage", err)
+			}
+		})
+	}
+}
+
+func TestHandle_Errors(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		prepare func(fix fixture)
+		msgs    []*gateway.GatewayMessage
+	}{
+		{
+			name:    "publish fails",
+			prepare: func(fix fixture) { fix.queue.publishErr = errBroken },
+			msgs: []*gateway.GatewayMessage{
+				connectMsg(station, firstConn, gatewayA, ocpp16),
+			},
+		},
+		{
+			name:    "frame fails",
+			prepare: func(fixture) {},
+			msgs: []*gateway.GatewayMessage{
+				connectMsg(station, firstConn, gatewayA, ocpp16),
+				frameMsg(station, firstConn, gatewayA),
+			},
+		},
+		{
+			name:    "closed fails",
+			prepare: func(fixture) {},
+			msgs: []*gateway.GatewayMessage{
+				connectMsg(station, firstConn, gatewayA, ocpp16),
+				closedMsg(firstConn, gatewayA),
+			},
+		},
+		{
+			name:    "close of replaced connection fails",
+			prepare: func(fixture) {},
+			msgs: []*gateway.GatewayMessage{
+				connectMsg(station, firstConn, gatewayA, ocpp16),
+				connectMsg(station, newerConn, gatewayA, ocpp16),
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			wantLastFails(t, test.prepare, test.msgs)
+		})
+	}
+}
+
+// wantLastFails handles msgs on a new fixture that prepare changed, and
+// checks that the last message fails with errBroken once the engine
+// fails.
+func wantLastFails(
+	t *testing.T,
+	prepare func(fix fixture),
+	msgs []*gateway.GatewayMessage,
+) {
+	t.Helper()
+
+	fix := newFixture(t)
+	prepare(fix)
+
+	last := len(msgs) - oneMessage
+	for _, msg := range msgs[:last] {
+		fix.handle(t, msg)
+	}
+
+	fix.engine.err = errBroken
+
+	err := fix.server.Handle(context.Background(), msgs[last])
+	if !errors.Is(err, errBroken) {
+		t.Errorf(wantBroken, err)
+	}
+}
+
+func TestHandle_CanceledContext(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	for _, msg := range []*gateway.GatewayMessage{
+		connectMsg(station, firstConn, gatewayA, ocpp16),
+		frameMsg(station, firstConn, gatewayA),
+		closedMsg(firstConn, gatewayA),
+	} {
+		fix := newFixture(t)
+		fix.server.AdmitUnknown = true
+
+		err := fix.server.Handle(ctx, msg)
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("Handle %T: %v, want context.Canceled", msg.GetBody(), err)
+		}
+	}
+}
+
+// publishTo puts gateway messages on the queue as the gateway node would.
+func publishTo(t *testing.T, fix fixture, msgs ...*gateway.GatewayMessage) {
+	t.Helper()
+
+	end, err := fix.broker.Gateway(gatewayA)
+	if err != nil {
+		t.Fatalf(gatewayEndFailed, err)
+	}
+
+	for _, msg := range msgs {
+		body, err := proto.Marshal(msg)
+		if err != nil {
+			t.Fatalf("encode: %v", err)
+		}
+
+		err = end.Publish(context.Background(), queue.Message{
+			StationID: msg.GetStationId(), Node: "", Body: body,
+		})
+		if err != nil {
+			t.Fatalf("Publish: %v", err)
+		}
+	}
+}
+
+// Run acknowledges handled and bad messages, and releases a message whose
+// handling failed, so the queue delivers it again.
+func TestRun(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.engine.err = errBroken
+
+	end, err := fix.broker.Gateway(gatewayA)
+	if err != nil {
+		t.Fatalf(gatewayEndFailed, err)
+	}
+
+	err = end.Publish(context.Background(), queue.Message{
+		StationID: station, Node: "", Body: []byte("not a message"),
+	})
+	if err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+
+	publishTo(t, fix, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	reported := make(chan error, reports)
+	done := make(chan error)
+
+	go func() { done <- fix.server.Run(ctx, reportTo(reported)) }()
+
+	err = <-reported
+	if !errors.Is(err, ErrBadMessage) {
+		t.Errorf("first report %v, want ErrBadMessage", err)
+	}
+
+	// The Connect fails in the engine and comes back until it works.
+	err = <-reported
+	if !errors.Is(err, errBroken) {
+		t.Errorf("second report %v, want errBroken", err)
+	}
+
+	cancel()
+
+	err = <-done
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Run: %v, want context.Canceled", err)
+	}
+}
+
+// reportTo returns a report function for Run that puts each error on
+// reported, and drops it when reported is full.
+func reportTo(reported chan<- error) func(queue.Message, error) {
+	return func(_ queue.Message, err error) {
+		select {
+		case reported <- err:
+		default:
+		}
+	}
+}
+
+// The time of receipt of a frame is when the gateway read it (OCPP 1.6
+// section 6.47), or when the core took it when the gateway gave none.
+func TestHandle_FrameReceivedAt(t *testing.T) {
+	t.Parallel()
+
+	read := time.Unix(readUnix, noMessages).UTC()
+	taken := read.Add(time.Minute)
+
+	fix := newFixture(t)
+	fix.server.Now = func() time.Time { return taken }
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	stamped := frameMsg(station, firstConn, gatewayA)
+	stamped.GetFrame().ReceivedAt = timestamppb.New(read)
+
+	fix.handle(t, stamped)
+	fix.handle(t, frameMsg(station, firstConn, gatewayA))
+
+	got := []time.Time{
+		fix.engine.calls[second].receivedAt,
+		fix.engine.calls[third].receivedAt,
+	}
+	if !got[first].Equal(read) || !got[second].Equal(taken) {
+		t.Errorf("frames received at %v, want %v then %v", got, read, taken)
+	}
+}

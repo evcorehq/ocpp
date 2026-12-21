@@ -10,6 +10,23 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Add package `link`, the core side of the gateway contract (ADR 0030).
+  `Server` takes Connect, Frame and Closed from the core end of the queue
+  port, acknowledges each handled message and releases a failed one.
+  Connect: the station registry decides (404 when unknown, OCPP-J 1.6
+  section 3.2), then the first subprotocol the station offered that the
+  core serves picks the version `Engine`; an empty subprotocol tells the
+  gateway to close. The newest connection of a station wins (ADR 0013):
+  the latest Connect in queue order takes over. A Frame passes to the
+  engine as a `Frame` with its time of receipt; a Frame or Closed of an
+  unknown connection rebuilds its route from the envelope. Engines send
+  with `Server.Send`. `Server.CheckNodes` ends the connections of a gateway
+  node whose heartbeat stopped or that restarted. `Routes` keeps the last
+  connection of each station as a `Link`, open or closed, so a late message
+  of a closed connection never opens it again; `MemoryRoutes` is the
+  in-memory store.
+  `ErrOffline` reports a station with no open connection, and
+  `ErrBadMessage` a gateway message that breaks the contract.
 - Add the core program `cmd/ocpp`: it reads the settings, runs the
   migrations and waits for a signal to stop. Add its `Dockerfile`.
 - Add package `settings`: the core settings from the `OCPP_*` environment

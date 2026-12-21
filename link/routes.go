@@ -1,0 +1,118 @@
+package link
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+)
+
+// wrapRoutes wraps the error of ctx.
+const wrapRoutes = "routes: %w"
+
+// MemoryRoutes is a [Routes] store in memory, for tests and for the M1
+// core. It keeps one record per station. The zero value is empty and
+// ready to use.
+type MemoryRoutes struct {
+	links map[string]Link
+	mu    sync.RWMutex
+}
+
+var _ Routes = (*MemoryRoutes)(nil)
+
+// Link returns the last connection of the station, or an error that wraps
+// ErrOffline when there is none.
+func (m *MemoryRoutes) Link(
+	ctx context.Context,
+	stationID string,
+) (Link, error) {
+	err := ctx.Err()
+	if err != nil {
+		return Link{}, fmt.Errorf(wrapRoutes, err)
+	}
+
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	link, ok := m.links[routeKey(stationID)]
+	if !ok {
+		return Link{}, fmt.Errorf("routes: %q: %w", stationID, ErrOffline)
+	}
+
+	return link, nil
+}
+
+// Node returns the open connections that the gateway node holds, in no
+// order.
+func (m *MemoryRoutes) Node(
+	ctx context.Context,
+	gatewayID string,
+) ([]Conn, error) {
+	err := ctx.Err()
+	if err != nil {
+		return nil, fmt.Errorf(wrapRoutes, err)
+	}
+
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	var conns []Conn
+
+	for _, link := range m.links {
+		if link.Open && link.Conn.GatewayID == gatewayID {
+			conns = append(conns, link.Conn)
+		}
+	}
+
+	return conns, nil
+}
+
+// Open stores conn as the open connection of its station, in place of any
+// other.
+func (m *MemoryRoutes) Open(ctx context.Context, conn Conn) error {
+	err := ctx.Err()
+	if err != nil {
+		return fmt.Errorf(wrapRoutes, err)
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.links == nil {
+		m.links = make(map[string]Link)
+	}
+
+	m.links[routeKey(conn.StationID)] = Link{Conn: conn, Open: true}
+
+	return nil
+}
+
+// Close marks conn closed when it is the open connection of its station,
+// and reports whether it did.
+func (m *MemoryRoutes) Close(ctx context.Context, conn Conn) (bool, error) {
+	err := ctx.Err()
+	if err != nil {
+		return false, fmt.Errorf(wrapRoutes, err)
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	key := routeKey(conn.StationID)
+
+	link, ok := m.links[key]
+	if !ok || !link.Open || !sameConnection(link.Conn, conn) {
+		return false, nil
+	}
+
+	link.Open = false
+	m.links[key] = link
+
+	return true, nil
+}
+
+// routeKey returns the key of a station identity: the identity in lower
+// case, as in the station registry.
+func routeKey(stationID string) string {
+	return strings.ToLower(stationID)
+}
