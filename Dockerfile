@@ -13,4 +13,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" \
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/ocpp /ocpp
 USER nonroot:nonroot
+# The image has no shell; the core checks itself through its health service.
+HEALTHCHECK --interval=5s --timeout=4s --start-period=10s --retries=6 \
+    CMD ["/ocpp", "healthcheck"]
 ENTRYPOINT ["/ocpp"]

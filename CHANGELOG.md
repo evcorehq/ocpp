@@ -10,6 +10,20 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- The core program composes the engine. `cmd/ocpp` runs the queue's
+  migrations after its own, takes the gateway contract from the PostgreSQL
+  queue with four receivers, checks the gateway nodes every 10 seconds
+  (ADR 0030 section 5), and passes `ocpp1.6` connections to the OCPP 1.6
+  engine: `session.Runner` with `dispatch`, and the Decider client when
+  `OCPP_DECIDER_ADDRESS` is set. It serves the OCPP 1.6 Command service and
+  the gRPC health service on the API address. A command to a station
+  without an open connection fails at once with Unavailable; no answer in
+  time gives DeadlineExceeded. A frame that is not OCPP-J is logged and
+  dropped. `ocpp healthcheck` checks a running core; the image runs it as
+  its `HEALTHCHECK`. A set `OCPP_QUEUE_URL` stops the start, since NATS
+  JetStream and Kafka come later. Proposal: the registry, routes, sessions
+  and OCPP 1.6 aggregates live in memory in M1.
+
 - Add package `link`, the core side of the gateway contract (ADR 0030).
   `Server` takes Connect, Frame and Closed from the core end of the queue
   port, acknowledges each handled message and releases a failed one.

@@ -1,0 +1,440 @@
+//go:build !unit && !integration
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/evcorehq/ocpp-gateway/queue"
+	"github.com/evcorehq/ocpp-gateway/queue/memory"
+	"github.com/evcorehq/ocpp/settings"
+	"github.com/evcorehq/ocpp16/grpc/command"
+	"github.com/evcorehq/ocpp16/session"
+	"github.com/evcorehq/ocpp16j"
+	"github.com/evcorehq/ocppapi/gateway"
+	commandpb "github.com/evcorehq/ocppapi/ocpp16/command"
+	"github.com/evcorehq/ocppcore"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
+)
+
+const (
+	gatewayID   = "gateway-1"
+	stationID   = "CP001"
+	connID      = "0190a5c8-0000-7000-8000-000000000001"
+	ocpp16      = "ocpp1.6"
+	loopback    = "127.0.0.1:0"
+	waitTimeout = 5 * time.Second
+	shortWait   = 50 * time.Millisecond
+	oneAnswer   = 1
+	noMessage   = 0
+	stopRounds  = 20
+)
+
+// Frames of the Charge Point, in the layout of OCPP-J 1.6 section 4.2.1,
+// with the Payloads of OCPP 1.6 sections 4.2 and 4.6.
+const (
+	bootCall = `[2,"boot-1","BootNotification",` +
+		`{"chargePointVendor":"VendorX","chargePointModel":"SingleSocket"}]`
+	heartbeatCall = `[2,"hb-1","Heartbeat",{}]`
+	malformed     = `not OCPP-J`
+	resetAccepted = `{"status":"Accepted"}`
+)
+
+// fixture runs a composed core on the in-memory queue, with the Command
+// service on a loopback port, and plays the gateway node.
+type fixture struct {
+	gateway *memory.Gateway
+	command commandpb.CommandServiceClient
+	address string
+}
+
+func newFixture(t *testing.T) fixture {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	broker := memory.NewBroker()
+
+	node, err := broker.Gateway(gatewayID)
+	if err != nil {
+		t.Fatalf("Gateway: %v", err)
+	}
+
+	composed := newCore(coreConfig{
+		Queue:   broker.Core(),
+		Decider: nil,
+		Logger:  slog.New(slog.DiscardHandler),
+	})
+
+	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", loopback)
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+
+	server := grpc.NewServer()
+	composed.register(server)
+
+	go func() { _ = server.Serve(listener) }()
+
+	t.Cleanup(server.Stop)
+
+	go func() { _ = composed.serve(ctx) }()
+
+	conn, err := grpc.NewClient(
+		listener.Addr().String(),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+
+	t.Cleanup(func() { _ = conn.Close() })
+
+	return fixture{
+		gateway: node,
+		command: commandpb.NewCommandServiceClient(conn),
+		address: listener.Addr().String(),
+	}
+}
+
+func envelope() *gateway.GatewayMessage {
+	return &gateway.GatewayMessage{
+		StationId:    stationID,
+		ConnectionId: connID,
+		GatewayId:    gatewayID,
+		Subprotocol:  ocpp16,
+		Body:         nil,
+	}
+}
+
+// publish sends msg from the gateway node to the core.
+func (fix fixture) publish(t *testing.T, msg *gateway.GatewayMessage) {
+	t.Helper()
+
+	body, err := proto.Marshal(msg)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+
+	err = fix.gateway.Publish(context.Background(), queue.Message{
+		StationID: stationID,
+		Node:      gatewayID,
+		Body:      body,
+	})
+	if err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+}
+
+func (fix fixture) connect(t *testing.T) {
+	t.Helper()
+
+	msg := envelope()
+	msg.Subprotocol = ""
+	msg.Body = &gateway.GatewayMessage_Connect{
+		Connect: &gateway.Connect{ //nolint:exhaustruct_v5 // deprecated field
+			Subprotocols:       []string{ocpp16},
+			Tls:                false,
+			ClientCertificates: nil,
+			Authorization:      "",
+		},
+	}
+	fix.publish(t, msg)
+
+	got := fix.receive(t)
+	if got.GetConnectResult().GetAccepted().GetSubprotocol() != ocpp16 {
+		t.Fatalf("ConnectResult %v, want accepted with %s", got, ocpp16)
+	}
+}
+
+func (fix fixture) frame(t *testing.T, data string) {
+	t.Helper()
+
+	msg := envelope()
+	msg.Body = &gateway.GatewayMessage_Frame{
+		Frame: &gateway.Frame{Data: []byte(data), ReceivedAt: nil},
+	}
+	fix.publish(t, msg)
+}
+
+// receive takes the next message of the core to the gateway node.
+func (fix fixture) receive(t *testing.T) *gateway.CoreMessage {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
+	defer cancel()
+
+	delivery, err := fix.gateway.Receive(ctx)
+	if err != nil {
+		t.Fatalf("Receive: %v", err)
+	}
+
+	msg := new(gateway.CoreMessage)
+
+	err = proto.Unmarshal(delivery.Message().Body, msg)
+	if err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+
+	err = delivery.Ack(ctx)
+	if err != nil {
+		t.Fatalf("Ack: %v", err)
+	}
+
+	return msg
+}
+
+// sent returns the frame of the next Send of the core.
+func (fix fixture) sent(t *testing.T) string {
+	t.Helper()
+
+	msg := fix.receive(t)
+	if msg.GetSend() == nil {
+		t.Fatalf("got %v, want a Send", msg)
+	}
+
+	return string(msg.GetSend().GetData())
+}
+
+// The core accepts a station on ocpp1.6 and answers its BootNotification
+// through the gateway (OCPP 1.6 section 4.2).
+func TestCore_AnswersBootNotification(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.connect(t)
+	fix.frame(t, bootCall)
+
+	got := fix.sent(t)
+	if !strings.HasPrefix(got, `[3,"boot-1",{`) {
+		t.Errorf("sent %s, want the CALLRESULT of boot-1", got)
+	}
+}
+
+// A frame that is not OCPP-J is dropped; the next CALL still gets its
+// answer.
+func TestCore_DropsMalformedFrame(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.connect(t)
+	fix.frame(t, malformed)
+	fix.frame(t, heartbeatCall)
+
+	got := fix.sent(t)
+	if !strings.HasPrefix(got, `[3,"hb-1",{"currentTime":`) {
+		t.Errorf("sent %s, want the Heartbeat answer", got)
+	}
+}
+
+// A Reset of the Command service goes to the station as a CALL, and its
+// CALLRESULT comes back as the answer (OCPP 1.6 section 5.14).
+func TestCore_CommandReachesStation(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.connect(t)
+
+	type result struct {
+		answer *commandpb.ResetResponse
+		err    error
+	}
+
+	results := make(chan result, oneAnswer)
+
+	go func() {
+		answer, err := fix.command.Reset(
+			context.Background(),
+			&commandpb.ResetRequest{
+				StationId: stationID,
+				Type:      commandpb.ResetType_RESET_TYPE_HARD,
+			},
+		)
+		results <- result{answer: answer, err: err}
+	}()
+
+	parsed, err := ocpp16j.Parse([]byte(fix.sent(t)))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+
+	call, ok := parsed.(ocpp16j.Call)
+	if !ok || call.Action() != ocpp16j.ActionReset {
+		t.Fatalf("sent %v, want a Reset CALL", parsed)
+	}
+
+	reply, err := ocpp16j.NewCallResult(
+		call.UniqueId(), json.RawMessage(resetAccepted),
+	)
+	if err != nil {
+		t.Fatalf("NewCallResult: %v", err)
+	}
+
+	data, err := reply.MarshalJSON()
+	if err != nil {
+		t.Fatalf("MarshalJSON: %v", err)
+	}
+
+	fix.frame(t, string(data))
+
+	got := <-results
+	if got.err != nil ||
+		got.answer.GetStatus() != commandpb.ResetStatus_RESET_STATUS_ACCEPTED {
+		t.Errorf("Reset: %v, %v; want Accepted", got.answer, got.err)
+	}
+}
+
+// A command to a station without an open connection fails at once with
+// Unavailable; nothing waits for later.
+func TestCore_CommandToOfflineStation(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+
+	ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
+	defer cancel()
+
+	_, err := fix.command.Reset(ctx, &commandpb.ResetRequest{
+		StationId: stationID,
+		Type:      commandpb.ResetType_RESET_TYPE_SOFT,
+	})
+	if status.Code(err) != codes.Unavailable {
+		t.Errorf("Reset: %v, want Unavailable", err)
+	}
+
+	backlog, err := fix.gateway.Backlog(ctx, stationID)
+	if err != nil {
+		t.Fatalf("Backlog: %v", err)
+	}
+
+	if backlog.Messages != noMessage {
+		t.Errorf("backlog %v, want nothing kept for the station", backlog)
+	}
+}
+
+// The health check of a running core passes.
+func TestHealthcheck_Serving(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+
+	deadline := time.Now().Add(waitTimeout)
+
+	for {
+		err := healthcheck(context.Background(), lookupEnv(map[string]string{
+			"OCPP_API_LISTEN_ADDRESS": fix.address,
+		}))
+		if err == nil {
+			return
+		}
+
+		if time.Now().After(deadline) {
+			t.Fatalf("healthcheck: %v", err)
+		}
+
+		time.Sleep(shortWait)
+	}
+}
+
+// A core whose context ends at once stops without an error, even when
+// the API server is stopped before it starts to serve.
+func TestServe_StopsAtOnce(t *testing.T) {
+	t.Parallel()
+
+	for range stopRounds {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		composed := newCore(coreConfig{
+			Queue:   memory.NewBroker().Core(),
+			Decider: nil,
+			Logger:  slog.New(slog.DiscardHandler),
+		})
+
+		err := serve(ctx, composed, settings.Core{
+			DatabaseURL:       "",
+			QueueURL:          "",
+			APIListenAddress:  loopback,
+			DeciderAddress:    "",
+			TelemetryEndpoint: "",
+			LogLevel:          slog.LevelInfo,
+		}, slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatalf("serve: %v", err)
+		}
+	}
+}
+
+// discardSender takes every frame and sends nothing.
+type discardSender struct{}
+
+func (discardSender) Send(context.Context, session.Connection, []byte) error {
+	return nil
+}
+
+// The Caller of the Command service maps the session's errors to the
+// service's: ErrOffline to ErrNotConnected, ErrNoAnswer to ErrNoAnswer.
+func TestCaller16_Errors(t *testing.T) {
+	t.Parallel()
+
+	runner := session.New(session.Config{
+		Store:   new(ocppcore.MemoryStore),
+		Sender:  discardSender{},
+		Handle:  nil,
+		Lock:    nil,
+		Timeout: shortWait,
+		Now:     nil,
+	})
+	caller := caller16{runner: runner}
+
+	uniqueId, err := ocpp16j.NewUniqueId("reset-1")
+	if err != nil {
+		t.Fatalf("NewUniqueId: %v", err)
+	}
+
+	call, err := ocpp16j.NewCall(
+		uniqueId, ocpp16j.ActionReset, json.RawMessage(`{"type":"Hard"}`),
+	)
+	if err != nil {
+		t.Fatalf("NewCall: %v", err)
+	}
+
+	_, err = caller.Call(context.Background(), stationID, call)
+	if !errors.Is(err, command.ErrNotConnected) {
+		t.Errorf("offline: %v, want %v", err, command.ErrNotConnected)
+	}
+
+	err = runner.Open(context.Background(), session.Connection{
+		Identity: stationID, ConnectionId: connID,
+	})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+
+	_, err = caller.Call(context.Background(), stationID, call)
+	if !errors.Is(err, command.ErrNoAnswer) {
+		t.Errorf("no answer: %v, want %v", err, command.ErrNoAnswer)
+	}
+}
+
+// lookupEnv returns a lookup function over values, in place of
+// os.LookupEnv.
+func lookupEnv(values map[string]string) func(string) (string, bool) {
+	return func(key string) (string, bool) {
+		value, ok := values[key]
+
+		return value, ok
+	}
+}
