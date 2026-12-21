@@ -3,8 +3,7 @@ package link
 import (
 	"context"
 	"errors"
-
-	"github.com/evcorehq/ocppapi/gateway"
+	"time"
 )
 
 // ErrOffline reports that a station has no open connection.
@@ -17,8 +16,9 @@ type Conn struct {
 	// of this connection (OCPP-J 1.6 section 3.1.1). The core compares
 	// identities without regard to case.
 	StationID string
-	// ConnectionID names the socket. The gateway gives every socket a new
-	// one and never reuses it.
+	// ConnectionID names the socket: a UUID of version 7 that the gateway
+	// node makes for each socket and never reuses (docs/adr/0030 section
+	// 1). Its text order is its time order.
 	ConnectionID string
 	// GatewayID names the gateway node that holds the socket. The core
 	// sends every message of the connection to that node.
@@ -28,23 +28,15 @@ type Conn struct {
 	Subprotocol string
 }
 
-// Queue is the core side of the queue port that carries the gateway
-// contract (docs/adr/0011). A backend implements it.
-//
-// The backend gives the messages of one station in order, to one core
-// instance at a time. Delivery is at least once, so Receive can return the
-// same message twice; the [Server] and the engines apply it once.
-type Queue interface {
-	// Receive waits for the next message from a gateway node: Connect,
-	// Frame or Closed.
-	Receive(ctx context.Context) (*gateway.GatewayMessage, error)
-	// Publish puts a message for the gateway node gatewayID on the queue:
-	// ConnectResult, Send or Close.
-	Publish(
-		ctx context.Context,
-		gatewayID string,
-		msg *gateway.CoreMessage,
-	) error
+// Frame is one text frame that a station sent.
+type Frame struct {
+	// Data is the payload of the frame, byte for byte as received.
+	Data []byte
+	// ReceivedAt is when the gateway read the frame from the socket: the
+	// time of receipt of the message (OCPP 1.6 section 6.47). When the
+	// gateway gave none, it is when the core took the frame from the
+	// queue.
+	ReceivedAt time.Time
 }
 
 // Engine is a version engine, as the core sees it: it takes the raw frames
@@ -53,14 +45,17 @@ type Queue interface {
 //
 // Each method is called for one station at a time, in the order of the
 // station's messages. A method can be called twice with the same input,
-// because the queue delivers at least once.
+// because the queue delivers at least once and the server calls Open
+// again for a repeated Connect. Each method must apply its input once.
 type Engine interface {
-	// Open starts the session of a connection that the core has accepted.
+	// Open starts the session of a connection. The server calls it before
+	// it accepts the connection, so a failed Open refuses nothing: the
+	// Connect is delivered again.
 	Open(ctx context.Context, conn Conn) error
 	// Frame handles one text frame that the station sent on conn.
-	Frame(ctx context.Context, conn Conn, data []byte) error
-	// Closed ends the session of conn: the socket closed, or a newer
-	// connection of the station replaced it.
+	Frame(ctx context.Context, conn Conn, frame Frame) error
+	// Closed ends the session of conn: the socket closed, its gateway node
+	// is gone, or a newer connection of the station replaced it.
 	Closed(ctx context.Context, conn Conn) error
 }
 
@@ -71,6 +66,9 @@ type Routes interface {
 	// Route returns the open connection of the station, or an error that
 	// wraps ErrOffline.
 	Route(ctx context.Context, stationID string) (Conn, error)
+	// Node returns the open connections that the gateway node holds, in
+	// no order.
+	Node(ctx context.Context, gatewayID string) ([]Conn, error)
 	// Save stores conn as the open connection of its station, in place of
 	// any other.
 	Save(ctx context.Context, conn Conn) error

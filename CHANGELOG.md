@@ -10,14 +10,19 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
-- Add package `link`, the core side of the gateway contract. `Server`
-  reads Connect, Frame and Closed from the core side of the queue port
-  (`Queue`), answers Connect from the station registry, picks the version
-  `Engine` by the first subprotocol the station offered that the core
-  serves (OCPP-J 1.6 section 3.2), lets the newest connection of a station
-  win (ADR 0013) and passes the frames of the open connection to the
-  engine. Engines send frames back with `Server.Send`. `Routes` keeps the
-  open connection of each station; `MemoryRoutes` is the in-memory store.
+- Add package `link`, the core side of the gateway contract (ADR 0030).
+  `Server` takes Connect, Frame and Closed from the core end of the queue
+  port, acknowledges each handled message and releases a failed one.
+  Connect: the station registry decides (404 when unknown, OCPP-J 1.6
+  section 3.2), then the first subprotocol the station offered that the
+  core serves picks the version `Engine`; an empty subprotocol tells the
+  gateway to close. The newest connection of a station wins (ADR 0013),
+  by the time order of the UUIDv7 connection ids. A Frame passes to the
+  engine as a `Frame` with its time of receipt; a Frame or Closed of an
+  unknown connection rebuilds its route from the envelope. Engines send
+  with `Server.Send`. `Server.CheckNodes` ends the connections of a gateway
+  node whose heartbeat stopped or that restarted. `Routes` keeps the open
+  connection of each station; `MemoryRoutes` is the in-memory store.
   `ErrOffline` reports a station with no open connection, and
   `ErrBadMessage` a gateway message that breaks the contract.
 - Add the core program `cmd/ocpp`: it reads the settings, runs the

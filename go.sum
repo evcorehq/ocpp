@@ -31,8 +31,10 @@ github.com/docker/go-units v0.5.0 h1:69rxXcBk27SvSaaxTtLh/8llcHD8vYHT7WSdRZ/jvr4
 github.com/docker/go-units v0.5.0/go.mod h1:fgPhTUdO+D/Jk86RDLlptpiXQzgHJF7gydDDbaIK4Dk=
 github.com/ebitengine/purego v0.10.1 h1:dewVBCBT2GaMu1SrNTYxQhgQBethzfhiwvZiLGP/qyY=
 github.com/ebitengine/purego v0.10.1/go.mod h1:iIjxzd6CiRiOG0UyXP+V1+jWqUXVjPKLAI0mRfJZTmQ=
-github.com/evcorehq/ocppapi v0.0.0-20261221020149-5da622039ea2 h1:fi+DfHsnI55WnyRR/5Fm7oourtqw8uEK7QXFc6paL60=
-github.com/evcorehq/ocppapi v0.0.0-20261221020149-5da622039ea2/go.mod h1:kD3YwhCvrh50GwVDvuXCiKez5tteOOnQ8+6x8kzhrIM=
+github.com/evcorehq/ocpp-gateway v0.0.0-20261221131454-e9c29f69691a h1:nhX2tZ1xemwKZk/ZnvQ707L6euv0d8zFfHoaxmnEBE8=
+github.com/evcorehq/ocpp-gateway v0.0.0-20261221131454-e9c29f69691a/go.mod h1:Eigtapjd0vZS46wDUOT/kRJBW343HpqJX4zpAL9Pa/8=
+github.com/evcorehq/ocppapi v0.0.0-20261221132431-6698a15f3d84 h1:iD3RH9LQ79yhdpK7yCRZLatiZKCa2EbCpHMljGtQ+G4=
+github.com/evcorehq/ocppapi v0.0.0-20261221132431-6698a15f3d84/go.mod h1:kD3YwhCvrh50GwVDvuXCiKez5tteOOnQ8+6x8kzhrIM=
 github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46 h1:6jhB3VYrusxcyXrJtFblt/hq+IOCAkHqPNW4oiXq9HQ=
 github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46/go.mod h1:1xyYw4VKIMMoRAjU4nXsjmPCD77dgNtNS+d/MAnqEEs=
 github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeORc=

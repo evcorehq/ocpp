@@ -6,39 +6,12 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/evcorehq/ocpp-gateway/queue/memory"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocppapi/gateway"
+	"google.golang.org/protobuf/proto"
 )
-
-// printQueue prints each message the server publishes.
-type printQueue struct{}
-
-func (printQueue) Receive(
-	ctx context.Context,
-) (*gateway.GatewayMessage, error) {
-	<-ctx.Done()
-
-	return nil, fmt.Errorf("receive: %w", ctx.Err())
-}
-
-func (printQueue) Publish(
-	_ context.Context,
-	gatewayID string,
-	msg *gateway.CoreMessage,
-) error {
-	switch {
-	case msg.GetConnectResult() != nil:
-		fmt.Printf("to %s: accepted %q\n", gatewayID,
-			msg.GetConnectResult().GetAccepted().GetSubprotocol())
-	case msg.GetSend() != nil:
-		fmt.Printf("to %s: send %s\n", gatewayID, msg.GetSend().GetData())
-	default:
-		fmt.Printf("to %s: close\n", gatewayID)
-	}
-
-	return nil
-}
 
 // echoEngine stands in for a version engine. It sends each frame back.
 type echoEngine struct {
@@ -51,9 +24,9 @@ func (echoEngine) Closed(context.Context, link.Conn) error { return nil }
 func (e echoEngine) Frame(
 	ctx context.Context,
 	conn link.Conn,
-	data []byte,
+	frame link.Frame,
 ) error {
-	err := e.server.Send(ctx, conn, data)
+	err := e.server.Send(ctx, conn, frame.Data)
 	if err != nil {
 		return fmt.Errorf("echo: %w", err)
 	}
@@ -61,41 +34,75 @@ func (e echoEngine) Frame(
 	return nil
 }
 
+// answers is how many messages the core sends in ExampleServer.
+const answers = 2
+
 func ExampleServer() {
+	broker := memory.NewBroker()
 	server := &link.Server{
-		Queue:        printQueue{},
+		Queue:        broker.Core(),
 		Registry:     &registry.Memory{},
 		Routes:       &link.MemoryRoutes{},
 		Engines:      map[string]link.Engine{},
+		Now:          nil,
 		AdmitUnknown: true,
 	}
 	server.Engines["ocpp1.6"] = echoEngine{server: server}
 
 	ctx := context.Background()
 
-	// A station asks to connect through the gateway node "gateway-a".
-	_ = server.Handle(ctx, &gateway.GatewayMessage{
+	// A station asks to connect through the gateway node "gateway-a",
+	// then sends a frame on that connection.
+	offer := &gateway.Connect{ //nolint:exhaustruct_v5 // a deprecated field
+		Subprotocols:       []string{"ocpp2.0.1", "ocpp1.6"},
+		Tls:                false,
+		ClientCertificates: nil,
+		Authorization:      "",
+	}
+	connect := &gateway.GatewayMessage{
 		StationId:    "CS001",
-		ConnectionId: "conn-1",
-		Body: &gateway.GatewayMessage_Connect{Connect: &gateway.Connect{
-			GatewayId:          "gateway-a",
-			Subprotocols:       []string{"ocpp2.0.1", "ocpp1.6"},
-			Tls:                false,
-			ClientCertificates: nil,
-			Authorization:      "",
-		}},
-	})
-
-	// The station sends a frame on that connection.
-	_ = server.Handle(ctx, &gateway.GatewayMessage{
+		ConnectionId: "019b4000-0000-7000-8000-000000000001",
+		GatewayId:    "gateway-a",
+		Subprotocol:  "",
+		Body:         &gateway.GatewayMessage_Connect{Connect: offer},
+	}
+	frame := &gateway.GatewayMessage{
 		StationId:    "CS001",
-		ConnectionId: "conn-1",
+		ConnectionId: "019b4000-0000-7000-8000-000000000001",
+		GatewayId:    "gateway-a",
+		Subprotocol:  "ocpp1.6",
 		Body: &gateway.GatewayMessage_Frame{Frame: &gateway.Frame{
-			Data: []byte(`[2,"19223201","Heartbeat",{}]`),
+			Data:       []byte(`[2,"19223201","Heartbeat",{}]`),
+			ReceivedAt: nil,
 		}},
-	})
+	}
+
+	for _, msg := range []*gateway.GatewayMessage{connect, frame} {
+		err := server.Handle(ctx, msg)
+		if err != nil {
+			fmt.Println(err)
+		}
+	}
+
+	// The gateway node reads the answers of the core.
+	end, _ := broker.Gateway("gateway-a")
+
+	for range answers {
+		delivery, _ := end.Receive(ctx)
+
+		var answer gateway.CoreMessage
+
+		_ = proto.Unmarshal(delivery.Message().Body, &answer)
+		_ = delivery.Ack(ctx)
+
+		if result := answer.GetConnectResult(); result != nil {
+			fmt.Println("accepted", result.GetAccepted().GetSubprotocol())
+		} else {
+			fmt.Println("send", string(answer.GetSend().GetData()))
+		}
+	}
 
 	// Output:
-	// to gateway-a: accepted "ocpp1.6"
-	// to gateway-a: send [2,"19223201","Heartbeat",{}]
+	// accepted ocpp1.6
+	// send [2,"19223201","Heartbeat",{}]
 }

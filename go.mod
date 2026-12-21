@@ -3,9 +3,11 @@ module github.com/evcorehq/ocpp
 go 1.26.0
 
 require (
-	github.com/evcorehq/ocppapi v0.0.0-20261221020149-5da622039ea2
+	github.com/evcorehq/ocpp-gateway v0.0.0-20261221131454-e9c29f69691a
+	github.com/evcorehq/ocppapi v0.0.0-20261221132431-6698a15f3d84
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
 	github.com/jackc/pgx/v5 v5.13.0
+	google.golang.org/protobuf v1.36.12
 )
 
 require (
@@ -68,5 +70,4 @@ require (
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
-	google.golang.org/protobuf v1.36.12 // indirect
 )

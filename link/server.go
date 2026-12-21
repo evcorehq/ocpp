@@ -4,27 +4,28 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
+	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocppapi/gateway"
+	"google.golang.org/protobuf/proto"
 )
 
-// WebSocket close codes the server sends (RFC 6455 section 7.4.1).
-const (
-	// closeNormal closes the older connection of a station that connected
-	// again (docs/adr/0013).
-	closeNormal = 1000
-	// closeProtocolError closes a connection whose station offered no
-	// subprotocol that the core serves (OCPP-J 1.6 section 3.2).
-	closeProtocolError = 1002
-)
+// NodeTimeout is how long a gateway node may go without a heartbeat before
+// the core takes it for gone: three missed beats of 10 seconds
+// (docs/adr/0030 section 5).
+const NodeTimeout = 30 * time.Second
 
-// HTTP statuses of a refused Connect.
-const (
-	// statusNotFound refuses a station that the registry does not know
-	// (OCPP-J 1.6 section 3.2).
-	statusNotFound = 404
-)
+// closeNormal is the WebSocket close code of a connection that a newer
+// one of the same station replaced (RFC 6455 section 7.4.1,
+// docs/adr/0013).
+const closeNormal = 1000
+
+// statusNotFound refuses a station that the registry does not know
+// (OCPP-J 1.6 section 3.2).
+const statusNotFound = 404
 
 // noSecurityProfile is the security profile of a station that has not
 // connected yet.
@@ -33,11 +34,9 @@ const noSecurityProfile = 0
 // wrapLink wraps the error of a port.
 const wrapLink = "link: %w"
 
-// Close reasons the server sends.
-const (
-	reasonReplaced      = "replaced by a newer connection"
-	reasonNoSubprotocol = "no supported subprotocol"
-)
+// reasonReplaced is the close reason of a connection that a newer one of
+// the same station replaced.
+const reasonReplaced = "replaced by a newer connection"
 
 // Errors of a gateway message that the server cannot apply. Each one
 // wraps ErrBadMessage.
@@ -48,18 +47,16 @@ var (
 
 	errNoStationID    = fmt.Errorf("%w: no station id", ErrBadMessage)
 	errNoConnectionID = fmt.Errorf("%w: no connection id", ErrBadMessage)
-	errNoGatewayID    = fmt.Errorf(
-		"%w: connect without gateway id",
-		ErrBadMessage,
-	)
-	errNoBody = fmt.Errorf("%w: no body", ErrBadMessage)
+	errNoGatewayID    = fmt.Errorf("%w: no gateway id", ErrBadMessage)
+	errNoBody         = fmt.Errorf("%w: no body", ErrBadMessage)
 )
 
 // Server is the core side of the gateway contract. Set every field before
 // the first call; the zero value is not ready to use.
 type Server struct {
-	// Queue carries the gateway contract.
-	Queue Queue
+	// Queue is the core end of the queue port that carries the gateway
+	// contract.
+	Queue queue.Core
 	// Registry holds the stations the engine knows.
 	Registry registry.Store
 	// Routes keeps the open connection of each station.
@@ -67,6 +64,9 @@ type Server struct {
 	// Engines holds the version engine of each subprotocol the core
 	// serves, keyed by subprotocol, for example "ocpp1.6".
 	Engines map[string]Engine
+	// Now returns the current time. The server uses it as the time of
+	// receipt of a frame that carries none. Nil means time.Now.
+	Now func() time.Time
 	// AdmitUnknown makes the server accept a station that the registry
 	// does not know, and add it to the registry. When false, the server
 	// refuses such a station with HTTP 404 (OCPP-J 1.6 section 3.2).
@@ -76,25 +76,29 @@ type Server struct {
 	AdmitUnknown bool
 }
 
-// Run reads gateway messages from the queue and handles each one with
-// [Server.Handle], until ctx ends or the queue fails. It passes the error
-// of each message that it could not handle to report, with the message,
-// and goes on with the next one. report may be nil.
+// Run takes the gateway messages from the queue and handles each one with
+// [Server.Handle], until ctx ends or the queue fails.
+//
+// Run acknowledges a message once it is handled, and also a message that
+// breaks the gateway contract, which no retry can fix. It releases a
+// message whose handling failed otherwise, so the queue delivers it again
+// before any later message of the station. It passes every such error to
+// report, with the message, and goes on. report may be nil.
 //
 // Run returns the error of the queue, or the error of ctx.
 func (s *Server) Run(
 	ctx context.Context,
-	report func(*gateway.GatewayMessage, error),
+	report func(queue.Message, error),
 ) error {
 	for {
-		msg, err := s.Queue.Receive(ctx)
+		delivery, err := s.receive(ctx)
 		if err != nil {
-			return fmt.Errorf("link: receive: %w", err)
+			return err
 		}
 
-		err = s.Handle(ctx, msg)
+		err = s.settle(ctx, delivery)
 		if err != nil && report != nil {
-			report(msg, err)
+			report(delivery.Message(), err)
 		}
 	}
 }
@@ -106,8 +110,12 @@ func (s *Server) Run(
 // queue or the engine as it is.
 //
 // Handle can take the same message twice, because the queue delivers at
-// least once. A second Connect of the open connection publishes its
-// ConnectResult again and does not open the session twice.
+// least once. A repeated Connect of the open connection opens it again in
+// the engine and publishes its ConnectResult again.
+//
+// Every Frame and Closed carries the gateway node and the agreed
+// subprotocol, so the server rebuilds the route of a connection it does
+// not know from the message itself (docs/adr/0030 section 4).
 func (s *Server) Handle(
 	ctx context.Context,
 	msg *gateway.GatewayMessage,
@@ -115,28 +123,20 @@ func (s *Server) Handle(
 	conn := Conn{
 		StationID:    msg.GetStationId(),
 		ConnectionID: msg.GetConnectionId(),
-		GatewayID:    "",
-		Subprotocol:  "",
+		GatewayID:    msg.GetGatewayId(),
+		Subprotocol:  msg.GetSubprotocol(),
 	}
 
-	if conn.StationID == "" {
-		return errNoStationID
-	}
-
-	if conn.ConnectionID == "" {
-		return errNoConnectionID
+	err := checkEnvelope(conn)
+	if err != nil {
+		return err
 	}
 
 	switch body := msg.GetBody().(type) {
 	case *gateway.GatewayMessage_Connect:
-		conn.GatewayID = body.Connect.GetGatewayId()
-		if conn.GatewayID == "" {
-			return errNoGatewayID
-		}
-
 		return s.connect(ctx, conn, body.Connect.GetSubprotocols())
 	case *gateway.GatewayMessage_Frame:
-		return s.frame(ctx, conn, body.Frame.GetData())
+		return s.frame(ctx, conn, s.toFrame(body.Frame))
 	case *gateway.GatewayMessage_Closed:
 		return s.closed(ctx, conn)
 	default:
@@ -149,14 +149,22 @@ func (s *Server) Handle(
 // the open connection of its station, so a frame never reaches a newer
 // connection that did not ask for it.
 func (s *Server) Send(ctx context.Context, conn Conn, data []byte) error {
-	current, err := s.current(ctx, conn)
+	route, err := s.Route(ctx, conn.StationID)
 	if err != nil {
 		return err
 	}
 
-	return s.publish(ctx, current, &gateway.CoreMessage{
+	if !sameConnection(route, conn) {
+		return fmt.Errorf(
+			"link: %q connection %q: %w",
+			conn.StationID, conn.ConnectionID, ErrOffline,
+		)
+	}
+
+	return s.publish(ctx, route, &gateway.CoreMessage{
 		StationId:    "",
 		ConnectionId: "",
+		GatewayId:    "",
 		Body: &gateway.CoreMessage_Send{
 			Send: &gateway.Send{Data: data},
 		},
@@ -175,6 +183,115 @@ func (s *Server) Route(ctx context.Context, stationID string) (Conn, error) {
 	return conn, nil
 }
 
+// CheckNodes applies the gateway node heartbeats (docs/adr/0030 section
+// 5). A node with no heartbeat for [NodeTimeout] is gone: the server ends
+// all its connections and forgets the node. A node that restarted beats
+// with a new boot id: the server ends its connections that are older than
+// that boot id, since their sockets are gone. Connection ids and boot ids
+// are UUIDs of version 7 made by the node, so their text order is their
+// time order and the check needs no state.
+//
+// The core calls it at the heartbeat interval. A second call changes
+// nothing.
+func (s *Server) CheckNodes(ctx context.Context) error {
+	nodes, err := s.Queue.Nodes(ctx)
+	if err != nil {
+		return fmt.Errorf("link: nodes: %w", err)
+	}
+
+	var errs []error
+
+	for _, node := range nodes {
+		errs = append(errs, s.checkNode(ctx, node))
+	}
+
+	return errors.Join(errs...)
+}
+
+func (s *Server) checkNode(ctx context.Context, node queue.Node) error {
+	gone := node.Age >= NodeTimeout
+	boot := strings.ToLower(node.Boot)
+
+	err := s.endNode(ctx, node.ID, func(conn Conn) bool {
+		return gone || strings.ToLower(conn.ConnectionID) < boot
+	})
+	if err != nil || !gone {
+		return err
+	}
+
+	err = s.Queue.Forget(ctx, node.ID)
+	if err != nil {
+		return fmt.Errorf("link: forget: %w", err)
+	}
+
+	return nil
+}
+
+// receive returns the next delivery. It checks ctx first: a backend can
+// hand out a waiting message even after ctx ended, and a released message
+// comes back at once.
+//
+//nolint:ireturn // The port hands out a queue.Delivery.
+func (s *Server) receive(ctx context.Context) (queue.Delivery, error) {
+	err := ctx.Err()
+	if err != nil {
+		return nil, fmt.Errorf(wrapLink, err)
+	}
+
+	delivery, err := s.Queue.Receive(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("link: receive: %w", err)
+	}
+
+	return delivery, nil
+}
+
+// endNode ends every connection of the gateway node for which stale is
+// true.
+func (s *Server) endNode(
+	ctx context.Context,
+	gatewayID string,
+	stale func(Conn) bool,
+) error {
+	conns, err := s.Routes.Node(ctx, gatewayID)
+	if err != nil {
+		return fmt.Errorf(wrapLink, err)
+	}
+
+	var errs []error
+
+	for _, conn := range conns {
+		if stale(conn) {
+			errs = append(errs, s.end(ctx, conn))
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+// settle handles one delivery and acknowledges or releases it.
+func (s *Server) settle(ctx context.Context, delivery queue.Delivery) error {
+	var msg gateway.GatewayMessage
+
+	err := proto.Unmarshal(delivery.Message().Body, &msg)
+	if err != nil {
+		err = fmt.Errorf("%w: %w", ErrBadMessage, err)
+	} else {
+		err = s.Handle(ctx, &msg)
+	}
+
+	if err != nil && !errors.Is(err, ErrBadMessage) {
+		return errors.Join(err, delivery.Release(ctx))
+	}
+
+	ackErr := delivery.Ack(ctx)
+	if ackErr != nil {
+		ackErr = fmt.Errorf("link: ack: %w", ackErr)
+	}
+
+	return errors.Join(err, ackErr)
+}
+
 func (s *Server) connect(
 	ctx context.Context,
 	conn Conn,
@@ -189,67 +306,145 @@ func (s *Server) connect(
 		return s.publish(ctx, conn, refused(statusNotFound))
 	}
 
+	// With no served subprotocol the answer is Accepted with an empty
+	// one: the gateway completes the handshake without the header and
+	// closes at once (OCPP-J 1.6 section 3.2, docs/adr/0030 section 1).
 	conn.Subprotocol = s.pick(offered)
 	if conn.Subprotocol == "" {
-		return s.refuseSubprotocol(ctx, conn)
+		return s.publish(ctx, conn, accepted(""))
 	}
 
-	repeated, err := s.takeOver(ctx, conn)
+	taken, err := s.takeOver(ctx, conn)
 	if err != nil {
 		return err
 	}
 
-	err = s.publish(ctx, conn, accepted(conn.Subprotocol))
-	if err != nil || repeated {
+	if taken == lostToNewer {
+		// A late Connect of a connection older than the open one: the
+		// newest wins (docs/adr/0013).
+		return s.publish(ctx, conn, closeBody(closeNormal, reasonReplaced))
+	}
+
+	// Open comes first, and again for a repeated Connect, so a failed
+	// Open is retried when the queue delivers the Connect again.
+	err = s.open(ctx, conn)
+	if err != nil {
 		return err
 	}
 
-	err = s.Engines[conn.Subprotocol].Open(ctx, conn)
+	return s.publish(ctx, conn, accepted(conn.Subprotocol))
+}
+
+// toFrame returns the frame as the engine takes it, with the time the
+// gateway received it, or now when the gateway gave none.
+func (s *Server) toFrame(frame *gateway.Frame) Frame {
+	receivedAt := frame.GetReceivedAt()
+	if receivedAt == nil {
+		return Frame{Data: frame.GetData(), ReceivedAt: s.now()}
+	}
+
+	return Frame{Data: frame.GetData(), ReceivedAt: receivedAt.AsTime()}
+}
+
+func (s *Server) now() time.Time {
+	if s.Now == nil {
+		return time.Now()
+	}
+
+	return s.Now()
+}
+
+func (s *Server) frame(ctx context.Context, conn Conn, frame Frame) error {
+	if _, ok := s.Engines[conn.Subprotocol]; !ok {
+		// A Frame carries the subprotocol agreed on Connect, which the
+		// core served. Another one cannot reach an engine.
+		return nil
+	}
+
+	taken, err := s.takeOver(ctx, conn)
+	if err != nil || taken == lostToNewer {
+		// A late Frame of a replaced connection is dropped
+		// (docs/adr/0013).
+		return err
+	}
+
+	if taken == tookOver {
+		// The server did not know the connection, for example after a
+		// core restart with the in-memory store: the message describes
+		// it (docs/adr/0030 section 4).
+		err = s.open(ctx, conn)
+		if err != nil {
+			_, delErr := s.Routes.Delete(
+				ctx, conn.StationID, conn.ConnectionID,
+			)
+
+			return errors.Join(err, delErr)
+		}
+	}
+
+	err = s.Engines[conn.Subprotocol].Frame(ctx, conn, frame)
 	if err != nil {
-		return fmt.Errorf("link: open %s: %w", conn.Subprotocol, err)
+		return fmt.Errorf("link: frame %s: %w", conn.Subprotocol, err)
 	}
 
 	return nil
 }
 
-// refuseSubprotocol answers a station that offered no subprotocol the
-// core serves: OCPP-J 1.6 section 3.2 says to complete the handshake
-// without the header, then close the connection at once.
-func (s *Server) refuseSubprotocol(ctx context.Context, conn Conn) error {
-	err := s.publish(ctx, conn, accepted(""))
-	if err != nil {
-		return err
-	}
+func (s *Server) closed(ctx context.Context, conn Conn) error {
+	route, err := s.Routes.Route(ctx, conn.StationID)
 
-	return s.publish(
-		ctx, conn, closeBody(closeProtocolError, reasonNoSubprotocol),
-	)
+	switch {
+	case err == nil && sameConnection(route, conn):
+		return s.end(ctx, route)
+	case err == nil:
+		// A late Closed of a replaced connection (docs/adr/0013).
+		return nil
+	case errors.Is(err, ErrOffline):
+		// The route is gone, for example after a core restart with the
+		// in-memory store. The engine may still hold the session.
+		return s.closeEngine(ctx, conn)
+	default:
+		return fmt.Errorf(wrapLink, err)
+	}
 }
 
-// takeOver makes conn the open connection of its station. It closes the
-// older connection, because the newest wins (docs/adr/0013). It reports
-// whether conn was already the open connection: a repeated Connect.
-func (s *Server) takeOver(ctx context.Context, conn Conn) (bool, error) {
-	old, err := s.Routes.Route(ctx, conn.StationID)
-	if err == nil && old == conn {
-		return true, nil
-	}
+// takeOver results.
+const (
+	// tookOver: conn is now the open connection of its station.
+	tookOver = iota
+	// alreadyOpen: conn was already the open connection.
+	alreadyOpen
+	// lostToNewer: the open connection is newer than conn.
+	lostToNewer
+)
 
-	if err == nil {
+// takeOver makes conn the open connection of its station, unless the open
+// connection is newer: the newest connection wins (docs/adr/0013). It
+// closes an older open connection, and reports which case applied.
+func (s *Server) takeOver(ctx context.Context, conn Conn) (int, error) {
+	old, err := s.Routes.Route(ctx, conn.StationID)
+
+	switch {
+	case err == nil && sameConnection(old, conn):
+		return alreadyOpen, nil
+	case err == nil && !newer(conn, old):
+		return lostToNewer, nil
+	case err == nil:
 		err = s.replace(ctx, old)
 		if err != nil {
-			return false, err
+			return lostToNewer, err
 		}
-	} else if !errors.Is(err, ErrOffline) {
-		return false, fmt.Errorf(wrapLink, err)
+	case !errors.Is(err, ErrOffline):
+		return lostToNewer, fmt.Errorf(wrapLink, err)
+	default:
 	}
 
 	err = s.Routes.Save(ctx, conn)
 	if err != nil {
-		return false, fmt.Errorf(wrapLink, err)
+		return lostToNewer, fmt.Errorf(wrapLink, err)
 	}
 
-	return false, nil
+	return tookOver, nil
 }
 
 // replace closes old, the open connection of a station that connected
@@ -263,53 +458,6 @@ func (s *Server) replace(ctx context.Context, old Conn) error {
 	return s.end(ctx, old)
 }
 
-func (s *Server) frame(ctx context.Context, conn Conn, data []byte) error {
-	current, err := s.current(ctx, conn)
-	if errors.Is(err, ErrOffline) {
-		// A late Frame of a closed or replaced connection
-		// (docs/adr/0013).
-		return nil
-	}
-
-	if err != nil {
-		return err
-	}
-
-	err = s.Engines[current.Subprotocol].Frame(ctx, current, data)
-	if err != nil {
-		return fmt.Errorf("link: frame %s: %w", current.Subprotocol, err)
-	}
-
-	return nil
-}
-
-func (s *Server) closed(ctx context.Context, conn Conn) error {
-	current, err := s.current(ctx, conn)
-	if errors.Is(err, ErrOffline) {
-		// Already closed or replaced.
-		return nil
-	}
-
-	if err != nil {
-		return err
-	}
-
-	removed, err := s.Routes.Delete(
-		ctx,
-		current.StationID,
-		current.ConnectionID,
-	)
-	if err != nil {
-		return fmt.Errorf(wrapLink, err)
-	}
-
-	if !removed {
-		return nil
-	}
-
-	return s.closeEngine(ctx, current)
-}
-
 // end removes the route of conn and ends its session in the engine.
 func (s *Server) end(ctx context.Context, conn Conn) error {
 	_, err := s.Routes.Delete(ctx, conn.StationID, conn.ConnectionID)
@@ -318,6 +466,15 @@ func (s *Server) end(ctx context.Context, conn Conn) error {
 	}
 
 	return s.closeEngine(ctx, conn)
+}
+
+func (s *Server) open(ctx context.Context, conn Conn) error {
+	err := s.Engines[conn.Subprotocol].Open(ctx, conn)
+	if err != nil {
+		return fmt.Errorf("link: open %s: %w", conn.Subprotocol, err)
+	}
+
+	return nil
 }
 
 func (s *Server) closeEngine(ctx context.Context, conn Conn) error {
@@ -332,24 +489,6 @@ func (s *Server) closeEngine(ctx context.Context, conn Conn) error {
 	}
 
 	return nil
-}
-
-// current returns the open connection of conn's station when it is conn's
-// connection, and an error that wraps ErrOffline otherwise.
-func (s *Server) current(ctx context.Context, conn Conn) (Conn, error) {
-	route, err := s.Route(ctx, conn.StationID)
-	if err != nil {
-		return Conn{}, err
-	}
-
-	if route.ConnectionID != conn.ConnectionID {
-		return Conn{}, fmt.Errorf(
-			"link: %q connection %q: %w",
-			conn.StationID, conn.ConnectionID, ErrOffline,
-		)
-	}
-
-	return route, nil
 }
 
 // admit reports whether the station may connect. It adds an unknown
@@ -400,13 +539,51 @@ func (s *Server) publish(
 ) error {
 	msg.StationId = conn.StationID
 	msg.ConnectionId = conn.ConnectionID
+	msg.GatewayId = conn.GatewayID
 
-	err := s.Queue.Publish(ctx, conn.GatewayID, msg)
+	body, err := proto.Marshal(msg)
+	if err != nil {
+		return fmt.Errorf("link: encode: %w", err)
+	}
+
+	err = s.Queue.Publish(ctx, queue.Message{
+		StationID: conn.StationID,
+		Node:      conn.GatewayID,
+		Body:      body,
+	})
 	if err != nil {
 		return fmt.Errorf("link: publish: %w", err)
 	}
 
 	return nil
+}
+
+// checkEnvelope returns an error that wraps ErrBadMessage when the
+// envelope lacks a field that every gateway message carries.
+func checkEnvelope(conn Conn) error {
+	switch {
+	case conn.StationID == "":
+		return errNoStationID
+	case conn.ConnectionID == "":
+		return errNoConnectionID
+	case conn.GatewayID == "":
+		return errNoGatewayID
+	default:
+		return nil
+	}
+}
+
+// sameConnection reports whether a and b name the same socket.
+func sameConnection(a, b Conn) bool {
+	return a.ConnectionID == b.ConnectionID && a.GatewayID == b.GatewayID
+}
+
+// newer reports whether conn was made after route. Connection ids are
+// UUIDs of version 7, whose text order is their time order
+// (docs/adr/0030 section 1).
+func newer(conn, route Conn) bool {
+	return strings.ToLower(conn.ConnectionID) >
+		strings.ToLower(route.ConnectionID)
 }
 
 // accepted returns a ConnectResult that completes the upgrade with the
@@ -415,6 +592,7 @@ func accepted(subprotocol string) *gateway.CoreMessage {
 	return &gateway.CoreMessage{
 		StationId:    "",
 		ConnectionId: "",
+		GatewayId:    "",
 		Body: &gateway.CoreMessage_ConnectResult{
 			ConnectResult: &gateway.ConnectResult{
 				Result: &gateway.ConnectResult_Accepted{
@@ -431,6 +609,7 @@ func refused(status uint32) *gateway.CoreMessage {
 	return &gateway.CoreMessage{
 		StationId:    "",
 		ConnectionId: "",
+		GatewayId:    "",
 		Body: &gateway.CoreMessage_ConnectResult{
 			ConnectResult: &gateway.ConnectResult{
 				Result: &gateway.ConnectResult_Refused{
@@ -446,6 +625,7 @@ func closeBody(code uint32, reason string) *gateway.CoreMessage {
 	return &gateway.CoreMessage{
 		StationId:    "",
 		ConnectionId: "",
+		GatewayId:    "",
 		Body: &gateway.CoreMessage_Close{
 			Close: &gateway.Close{Code: code, Reason: reason},
 		},

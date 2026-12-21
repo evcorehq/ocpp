@@ -41,6 +41,31 @@ func (m *MemoryRoutes) Route(
 	return conn, nil
 }
 
+// Node returns the open connections that the gateway node holds, in no
+// order.
+func (m *MemoryRoutes) Node(
+	ctx context.Context,
+	gatewayID string,
+) ([]Conn, error) {
+	err := ctx.Err()
+	if err != nil {
+		return nil, fmt.Errorf(wrapRoutes, err)
+	}
+
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	var conns []Conn
+
+	for _, conn := range m.routes {
+		if conn.GatewayID == gatewayID {
+			conns = append(conns, conn)
+		}
+	}
+
+	return conns, nil
+}
+
 // Save stores conn as the open connection of its station, in place of any
 // other.
 func (m *MemoryRoutes) Save(ctx context.Context, conn Conn) error {
