@@ -14,6 +14,7 @@ import (
 
 	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocpp-gateway/queue/memory"
+	"github.com/evcorehq/ocpp/settings"
 	"github.com/evcorehq/ocpp16/grpc/command"
 	"github.com/evcorehq/ocpp16/session"
 	"github.com/evcorehq/ocpp16j"
@@ -37,6 +38,7 @@ const (
 	shortWait   = 50 * time.Millisecond
 	oneAnswer   = 1
 	noMessage   = 0
+	stopRounds  = 20
 )
 
 // Frames of the Charge Point, in the layout of OCPP-J 1.6 section 4.2.1,
@@ -343,6 +345,35 @@ func TestHealthcheck_Serving(t *testing.T) {
 		}
 
 		time.Sleep(shortWait)
+	}
+}
+
+// A core whose context ends at once stops without an error, even when
+// the API server is stopped before it starts to serve.
+func TestServe_StopsAtOnce(t *testing.T) {
+	t.Parallel()
+
+	for range stopRounds {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		composed := newCore(coreConfig{
+			Queue:   memory.NewBroker().Core(),
+			Decider: nil,
+			Logger:  slog.New(slog.DiscardHandler),
+		})
+
+		err := serve(ctx, composed, settings.Core{
+			DatabaseURL:       "",
+			QueueURL:          "",
+			APIListenAddress:  loopback,
+			DeciderAddress:    "",
+			TelemetryEndpoint: "",
+			LogLevel:          slog.LevelInfo,
+		}, slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatalf("serve: %v", err)
+		}
 	}
 }
 

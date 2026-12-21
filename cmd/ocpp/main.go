@@ -203,7 +203,13 @@ func serve(
 
 	stopServer(server)
 
+	// A stop that comes before Serve starts makes Serve return
+	// ErrServerStopped: that is the stop, not a fault.
 	serveErr := <-served
+	if errors.Is(serveErr, grpc.ErrServerStopped) {
+		serveErr = nil
+	}
+
 	if serveErr != nil && err == nil {
 		err = fmt.Errorf("api server: %w", serveErr)
 	}
