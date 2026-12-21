@@ -55,3 +55,7 @@ with the section names of Conventional Changelog. The project follows
   `OCPP_GATEWAY_ID`) are accepted. The default API address is `:8080`, and
   the station address of the gateway is `:9000`. OCPP 1.6 station identities
   compare without regard to case, as in OCPP 2.0.1 and 2.1.
+- Add ADR 0030, the gateway link, as a Proposal: the changes to the gateway
+  contract, the recovery rules while the core or the queue is away, the node
+  heartbeat, the queue semantics, the gateway shutdown and the mapping to
+  ocppj-ws. `docs/design.md` follows it.
