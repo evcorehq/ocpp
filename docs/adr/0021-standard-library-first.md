@@ -25,6 +25,9 @@ Allowed today:
 - pgx, behind database/sql ([ADR 0020](0020-sqlc-and-migrations.md)).
 - A NATS or Kafka client, only inside its own queue adapter package
   ([ADR 0011](0011-gateway-contract-over-queue.md)).
+- testcontainers-go, in test files only, through
+  `github.com/evcorehq/testkit`
+  ([ADR 0029](0029-testcontainers-for-integration-tests.md)).
 
 ## Consequences
 

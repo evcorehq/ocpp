@@ -34,6 +34,18 @@ with the section names of Conventional Changelog. The project follows
   request adds or changes, now that the dependency graph is on.
 - Dependabot also checks the base images in the `Dockerfile` every Monday at
   12:00 UTC.
+- Adopt the testing policy in [docs/testing.md](docs/testing.md): each test
+  file has one level (unit, functional or integration) set by its name and
+  build constraint. The PostgreSQL tests become integration tests on
+  PostgreSQL 19 in Testcontainers, through `testdb` of
+  `github.com/evcorehq/testkit` (ADR 0029), each on its own database; the
+  `postgres` build tag, `make test-postgres` and the "PostgreSQL 19 tests"
+  CI job are gone. CI runs every level under `-race` and holds each package
+  to 70% coverage (`cmd/*` 50%). New `make` targets: `check`, `test-unit`,
+  `test-functional`, `test-integration`, `test-coverage-html`,
+  `lint-levels`; `make test-all` is gone. New `migrations.Up`, the function
+  the core and the tests migrate with. The tooling template follows.
+  ([#9](https://github.com/evcorehq/ocpp/pull/9))
 
 ### Documentation
 

@@ -4,33 +4,34 @@ Each record holds one decision of the engine as a whole.
 [ADR 0001](0001-record-architecture-decisions.md) explains the format.
 [docs/design.md](../design.md) shows how the decisions fit together.
 
-| ADR                                                | Title                                                           | Status   | Date       |
-| -------------------------------------------------- | --------------------------------------------------------------- | -------- | ---------- |
-| [0001](0001-record-architecture-decisions.md)      | Record architecture decisions                                   | Accepted | 2026-12-20 |
-| [0002](0002-pure-ocpp-engine.md)                   | A pure OCPP engine for the CSMS side                            | Accepted | 2026-12-01 |
-| [0003](0003-three-versions-16-first.md)            | Three OCPP versions, 1.6 first                                  | Accepted | 2026-12-19 |
-| [0004](0004-standalone-service.md)                 | A standalone service, plug and play                             | Accepted | 2026-12-02 |
-| [0005](0005-spec-first.md)                         | Spec first, EVerest second, CitrineOS as the behaviour baseline | Accepted | 2026-12-01 |
-| [0006](0006-reusable-pieces.md)                    | Reusable pieces, one repository each                            | Accepted | 2026-12-20 |
-| [0007](0007-ocppcore-session-mechanics.md)         | ocppcore holds the shared session mechanics                     | Accepted | 2026-12-20 |
-| [0008](0008-ocppj-ws-transport-only.md)            | ocppj-ws is only the transport layer                            | Accepted | 2026-12-20 |
-| [0009](0009-gateway-apart-from-core.md)            | The gateway always runs apart from the core                     | Accepted | 2026-12-20 |
-| [0010](0010-pure-go-core-replaceable-transport.md) | A pure Go core with a replaceable transport                     | Accepted | 2026-12-19 |
-| [0011](0011-gateway-contract-over-queue.md)        | The gateway contract travels over a queue port                  | Accepted | 2026-12-20 |
-| [0012](0012-stateless-core.md)                     | A stateless core                                                | Accepted | 2026-12-20 |
-| [0013](0013-duplicate-connection-newest-wins.md)   | Duplicate connection: the newest wins                           | Accepted | 2026-12-19 |
-| [0014](0014-apis-in-proto.md)                      | APIs defined in proto: gRPC and REST                            | Accepted | 2026-12-19 |
-| [0015](0015-command-api-per-version.md)            | A Command API per version                                       | Accepted | 2026-12-19 |
-| [0016](0016-decider-is-a-csms-service.md)          | The Decider is a service the CSMS implements                    | Accepted | 2026-12-19 |
-| [0017](0017-decider-fallback-per-message.md)       | Decider fallback per message                                    | Accepted | 2026-12-20 |
-| [0018](0018-postgresql-and-in-memory-store.md)     | PostgreSQL 19 and an in-memory store                            | Accepted | 2026-12-20 |
-| [0019](0019-ddd-and-cqrs.md)                       | DDD and CQRS in each version engine                             | Accepted | 2026-12-20 |
-| [0020](0020-sqlc-and-migrations.md)                | sqlc, no ORM, migrations on start                               | Accepted | 2026-12-20 |
-| [0021](0021-standard-library-first.md)             | Standard library first                                          | Accepted | 2026-12-20 |
-| [0022](0022-closed-settings-list.md)               | A closed list of settings                                       | Accepted | 2026-12-20 |
-| [0023](0023-test-first-toward-certification.md)    | Test first, toward certification                                | Accepted | 2026-12-20 |
-| [0024](0024-ai-first.md)                           | AI first: agents can build and operate the engine               | Accepted | 2026-12-20 |
-| [0025](0025-licence-and-releases.md)               | Licence and releases                                            | Accepted | 2026-12-19 |
-| [0026](0026-governing-design.md)                   | The 2026-12-01 design governs the engine                        | Accepted | 2026-12-19 |
-| [0027](0027-shared-data-model.md)                  | One shared data model, owned by the core                        | Accepted | 2026-12-20 |
-| [0028](0028-gateway-node-id-setting.md)            | The gateway node id setting                                     | Accepted | 2026-12-20 |
+| ADR                                                  | Title                                                           | Status   | Date       |
+| ---------------------------------------------------- | --------------------------------------------------------------- | -------- | ---------- |
+| [0001](0001-record-architecture-decisions.md)        | Record architecture decisions                                   | Accepted | 2026-12-20 |
+| [0002](0002-pure-ocpp-engine.md)                     | A pure OCPP engine for the CSMS side                            | Accepted | 2026-12-01 |
+| [0003](0003-three-versions-16-first.md)              | Three OCPP versions, 1.6 first                                  | Accepted | 2026-12-19 |
+| [0004](0004-standalone-service.md)                   | A standalone service, plug and play                             | Accepted | 2026-12-02 |
+| [0005](0005-spec-first.md)                           | Spec first, EVerest second, CitrineOS as the behaviour baseline | Accepted | 2026-12-01 |
+| [0006](0006-reusable-pieces.md)                      | Reusable pieces, one repository each                            | Accepted | 2026-12-20 |
+| [0007](0007-ocppcore-session-mechanics.md)           | ocppcore holds the shared session mechanics                     | Accepted | 2026-12-20 |
+| [0008](0008-ocppj-ws-transport-only.md)              | ocppj-ws is only the transport layer                            | Accepted | 2026-12-20 |
+| [0009](0009-gateway-apart-from-core.md)              | The gateway always runs apart from the core                     | Accepted | 2026-12-20 |
+| [0010](0010-pure-go-core-replaceable-transport.md)   | A pure Go core with a replaceable transport                     | Accepted | 2026-12-19 |
+| [0011](0011-gateway-contract-over-queue.md)          | The gateway contract travels over a queue port                  | Accepted | 2026-12-20 |
+| [0012](0012-stateless-core.md)                       | A stateless core                                                | Accepted | 2026-12-20 |
+| [0013](0013-duplicate-connection-newest-wins.md)     | Duplicate connection: the newest wins                           | Accepted | 2026-12-19 |
+| [0014](0014-apis-in-proto.md)                        | APIs defined in proto: gRPC and REST                            | Accepted | 2026-12-19 |
+| [0015](0015-command-api-per-version.md)              | A Command API per version                                       | Accepted | 2026-12-19 |
+| [0016](0016-decider-is-a-csms-service.md)            | The Decider is a service the CSMS implements                    | Accepted | 2026-12-19 |
+| [0017](0017-decider-fallback-per-message.md)         | Decider fallback per message                                    | Accepted | 2026-12-20 |
+| [0018](0018-postgresql-and-in-memory-store.md)       | PostgreSQL 19 and an in-memory store                            | Accepted | 2026-12-20 |
+| [0019](0019-ddd-and-cqrs.md)                         | DDD and CQRS in each version engine                             | Accepted | 2026-12-20 |
+| [0020](0020-sqlc-and-migrations.md)                  | sqlc, no ORM, migrations on start                               | Accepted | 2026-12-20 |
+| [0021](0021-standard-library-first.md)               | Standard library first                                          | Accepted | 2026-12-20 |
+| [0022](0022-closed-settings-list.md)                 | A closed list of settings                                       | Accepted | 2026-12-20 |
+| [0023](0023-test-first-toward-certification.md)      | Test first, toward certification                                | Accepted | 2026-12-20 |
+| [0024](0024-ai-first.md)                             | AI first: agents can build and operate the engine               | Accepted | 2026-12-20 |
+| [0025](0025-licence-and-releases.md)                 | Licence and releases                                            | Accepted | 2026-12-19 |
+| [0026](0026-governing-design.md)                     | The 2026-12-01 design governs the engine                        | Accepted | 2026-12-19 |
+| [0027](0027-shared-data-model.md)                    | One shared data model, owned by the core                        | Accepted | 2026-12-20 |
+| [0028](0028-gateway-node-id-setting.md)              | The gateway node id setting                                     | Accepted | 2026-12-20 |
+| [0029](0029-testcontainers-for-integration-tests.md) | testcontainers-go for integration tests                         | Accepted | 2026-12-20 |

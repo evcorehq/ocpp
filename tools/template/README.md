@@ -35,8 +35,8 @@ placeholders. It overwrites existing files, so review the result with
 Wrap the first line of `doc.go` at 80 characters if the summary is long.
 
 Generated code (sqlc, buf) goes in a `gen/` folder, such as
-`postgres/gen/`: `make test` leaves every path with `/gen/` out of the
-coverage profile.
+`postgres/gen/`: `make test-coverage` holds no path with `/gen/` to a
+coverage floor.
 
 ## Fill in by hand
 
@@ -48,7 +48,7 @@ Each line marked `TEMPLATE` needs a decision of the repository:
 | `AGENTS.md` | What belongs here and what belongs to another piece, Terminology |
 | `doc.go` | The package overview |
 | `golangci.yml` | `depguard` allow list (evcorehq pieces and outside modules the plan allows); `exhaustruct` allowed empty types, if any |
-| `.github/workflows/ci.yml` | The "PostgreSQL 19 tests" job: change `if: false` to `if: true` when the repository has tests with the `postgres` build tag |
+| `docs/testing.md` | The "This repository" section: category and coverage floor, the levels it has, its functional, integration and end-to-end files and why, fuzz targets, benchmarks, race tests, exceptions |
 | `Dockerfile` | Only with `WITH_DOCKERFILE=1`, for a repository with `./cmd/<repo>`. The tracks that build a binary (core, gateway, reference CSMS) use it |
 
 Everything else stays the same in every repository. Change a shared file
@@ -58,10 +58,10 @@ here first, then in every repository, in the same way.
 
 | Path | What it does |
 | --- | --- |
-| `Makefile` | `build`, `test` (race detector and coverage), `test-postgres`, `test-example`, `test-fuzz`, `test-bench` (both skip when the suite is missing), `lint`, `lint-md`, `format`, `api-diff`, `release-check` |
+| `Makefile` | `build`, `test`, `check`, one target per test level (`test-unit`, `test-functional`, `test-integration`), `test-race`, `test-coverage` (every level under `-race`, each package held to its floor), `test-example`, `test-fuzz`, `test-bench`, `lint` (with the test-levels check), `lint-levels`, `lint-md`, `format`, `api-diff`, `release-check` |
 | `golangci.yml` | golangci-lint v2, every linter on; `depguard` holds the standard-library-first rule |
-| `.github/workflows/ci.yml` | Module hygiene, tests with the race detector on oldstable and stable Go, PostgreSQL 19 job (off by default), golangci-lint v2.15.0, go vet (also 386), docs smoke and Markdown lint, API diff, and one "Required checks" job |
-| `.github/workflows/weekly.yml` | Tests on Linux, macOS and Windows; fuzz and bench suites if present |
+| `.github/workflows/ci.yml` | Module hygiene, every test level under the race detector with the coverage floors on oldstable and stable Go (integration tests on PostgreSQL 19 in Testcontainers), golangci-lint v2.15.0, go vet (also 386) and the test-levels check, docs smoke and Markdown lint, API diff, and one "Required checks" job |
+| `.github/workflows/weekly.yml` | Tests on Linux, macOS and Windows; fuzz targets and benchmarks if present |
 | `.github/workflows/weekly-security.yml` | govulncheck and `go mod verify` |
 | `.github/workflows/dependency-review.yml` | Dependency Review on each pull request; needs the dependency graph on |
 | `.github/workflows/release.yml` | On a `v*` tag: checks the tag is annotated and signed by a GPG key of `https://github.com/aasanchez.gpg`, then publishes the release notes from `CHANGELOG.md` |
@@ -70,21 +70,25 @@ here first, then in every repository, in the same way.
 | `scripts/release.sh` | Signed, annotated release tag from `main`; the name comes from `go.mod` |
 | `scripts/release-notes.sh` | Prints the `CHANGELOG.md` section of a version |
 | `scripts/annotate-go-diagnostics.sh` | Turns lint and vet output into GitHub annotations |
-| `docs/` | `docs/README.md` index and `docs/adr/` with the ADR template |
+| `docs/` | `docs/README.md` index, `docs/testing.md` (the testing policy) and `docs/adr/` with the ADR template |
 | `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md` | Repository docs with placeholders |
 | `LICENSE`, `CLA.md`, `CODE_OF_CONDUCT.md`, `CODEOWNERS` | MIT and CLA, holder Alexis Sánchez |
-| `.editorconfig`, `.gitattributes`, `.gitignore`, `.markdownlint.json`, `.vscode/settings.json` | Editor and lint files |
+| `.editorconfig`, `.gitattributes`, `.gitignore`, `.markdownlint.json` | Editor and lint files |
 | `go.mod`, `doc.go` | Module `github.com/evcorehq/<repo>`, Go 1.26; root package comment |
 | `Dockerfile` | Optional, static binary on distroless |
 
 ## What changed from ocpp21j
 
-- `make test` runs the race detector, so CI has no separate race job.
-- New `make build` and `make test-postgres`, and the `postgres` build tag in
-  lint and vet.
-- New "PostgreSQL 19 tests" CI job, off by default.
+- The testing policy ([docs/testing.md](docs/testing.md)): one target per
+  test level, every level under the race detector with per-package coverage
+  floors (`make test-coverage`), so CI has no separate race job, and
+  integration tests on PostgreSQL 19 in Testcontainers through
+  `github.com/evcorehq/testkit/testdb`. No build tags for fuzz, bench, race
+  or PostgreSQL tests.
+- New `make build`.
 - The API diff job and `release.sh` read the module path from `go.mod`.
-- `test-fuzz` and `test-bench` skip when the suite is missing.
+- `test-fuzz` and `test-bench` do nothing when the repository has no fuzz
+  target or benchmark.
 - Removed: Codecov upload and `codecov.yml`,
   the codec generator rules, the `exhaustruct` and `depguard` lists of
   ocpp21j, and the `testdata` ignore rule.

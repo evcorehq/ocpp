@@ -69,7 +69,10 @@ reading the spec.
   [gofumpt](https://github.com/mvdan/gofumpt),
   [golines](https://github.com/segmentio/golines) and
   [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`).
-- For `make test-postgres`: a PostgreSQL 19 server at `OCPP_DATABASE_URL`.
+- For `make test-integration`, `make test-coverage` and `make check`:
+  Docker. The integration tests start PostgreSQL 19 in a container with
+  Testcontainers ([docs/testing.md](docs/testing.md) section 5). Without
+  Docker, a plain `go test ./...` skips them.
 
 `make api-diff` and `make release-check` download their tools with `go run`.
 
@@ -80,13 +83,19 @@ The `Makefile` is the same in every Go repository of the engine.
 | Command | What it does |
 | --- | --- |
 | `make build` | Compile every package, and every command under `./cmd` into `bin/` |
-| `make test` | Unit tests with the race detector and coverage (target: 100%) |
+| `make test` | Coverage run of every level, then the fuzzers |
+| `make check` | Lint, unit, functional and integration tests, and build: what CI checks |
+| `make test-unit` | Unit tests only (`*_test.go`, `-tags=unit`) |
+| `make test-functional` | Functional tests only (`*_functional_test.go`, `-tags=functional`) |
+| `make test-integration` | Integration tests only (`*_integration_test.go`, `-tags=integration`), on PostgreSQL 19 in Docker |
+| `make test-race` | Every level with the race detector |
+| `make test-coverage` | Every level under `-race`, each package held to its floor (70%, `cmd/*` 50%) |
+| `make test-coverage-html` | The coverage report, in `reports/coverage.html` |
 | `make test-example` | The `Example` functions |
-| `make test-postgres` | All tests with the `postgres` build tag, against `OCPP_DATABASE_URL` |
-| `make test-fuzz` | Fuzzers in `./tests_fuzz` (build tag `fuzz`), if any |
-| `make test-bench` | Benchmarks in `./tests_benchmark` (build tag `bench`), if any |
-| `make test-all` | Lint and every test suite, as before a release |
-| `make lint` | golangci-lint and go vet with every build tag; go vet also with `GOARCH=386`. It fails on any finding |
+| `make test-fuzz` | Each fuzz target for `FUZZ_TIME` (default 5s), if any |
+| `make test-bench` | Benchmarks, saved to `reports/bench.txt`, if any |
+| `make lint` | golangci-lint, go vet (also with `GOARCH=386`) and the test-levels check. It fails on any finding |
+| `make lint-levels` | The test-levels check alone (docs/testing.md section 4) |
 | `make lint-md` | markdownlint on every Markdown file. It fails on any finding |
 | `make format` | Format the code |
 | `make api-diff` | Exported API changes compared with `origin/main` |
@@ -103,7 +112,7 @@ The `Makefile` is the same in every Go repository of the engine.
 - **Standard library first.** An outside module comes in only when the plan
   lists it. Add it to `depguard` in `golangci.yml` and to the "Dependencies"
   table of the README, with its reason. Logging is `log/slog`. Tests use
-  `testing` only: no testify.
+  `testing` only, plus `testdb` for integration tests: no testify.
 - **One way imports.** Pieces import from the low pieces up to the two
   programs. No piece imports `ocpp-gateway` or `evcorehq/ocpp`.
 - **Domain code is pure.** Domain packages import only the OCPP primitive
@@ -113,6 +122,9 @@ The `Makefile` is the same in every Go repository of the engine.
   or exits. Only a `main` package under `./cmd` logs and exits.
 - **Minimal API.** Export only what a caller needs. Weigh every new exported
   name.
+- **Tests follow [docs/testing.md](docs/testing.md).** Each test file has
+  one level (unit, functional, integration), set by its name and build
+  constraint; a change adds the tests its section 3 asks for.
 - **Definition of done.** A change updates the tests, examples, godoc,
   `doc.go`, README and a line under `Unreleased` in `CHANGELOG.md`, in the
   same pull request.

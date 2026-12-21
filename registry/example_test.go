@@ -1,3 +1,5 @@
+//go:build !functional && !integration
+
 package registry_test
 
 import (

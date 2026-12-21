@@ -6,7 +6,10 @@
 package migrations
 
 import (
+	"context"
+	"database/sql"
 	"embed"
+	"fmt"
 
 	"github.com/evcorehq/ocpp/migrate"
 )
@@ -20,4 +23,15 @@ var files embed.FS
 // Source returns the core's migrations, ready for migrate.Run.
 func Source() migrate.Source {
 	return migrate.Source{FS: files, Name: Name}
+}
+
+// Up applies the core's migrations to database, as the core program does on
+// start. Integration tests migrate their template database with it.
+func Up(ctx context.Context, database *sql.DB) error {
+	err := migrate.Run(ctx, database, Source())
+	if err != nil {
+		return fmt.Errorf("%s migrations: %w", Name, err)
+	}
+
+	return nil
 }
