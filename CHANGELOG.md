@@ -59,3 +59,7 @@ with the section names of Conventional Changelog. The project follows
   contract, the recovery rules while the core or the queue is away, the node
   heartbeat, the queue semantics, the gateway shutdown and the mapping to
   ocppj-ws. `docs/design.md` follows it.
+- ADR 0030: Frame carries `received_at`, the time the gateway read the
+  frame. The core uses it as the time of receipt (OCPP 1.6 section 6.47) and
+  as the receive time of events, so a frame replayed after a core restart
+  keeps its real time.
