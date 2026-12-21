@@ -77,13 +77,14 @@ Reasons for the two changes:
 
 New contract fields and messages:
 
-| Where          | Field or message                | Meaning                                                                                                                                                                                |
-| -------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GatewayMessage | `gateway_id` (6)                | The node that sent it and holds the socket                                                                                                                                             |
-| GatewayMessage | `subprotocol` (7)               | The agreed subprotocol, for example `ocpp1.6`. Empty on Connect, and on Closed after a refusal                                                                                         |
-| CoreMessage    | `gateway_id` (6)                | The node that must take it. The queue routes on it                                                                                                                                     |
-| NodeHeartbeat  | `gateway_id` (1), `boot_id` (2) | A gateway node is alive (section 5)                                                                                                                                                    |
-| ids            | `connection_id`, `boot_id`      | A UUID version 7 (RFC 9562) in its text form, made by the gateway node. Only ids of one node compare by time (section 5). Between nodes, the station's queue order decides (section 4) |
+| Where          | Field or message                | Meaning                                                                                                                                                                                                   |
+| -------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GatewayMessage | `gateway_id` (6)                | The node that sent it and holds the socket                                                                                                                                                                |
+| GatewayMessage | `subprotocol` (7)               | The agreed subprotocol, for example `ocpp1.6`. Empty on Connect, on the Closed after Accepted with an empty subprotocol (1002), and on the Closed after a Connect that got no ConnectResult in time (503) |
+| Frame          | `received_at` (2)               | When the gateway read the frame from the socket (section 6a)                                                                                                                                              |
+| CoreMessage    | `gateway_id` (6)                | The node that must take it. The queue routes on it                                                                                                                                                        |
+| NodeHeartbeat  | `gateway_id` (1), `boot_id` (2) | A gateway node is alive (section 5)                                                                                                                                                                       |
+| ids            | `connection_id`, `boot_id`      | A UUID version 7 (RFC 9562) in its text form, made by the gateway node. Only ids of one node compare by time (section 5). Between nodes, the station's queue order decides (section 4)                    |
 
 ### 2. Recovery while the core is away (Proposal)
 
@@ -228,6 +229,23 @@ matches it. A core with the in-memory store has lost the pending CALL and
 drops the answer. The caller of the Command API has already seen the restart as
 an error.
 
+### 6a. The time of receipt
+
+Frame carries `received_at`: the time the gateway read the frame from the
+socket, as a `google.protobuf.Timestamp` from the gateway node's clock. The
+core uses it wherever it needs the time a station's message arrived, never
+the time it took the message from the queue. Two places need it in 1.6:
+
+- A StatusNotification without `timestamp`: "If absent time of receipt of the
+  message will be assumed" (OCPP 1.6 section 6.47).
+- The receive time of every event the core publishes on the Events API.
+
+Without it, a frame that waited in the queue during a core restart (section 2)
+would get the time of the replay, up to 30 seconds late. The gateway node's
+clock must be kept in sync (NTP), like any server clock. A Frame without
+`received_at` (zero) is a contract violation; the core then uses the time it
+takes the frame and the gap is logged.
+
 ### 7. Queue semantics
 
 Every backend gives:
@@ -302,6 +320,7 @@ waits for its ServeFunc to return.
 | ConnectResult Accepted{""}     | AcceptFunc returns "" and nil. ocppj-ws closes with 1002 and does not call ServeFunc, so the gateway publishes Closed (1002, "no agreed subprotocol") itself                                                                            |
 | ConnectResult Refused{s}       | AcceptFunc returns `&RefusalError{StatusCode: s}`. For 401, ocppj-ws adds `WWW-Authenticate: Basic realm="OCPP", charset="UTF-8"`; the realm "OCPP" stays a Proposal                                                                    |
 | No ConnectResult in 10 seconds | AcceptFunc returns `&RefusalError{StatusCode: 503}`                                                                                                                                                                                     |
+| Frame.received_at              | The gateway's clock when `Conn.Read` returns                                                                                                                                                                                            |
 | Frame.data                     | `Conn.Read` in ServeFunc                                                                                                                                                                                                                |
 | Send.data                      | `Conn.Write`                                                                                                                                                                                                                            |
 | Close{code, reason}            | `Conn.Close(code, reason)`                                                                                                                                                                                                              |
