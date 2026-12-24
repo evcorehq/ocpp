@@ -1,6 +1,7 @@
 # 0020. sqlc, no ORM, migrations on start
 
-- Status: Accepted
+- Status: Accepted; the migration runner is superseded by
+  [0031](0031-golang-migrate.md)
 - Date: 2026-12-20
 
 ## Context

@@ -7,14 +7,16 @@ the tools you need, the commands to run and the rules of the project.
 ## What this repository is
 
 `ocpp` composes the evcore OCPP engine: the core program, its settings,
-the station registry and the migration runner.
+the station registry and the database migrations.
 
 What belongs here:
 
 - The core program under `cmd/ocpp`, and its settings. The settings list is
   closed: [docs/design.md](docs/design.md#settings) holds it, with the
   environment variable names. A new setting needs an ADR.
-- The migration runner, standard library only, with embedded SQL.
+- The SQL migrations, embedded and run on start with golang-migrate
+  (ADR 0031). Add each new file to the list in
+  `migrations/migrations_functional_test.go`.
 - The station registry, a public package.
 - The gateway contract server and the Administration API server.
 - The engine's design ([docs/design.md](docs/design.md)) and its
