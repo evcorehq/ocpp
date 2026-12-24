@@ -14,6 +14,8 @@ import (
 
 	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocpp-gateway/queue/memory"
+	"github.com/evcorehq/ocpp/link"
+	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocpp/settings"
 	"github.com/evcorehq/ocpp16/grpc/command"
 	"github.com/evcorehq/ocpp16/session"
@@ -59,6 +61,18 @@ type fixture struct {
 	address string
 }
 
+// newMemoryCore composes a core whose stores live in memory.
+func newMemoryCore(end queue.Core) *core {
+	return newCore(coreConfig{
+		Queue:    end,
+		Stations: new(registry.Memory),
+		Routes:   new(link.MemoryRoutes),
+		Sessions: new(ocppcore.MemoryStore),
+		Decider:  nil,
+		Logger:   slog.New(slog.DiscardHandler),
+	})
+}
+
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 
@@ -72,11 +86,7 @@ func newFixture(t *testing.T) fixture {
 		t.Fatalf("Gateway: %v", err)
 	}
 
-	composed := newCore(coreConfig{
-		Queue:   broker.Core(),
-		Decider: nil,
-		Logger:  slog.New(slog.DiscardHandler),
-	})
+	composed := newMemoryCore(broker.Core())
 
 	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", loopback)
 	if err != nil {
@@ -357,11 +367,7 @@ func TestServe_StopsAtOnce(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 
-		composed := newCore(coreConfig{
-			Queue:   memory.NewBroker().Core(),
-			Decider: nil,
-			Logger:  slog.New(slog.DiscardHandler),
-		})
+		composed := newMemoryCore(memory.NewBroker().Core())
 
 		err := serve(ctx, composed, settings.Core{
 			DatabaseURL:       "",

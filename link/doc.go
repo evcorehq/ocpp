@@ -31,5 +31,6 @@
 // The server keeps the route of each connected station (which gateway
 // node, which connection, which subprotocol) in a [Routes] store, not in
 // its own memory, so that any core instance can serve any station
-// (docs/adr/0012). [MemoryRoutes] is the in-memory store.
+// (docs/adr/0012). Package postgres holds the store of the core program, and
+// [MemoryRoutes] is the in-memory store.
 package link

@@ -274,6 +274,13 @@ port and its in-memory store, and the core implements every port on the shared
 tables. All tables live in one PostgreSQL schema, with plain names and no
 version prefix.
 
+| Table                | What it holds                                                          |
+| -------------------- | ---------------------------------------------------------------------- |
+| `station`            | The station registry                                                   |
+| `station_connection` | The last connection of each station: socket, gateway node, subprotocol |
+| `station_session`    | The OCPP-J session: CALLs in flight and the outbox                     |
+| `station_message_id` | The message IDs taken on each connection                               |
+
 ## Settings
 
 Convention over configuration needs a closed list. These are all the settings

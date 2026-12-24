@@ -1,0 +1,109 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"github.com/evcorehq/ocpp/link"
+	"github.com/evcorehq/ocpp/postgres/gen"
+)
+
+// noRows is the count of rows of a statement that changed nothing.
+const noRows = 0
+
+// Connections is the [link.Routes] store on the table station_connection.
+// Build it with [NewConnections]. It is safe for concurrent use.
+type Connections struct {
+	queries *gen.Queries
+}
+
+var _ link.Routes = (*Connections)(nil)
+
+// NewConnections returns the store of the station connections on database.
+func NewConnections(database *sql.DB) *Connections {
+	return &Connections{queries: gen.New(database)}
+}
+
+// Link implements [link.Routes].
+func (c *Connections) Link(
+	ctx context.Context,
+	stationID string,
+) (link.Link, error) {
+	row, err := c.queries.GetConnection(ctx, stationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return link.Link{}, fmt.Errorf(
+			"postgres: %q: %w", stationID, link.ErrOffline,
+		)
+	}
+
+	if err != nil {
+		return link.Link{}, fmt.Errorf("postgres: get connection: %w", err)
+	}
+
+	return link.Link{
+		Conn: link.Conn{
+			StationID:    row.Identity,
+			ConnectionID: row.ConnectionID,
+			GatewayID:    row.GatewayID,
+			Subprotocol:  row.Subprotocol,
+		},
+		Open: row.Open,
+	}, nil
+}
+
+// Node implements [link.Routes].
+func (c *Connections) Node(
+	ctx context.Context,
+	gatewayID string,
+) ([]link.Conn, error) {
+	rows, err := c.queries.ListOpenConnections(ctx, gatewayID)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list connections: %w", err)
+	}
+
+	conns := make([]link.Conn, len(rows))
+	for index, row := range rows {
+		conns[index] = link.Conn{
+			StationID:    row.Identity,
+			ConnectionID: row.ConnectionID,
+			GatewayID:    row.GatewayID,
+			Subprotocol:  row.Subprotocol,
+		}
+	}
+
+	return conns, nil
+}
+
+// Open implements [link.Routes].
+func (c *Connections) Open(ctx context.Context, conn link.Conn) error {
+	err := c.queries.OpenConnection(ctx, gen.OpenConnectionParams{
+		Identity:     conn.StationID,
+		ConnectionID: conn.ConnectionID,
+		GatewayID:    conn.GatewayID,
+		Subprotocol:  conn.Subprotocol,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: open connection: %w", err)
+	}
+
+	return nil
+}
+
+// Close implements [link.Routes].
+func (c *Connections) Close(
+	ctx context.Context,
+	conn link.Conn,
+) (bool, error) {
+	closed, err := c.queries.CloseConnection(ctx, gen.CloseConnectionParams{
+		Identity:     conn.StationID,
+		ConnectionID: conn.ConnectionID,
+		GatewayID:    conn.GatewayID,
+	})
+	if err != nil {
+		return false, fmt.Errorf("postgres: close connection: %w", err)
+	}
+
+	return closed != noRows, nil
+}

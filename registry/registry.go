@@ -12,9 +12,12 @@
 // The registry stores no idTag and no business data: those stay with the
 // CSMS (docs/adr/0002, docs/adr/0016).
 //
-// Proposal: the fields of [Station] and the methods of [Store] are the
-// M0 skeleton. M1 and M2 add the credentials and the facts the security
-// profiles need, and a PostgreSQL store.
+// [Memory] is the store in memory. Package postgres holds the store of the
+// core program.
+//
+// Proposal: the fields of [Station] and the methods of [Store] are a
+// skeleton. The credentials and the facts that the security profiles need
+// come with the Administration API.
 package registry
 
 import (

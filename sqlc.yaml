@@ -1,0 +1,14 @@
+# sqlc generates the Go code in postgres/gen from the queries in
+# postgres/queries and the schema in migrations. After a change, run
+#   go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate
+# and commit the result. CI checks that it is up to date.
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: postgres/queries
+    gen:
+      go:
+        package: gen
+        out: postgres/gen
+        sql_package: database/sql
