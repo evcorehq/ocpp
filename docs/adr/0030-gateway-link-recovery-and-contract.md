@@ -86,10 +86,10 @@ New contract fields and messages:
 | NodeHeartbeat  | `gateway_id` (1), `boot_id` (2) | A gateway node is alive (section 5)                                                                                                                                                                       |
 | ids            | `connection_id`, `boot_id`      | A UUID version 7 (RFC 9562) in its text form, made by the gateway node. Only ids of one node compare by time (section 5). Between nodes, the station's queue order decides (section 4)                    |
 
-### 2. Recovery while the core is away (Proposal)
+### 2. Recovery while the core is away
 
-The maintainer has not confirmed this part yet. Every track builds on it
-meanwhile.
+Decided by the maintainer on 2026-12-24: the gateway keeps the sockets,
+buffers the frames and replays them.
 
 While the core is away, the gateway keeps every station socket open. It still
 answers the station's pings, so the station sees a healthy link. It keeps
