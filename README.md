@@ -68,11 +68,11 @@ docker run -e OCPP_DATABASE_URL=postgres://ocpp@db:5432/ocpp ocpp
 `ocpp healthcheck` exits 0 when the core on the same host serves. The image
 has no shell, so its `HEALTHCHECK` runs it.
 
-The core keeps the station registry, the connection of each station and its
-OCPP-J session in PostgreSQL. So a core that restarts still knows its
-stations, and can send them a command at once. The OCPP 1.6 aggregates, such
-as the transactions, are still in memory: a restart forgets them. Their
-PostgreSQL store is the next step.
+The core keeps all its state in PostgreSQL: the station registry, the
+connection and the OCPP-J session of each station, what each station reported,
+and the transactions. So a core that restarts still knows its stations, can
+send them a command at once, and can stop a transaction that another core
+started. The events for the CSMS are not kept yet.
 
 [docs/design.md](docs/design.md#settings) lists every setting.
 

@@ -135,6 +135,7 @@ func newDatabaseCore(
 		Stations: postgres.NewStations(database),
 		Routes:   postgres.NewConnections(database),
 		Sessions: postgres.NewSessions(database),
+		Store16:  postgres.NewStore16(database),
 		Decider:  decide,
 		Logger:   logger,
 	})

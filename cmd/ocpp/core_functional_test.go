@@ -18,6 +18,7 @@ import (
 	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocpp/settings"
 	"github.com/evcorehq/ocpp16/grpc/command"
+	"github.com/evcorehq/ocpp16/memstore"
 	"github.com/evcorehq/ocpp16/session"
 	"github.com/evcorehq/ocpp16j"
 	"github.com/evcorehq/ocppapi/gateway"
@@ -68,6 +69,7 @@ func newMemoryCore(end queue.Core) *core {
 		Stations: new(registry.Memory),
 		Routes:   new(link.MemoryRoutes),
 		Sessions: new(ocppcore.MemoryStore),
+		Store16:  memstore.New(),
 		Decider:  nil,
 		Logger:   slog.New(slog.DiscardHandler),
 	})

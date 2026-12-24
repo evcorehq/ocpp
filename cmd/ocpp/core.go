@@ -14,7 +14,6 @@ import (
 	"github.com/evcorehq/ocpp16/decider"
 	"github.com/evcorehq/ocpp16/dispatch"
 	"github.com/evcorehq/ocpp16/grpc/command"
-	"github.com/evcorehq/ocpp16/memstore"
 	"github.com/evcorehq/ocpp16/session"
 	"github.com/evcorehq/ocpp16j"
 	commandpb "github.com/evcorehq/ocppapi/ocpp16/command"
@@ -62,6 +61,8 @@ type coreConfig struct {
 	Routes link.Routes
 	// Sessions keeps the OCPP-J session of each connected station.
 	Sessions ocppcore.SessionStore
+	// Store16 keeps the Charge Points and transactions of OCPP 1.6.
+	Store16 dispatch.Store
 	// Decider gives the business answers of the CSMS. Nil: the spec
 	// fallback answers (ADR 0017).
 	Decider decider.Decider
@@ -70,9 +71,6 @@ type coreConfig struct {
 }
 
 // newCore composes the core on the stores of config.
-//
-// Known limit: the OCPP 1.6 aggregates, such as the transactions, still
-// live in memory. Their PostgreSQL store comes next.
 func newCore(config coreConfig) *core {
 	server := &link.Server{
 		Queue:        config.Queue,
@@ -86,7 +84,7 @@ func newCore(config coreConfig) *core {
 	runner := session.New(session.Config{
 		Store:   config.Sessions,
 		Sender:  linkSender{server: server},
-		Handle:  handle16(memstore.New(), config.Decider),
+		Handle:  handle16(config.Store16, config.Decider),
 		Lock:    config.Queue.LockStation,
 		Timeout: ocppcore.ResponseTimeout,
 		Now:     nil,

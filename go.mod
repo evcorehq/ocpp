@@ -4,10 +4,12 @@ go 1.26.0
 
 require (
 	github.com/evcorehq/ocpp-gateway v0.0.0-20261221181842-2382bf10f61c
-	github.com/evcorehq/ocpp16 v0.0.0-20261221190256-fa5044a3e8a2
+	github.com/evcorehq/ocpp16 v0.0.0-20261224230901-6335232be26a
 	github.com/evcorehq/ocpp16j v1.1.0
+	github.com/evcorehq/ocpp16messages v1.3.0
+	github.com/evcorehq/ocpp16types v1.2.0
 	github.com/evcorehq/ocppapi v0.0.0-20261221181700-8fee7e280122
-	github.com/evcorehq/ocppcore v0.0.0-20261221131520-d61525c86ac4
+	github.com/evcorehq/ocppcore v0.0.0-20261224225926-7d7d6c919c06
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
 	github.com/jackc/pgx/v5 v5.13.0
 	google.golang.org/grpc v1.86.0
@@ -68,8 +70,6 @@ require (
 )
 
 require (
-	github.com/evcorehq/ocpp16messages v1.3.0 // indirect
-	github.com/evcorehq/ocpp16types v1.2.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect

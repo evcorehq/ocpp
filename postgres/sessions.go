@@ -100,7 +100,7 @@ func (s *Sessions) Save(
 		return err
 	}
 
-	return s.inTransaction(ctx, func(queries *gen.Queries) error {
+	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
 		err := takeMessageIDs(ctx, queries, taken)
 		if err != nil {
 			return err
@@ -122,7 +122,7 @@ func (s *Sessions) Delete(
 ) error {
 	var deleted int64
 
-	err := s.inTransaction(ctx, func(queries *gen.Queries) error {
+	err := inTransaction(ctx, s.database, func(queries *gen.Queries) error {
 		err := queries.DeleteMessageIds(ctx, gen.DeleteMessageIdsParams{
 			Identity:     identity,
 			ConnectionID: connectionId,
@@ -149,32 +149,6 @@ func (s *Sessions) Delete(
 	// after the commit.
 	if deleted == noRows {
 		return fmt.Errorf("postgres: %q: %w", identity, ocppcore.ErrNoSession)
-	}
-
-	return nil
-}
-
-// inTransaction runs work in one transaction, and commits it when work
-// returns nil.
-func (s *Sessions) inTransaction(
-	ctx context.Context,
-	work func(*gen.Queries) error,
-) error {
-	transaction, err := s.database.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("postgres: begin: %w", err)
-	}
-
-	defer transaction.Rollback() //nolint:errcheck // no-op after Commit
-
-	err = work(gen.New(transaction))
-	if err != nil {
-		return err
-	}
-
-	err = transaction.Commit()
-	if err != nil {
-		return fmt.Errorf("postgres: commit: %w", err)
 	}
 
 	return nil
