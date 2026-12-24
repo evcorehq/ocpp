@@ -83,6 +83,8 @@ with the section names of Conventional Changelog. The project follows
 
 ### Documentation
 
+- Mark the recovery rules of ADR 0030 as decided: the gateway keeps station
+  sockets while the core is away, buffers their frames and replays them.
 - Add the engine design (`docs/design.md`) and its architecture decision
   records 0001 to 0028 (`docs/adr/`). ADR 0027 (one shared data model for
   every OCPP version, owned by the core) and ADR 0028 (setting

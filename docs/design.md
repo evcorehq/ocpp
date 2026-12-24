@@ -162,8 +162,8 @@ newest connection is the latest Connect in the station's queue order.
 ### Recovery
 
 [ADR 0030](adr/0030-gateway-link-recovery-and-contract.md) fixes the rules and
-the test of each case. The recovery part is a Proposal until the maintainer
-confirms it.
+the test of each case. The maintainer confirmed the recovery part on
+2026-12-24.
 
 | Case                                      | What happens                                                                                                                                   |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
