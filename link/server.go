@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -22,6 +23,17 @@ const NodeTimeout = 30 * time.Second
 // one of the same station replaced (RFC 6455 section 7.4.1,
 // docs/adr/0013).
 const closeNormal = 1000
+
+// closeAbnormal is the WebSocket close code of a connection that ended
+// without a close frame (RFC 6455 section 7.4.1).
+const closeAbnormal = 1006
+
+// noCloseCode is the code of a Closed message that sets none.
+const noCloseCode = 0
+
+// reasonNodeGone is the close reason of a connection whose gateway node
+// stopped or restarted.
+const reasonNodeGone = "gateway node gone"
 
 // statusNotFound refuses a station that the registry does not know
 // (OCPP-J 1.6 section 3.2).
@@ -138,7 +150,10 @@ func (s *Server) Handle(
 	case *gateway.GatewayMessage_Frame:
 		return s.frame(ctx, conn, s.toFrame(body.Frame))
 	case *gateway.GatewayMessage_Closed:
-		return s.closed(ctx, conn)
+		return s.closed(ctx, conn, Closure{
+			Code:   closeCode(body.Closed.GetCode()),
+			Reason: body.Closed.GetReason(),
+		})
 	default:
 		return errNoBody
 	}
@@ -266,7 +281,9 @@ func (s *Server) endNode(
 
 	for _, conn := range conns {
 		if stale(conn) {
-			errs = append(errs, s.end(ctx, conn))
+			errs = append(errs, s.end(ctx, conn, Closure{
+				Code: closeAbnormal, Reason: reasonNodeGone,
+			}))
 		}
 	}
 
@@ -384,12 +401,26 @@ func (s *Server) frame(ctx context.Context, conn Conn, frame Frame) error {
 	return nil
 }
 
-func (s *Server) closed(ctx context.Context, conn Conn) error {
+// closeCode returns the close code of a Closed message. A number that is no
+// WebSocket close code, which has 16 bits, counts as an abnormal closure.
+func closeCode(code uint32) uint16 {
+	if code == noCloseCode || code > math.MaxUint16 {
+		return closeAbnormal
+	}
+
+	return uint16(code)
+}
+
+func (s *Server) closed(
+	ctx context.Context,
+	conn Conn,
+	closure Closure,
+) error {
 	link, err := s.Routes.Link(ctx, conn.StationID)
 
 	switch {
 	case err == nil && link.Open && sameConnection(link.Conn, conn):
-		return s.end(ctx, link.Conn)
+		return s.end(ctx, link.Conn, closure)
 	case err == nil:
 		// A repeated Closed, or a late one of a replaced connection
 		// (docs/adr/0013).
@@ -397,7 +428,7 @@ func (s *Server) closed(ctx context.Context, conn Conn) error {
 	case errors.Is(err, ErrOffline):
 		// No record, for example after a core restart with the in-memory
 		// store. The engine may still hold the session.
-		return s.closeEngine(ctx, conn)
+		return s.closeEngine(ctx, conn, closure)
 	default:
 		return fmt.Errorf(wrapLink, err)
 	}
@@ -481,17 +512,26 @@ func (s *Server) replace(ctx context.Context, old Conn) error {
 		return err
 	}
 
-	return s.end(ctx, old)
+	return s.end(ctx, old, Closure{
+		Code: closeNormal, Reason: reasonReplaced,
+	})
 }
 
-// end marks conn closed and ends its session in the engine.
-func (s *Server) end(ctx context.Context, conn Conn) error {
-	_, err := s.Routes.Close(ctx, conn)
+// end ends the session of conn in the engine and marks conn closed. The
+// engine comes first: when it fails, conn is still open, so the message that
+// comes again ends it.
+func (s *Server) end(ctx context.Context, conn Conn, closure Closure) error {
+	err := s.closeEngine(ctx, conn, closure)
+	if err != nil {
+		return err
+	}
+
+	_, err = s.Routes.Close(ctx, conn)
 	if err != nil {
 		return fmt.Errorf(wrapLink, err)
 	}
 
-	return s.closeEngine(ctx, conn)
+	return nil
 }
 
 func (s *Server) open(ctx context.Context, conn Conn) error {
@@ -503,13 +543,17 @@ func (s *Server) open(ctx context.Context, conn Conn) error {
 	return nil
 }
 
-func (s *Server) closeEngine(ctx context.Context, conn Conn) error {
+func (s *Server) closeEngine(
+	ctx context.Context,
+	conn Conn,
+	closure Closure,
+) error {
 	engine, ok := s.Engines[conn.Subprotocol]
 	if !ok {
 		return nil
 	}
 
-	err := engine.Closed(ctx, conn)
+	err := engine.Closed(ctx, conn, closure)
 	if err != nil {
 		return fmt.Errorf("link: closed %s: %w", conn.Subprotocol, err)
 	}

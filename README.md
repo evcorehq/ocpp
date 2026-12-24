@@ -72,7 +72,8 @@ The core keeps all its state in PostgreSQL: the station registry, the
 connection and the OCPP-J session of each station, what each station reported,
 and the transactions. So a core that restarts still knows its stations, can
 send them a command at once, and can stop a transaction that another core
-started. The events for the CSMS are not kept yet.
+started. A CSMS that follows the Events API goes on after the last event it
+handled.
 
 [docs/design.md](docs/design.md#settings) lists every setting.
 
@@ -80,7 +81,7 @@ started. The events for the CSMS are not kept yet.
 
 | Package | What it holds |
 | --- | --- |
-| [`cmd/ocpp`](cmd/ocpp) | The core program: reads the settings, runs the migrations, composes the gateway link, the OCPP 1.6 engine and the API services |
+| [`cmd/ocpp`](cmd/ocpp) | The core program: reads the settings, runs the migrations, composes the gateway link, the OCPP 1.6 engine and the API services (Command and Events) |
 | [`settings`](settings) | The core settings, read from `OCPP_*` environment variables |
 | [`migrate`](migrate) | The migration runner: plain SQL files, one record per source, an advisory lock |
 | [`migrations`](migrations) | The SQL migrations of the shared data model of every OCPP version |

@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/evcorehq/ocpp-gateway v0.0.0-20261221181842-2382bf10f61c
-	github.com/evcorehq/ocpp16 v0.0.0-20261224230901-6335232be26a
+	github.com/evcorehq/ocpp16 v0.0.0-20261224231659-df7162ce2573
 	github.com/evcorehq/ocpp16j v1.1.0
 	github.com/evcorehq/ocpp16messages v1.3.0
 	github.com/evcorehq/ocpp16types v1.2.0

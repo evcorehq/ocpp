@@ -5,6 +5,7 @@ package link
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -131,11 +132,13 @@ func (e *fakeEngine) Frame(_ context.Context, conn Conn, frame Frame) error {
 	return e.err
 }
 
-func (e *fakeEngine) Closed(_ context.Context, conn Conn) error {
-	e.calls = append(
-		e.calls,
-		call{method: "Closed", conn: conn, data: "", receivedAt: time.Time{}},
-	)
+func (e *fakeEngine) Closed(
+	_ context.Context, conn Conn, closure Closure,
+) error {
+	e.calls = append(e.calls, call{
+		method: "Closed", conn: conn, receivedAt: time.Time{},
+		data: fmt.Sprint(closure.Code, " ", closure.Reason),
+	})
 
 	return e.err
 }
@@ -618,6 +621,74 @@ func TestHandle_Closed(t *testing.T) {
 	if !errors.Is(err, ErrOffline) {
 		t.Errorf("Send after Closed: %v, want ErrOffline", err)
 	}
+}
+
+// The engine learns how each connection closed.
+func TestHandle_Closure(t *testing.T) {
+	t.Parallel()
+
+	const (
+		messageTooBig = 1009
+		beyondUint16  = 1 << 16
+	)
+
+	closedWith := func(connID string, code uint32) *gateway.GatewayMessage {
+		msg := closedMsg(connID, gatewayA)
+		msg.Body = &gateway.GatewayMessage_Closed{Closed: &gateway.Closed{
+			Code: code, Reason: "bye",
+		}}
+
+		return msg
+	}
+
+	for name, test := range map[string]struct {
+		closing *gateway.GatewayMessage
+		want    string
+	}{
+		"by the station": {
+			closing: closedWith(firstConn, messageTooBig), want: "1009 bye",
+		},
+		"without a close code": {
+			closing: closedWith(firstConn, beyondUint16), want: "1006 bye",
+		},
+		"replaced": {
+			closing: connectMsg(station, newerConn, gatewayA, ocpp16),
+			want:    "1000 replaced by a newer connection",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fix := newFixture(t)
+			fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+			fix.handle(t, test.closing)
+
+			if got := fix.engine.calls[second].data; got != test.want {
+				t.Errorf("Closed with %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+// A Closed that the engine fails to apply is delivered again, and then
+// reaches the engine again.
+func TestHandle_ClosedAfterEngineFailure(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	fix.engine.err = errBroken
+
+	err := fix.server.Handle(t.Context(), closedMsg(firstConn, gatewayA))
+	if !errors.Is(err, errBroken) {
+		t.Fatalf("Handle: %v, want errBroken", err)
+	}
+
+	fix.engine.err = nil
+	fix.handle(t, closedMsg(firstConn, gatewayA))
+
+	fix.wantMethods(t, opened+firstConn, closed+firstConn, closed+firstConn)
 }
 
 // A Closed of a connection the server does not know still reaches the

@@ -5,6 +5,7 @@
 package gen
 
 import (
+	"database/sql"
 	"encoding/json"
 	"time"
 )
@@ -22,6 +23,13 @@ type ConnectorStatus struct {
 	ConnectorID int32
 	Request     json.RawMessage
 	ReceivedAt  time.Time
+}
+
+type Event struct {
+	EventID     int64
+	Subprotocol string
+	Source      sql.NullString
+	Payload     []byte
 }
 
 type Station struct {

@@ -86,7 +86,7 @@ func (s *Store16) Transaction(
 func (s *Store16) SaveTransaction(
 	ctx context.Context,
 	saved transaction.Transaction,
-	_ ...events.Event,
+	records ...events.Record,
 ) error {
 	row, err := toTransactionRow(saved)
 	if err != nil {
@@ -99,7 +99,12 @@ func (s *Store16) SaveTransaction(
 			return fmt.Errorf("postgres: put transaction: %w", err)
 		}
 
-		return addMeterValues(ctx, queries, saved)
+		err = addMeterValues(ctx, queries, saved)
+		if err != nil {
+			return err
+		}
+
+		return addEvents16(ctx, queries, records)
 	})
 }
 

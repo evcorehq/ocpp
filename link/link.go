@@ -56,7 +56,17 @@ type Engine interface {
 	Frame(ctx context.Context, conn Conn, frame Frame) error
 	// Closed ends the session of conn: the socket closed, its gateway node
 	// is gone, or a newer connection of the station replaced it.
-	Closed(ctx context.Context, conn Conn) error
+	Closed(ctx context.Context, conn Conn, closure Closure) error
+}
+
+// Closure tells how a connection closed.
+type Closure struct {
+	// Reason is the close reason; empty when there was none.
+	Reason string
+	// Code is the WebSocket close code (RFC 6455 section 7.4). It is 1006
+	// when the connection dropped without a close frame, or when its
+	// gateway node is gone.
+	Code uint16
 }
 
 // Link is the last connection of a station that the core knows: open,

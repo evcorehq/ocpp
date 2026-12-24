@@ -18,8 +18,10 @@ type echoEngine struct {
 	server *link.Server
 }
 
-func (echoEngine) Open(context.Context, link.Conn) error   { return nil }
-func (echoEngine) Closed(context.Context, link.Conn) error { return nil }
+func (echoEngine) Open(context.Context, link.Conn) error { return nil }
+func (echoEngine) Closed(context.Context, link.Conn, link.Closure) error {
+	return nil
+}
 
 func (e echoEngine) Frame(
 	ctx context.Context,
