@@ -25,10 +25,8 @@ import (
 //
 // It keeps each message as the Charge Point reported it, and builds an
 // aggregate again from its messages. PostgreSQL keeps the time of receipt
-// to the microsecond.
-//
-// Known limit: it does not keep the events yet, and nothing reads them. The
-// event outbox comes with the Events API.
+// to the microsecond. It saves the events of a change with the change, in the
+// table event, where [EventLog16] reads them.
 type Store16 struct {
 	database *sql.DB
 }
@@ -83,7 +81,7 @@ func (s *Store16) ChargePoint(
 func (s *Store16) SaveChargePoint(
 	ctx context.Context,
 	chargePoint chargepoint.ChargePoint,
-	_ ...events.Event,
+	saved ...events.Record,
 ) error {
 	state, err := toStationState(chargePoint)
 	if err != nil {
@@ -96,7 +94,12 @@ func (s *Store16) SaveChargePoint(
 			return fmt.Errorf("postgres: put station state: %w", err)
 		}
 
-		return putConnectors(ctx, queries, chargePoint)
+		err = putConnectors(ctx, queries, chargePoint)
+		if err != nil {
+			return err
+		}
+
+		return addEvents16(ctx, queries, saved)
 	})
 }
 

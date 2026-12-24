@@ -285,6 +285,7 @@ version prefix.
 | `connector_meter_value`   | The newest meter value of each connector outside a transaction         |
 | `transaction`             | The transactions: start, answer and stop                               |
 | `transaction_meter_value` | The meter values of each transaction                                   |
+| `event`                   | The outbox: the events of the Events API, in order                     |
 
 ## Settings
 

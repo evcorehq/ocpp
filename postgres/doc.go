@@ -8,7 +8,8 @@
 //   - [Sessions] is the [ocppcore.SessionStore] on the tables
 //     station_session and station_message_id.
 //   - [Store16] is the store port of the OCPP 1.6 engine, for the Charge
-//     Points and the transactions.
+//     Points, the transactions and their events.
+//   - [EventLog16] is the log of the OCPP 1.6 Events API on the table event.
 //
 // The tables are part of the shared data model of every OCPP version
 // (docs/adr/0027). Package migrations creates them: run migrations.Up on the

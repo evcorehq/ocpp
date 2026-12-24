@@ -17,12 +17,14 @@ import (
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocpp/settings"
+	domain "github.com/evcorehq/ocpp16/events"
 	"github.com/evcorehq/ocpp16/grpc/command"
 	"github.com/evcorehq/ocpp16/memstore"
 	"github.com/evcorehq/ocpp16/session"
 	"github.com/evcorehq/ocpp16j"
 	"github.com/evcorehq/ocppapi/gateway"
 	commandpb "github.com/evcorehq/ocppapi/ocpp16/command"
+	eventspb "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppcore"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -62,14 +64,35 @@ type fixture struct {
 	address string
 }
 
+// memoryStore16 keeps the OCPP 1.6 state and events in memory.
+type memoryStore16 struct {
+	*memstore.Store
+}
+
+func (memoryStore16) SaveConnectionEvent(
+	context.Context, string, domain.Record,
+) error {
+	return nil
+}
+
+// After gives no event: the tests of package postgres cover the log.
+func (memoryStore16) After(
+	context.Context, string, int,
+) ([]*eventspb.Event, error) {
+	return nil, nil
+}
+
 // newMemoryCore composes a core whose stores live in memory.
 func newMemoryCore(end queue.Core) *core {
+	store := memoryStore16{Store: memstore.New()}
+
 	return newCore(coreConfig{
 		Queue:    end,
 		Stations: new(registry.Memory),
 		Routes:   new(link.MemoryRoutes),
 		Sessions: new(ocppcore.MemoryStore),
-		Store16:  memstore.New(),
+		Store16:  store,
+		Events16: store,
 		Decider:  nil,
 		Logger:   slog.New(slog.DiscardHandler),
 	})

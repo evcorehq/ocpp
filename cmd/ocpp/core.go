@@ -13,10 +13,13 @@ import (
 	"github.com/evcorehq/ocpp16/chargepoint"
 	"github.com/evcorehq/ocpp16/decider"
 	"github.com/evcorehq/ocpp16/dispatch"
+	domain "github.com/evcorehq/ocpp16/events"
 	"github.com/evcorehq/ocpp16/grpc/command"
+	"github.com/evcorehq/ocpp16/grpc/events"
 	"github.com/evcorehq/ocpp16/session"
 	"github.com/evcorehq/ocpp16j"
 	commandpb "github.com/evcorehq/ocppapi/ocpp16/command"
+	eventspb "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppcore"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
@@ -47,8 +50,24 @@ const wrapRunner = "%w: %w"
 type core struct {
 	link   *link.Server
 	runner *session.Runner
+	events events.Log
 	health *health.Server
-	logger *slog.Logger
+	// stopped is closed when serve ends, and ends the event streams.
+	stopped chan struct{}
+	logger  *slog.Logger
+}
+
+// store16 is the store of the OCPP 1.6 engine and of the events of its
+// connections.
+type store16 interface {
+	dispatch.Store
+	// SaveConnectionEvent saves the event of a connection that opened or
+	// closed, once for each connection.
+	SaveConnectionEvent(
+		ctx context.Context,
+		connectionID string,
+		record domain.Record,
+	) error
 }
 
 // coreConfig holds what newCore composes.
@@ -61,8 +80,10 @@ type coreConfig struct {
 	Routes link.Routes
 	// Sessions keeps the OCPP-J session of each connected station.
 	Sessions ocppcore.SessionStore
-	// Store16 keeps the Charge Points and transactions of OCPP 1.6.
-	Store16 dispatch.Store
+	// Store16 keeps the Charge Points, transactions and events of OCPP 1.6.
+	Store16 store16
+	// Events16 reads the events of OCPP 1.6 that Store16 keeps.
+	Events16 events.Log
 	// Decider gives the business answers of the CSMS. Nil: the spec
 	// fallback answers (ADR 0017).
 	Decider decider.Decider
@@ -91,30 +112,41 @@ func newCore(config coreConfig) *core {
 	})
 
 	server.Engines = map[string]link.Engine{
-		session.Subprotocol: engine16{runner: runner, logger: config.Logger},
+		session.Subprotocol: engine16{
+			runner: runner,
+			store:  config.Store16,
+			logger: config.Logger,
+		},
 	}
 
 	return &core{
-		link:   server,
-		runner: runner,
-		health: health.NewServer(),
-		logger: config.Logger,
+		link:    server,
+		runner:  runner,
+		events:  config.Events16,
+		health:  health.NewServer(),
+		stopped: make(chan struct{}),
+		logger:  config.Logger,
 	}
 }
 
 // register adds the API services of the core to server: the OCPP 1.6
-// Command service and the gRPC health service.
+// Command and Events services and the gRPC health service.
 func (c *core) register(server *grpc.Server) {
 	commandpb.RegisterCommandServiceServer(
 		server, command.NewServer(caller16{runner: c.runner}),
 	)
+	eventspb.RegisterEventsServiceServer(server, events.NewServer(
+		openLog{Log: c.events, stopped: c.stopped},
+	))
 	healthpb.RegisterHealthServer(server, c.health)
 }
 
 // serve takes the gateway messages and checks the gateway nodes until ctx
 // ends. It reports the core as serving to the health service while it
-// runs.
+// runs. It ends every event stream when it returns. Call it once.
 func (c *core) serve(ctx context.Context) error {
+	defer close(c.stopped)
+
 	failed := make(chan error, receivers)
 
 	for range receivers {
@@ -196,12 +228,21 @@ func handle16(
 // engine16 is the OCPP 1.6 engine of the gateway link.
 type engine16 struct {
 	runner *session.Runner
+	store  store16
 	logger *slog.Logger
 }
 
+// Open starts the session, then saves the event of the new connection.
 func (e engine16) Open(ctx context.Context, conn link.Conn) error {
-	//nolint:wrapcheck // Runner names its faults.
-	return e.runner.Open(ctx, connection(conn))
+	err := e.runner.Open(ctx, connection(conn))
+	if err != nil {
+		return err //nolint:wrapcheck // Runner names its faults.
+	}
+
+	return e.saveEvent(ctx, conn, chargepoint.Connected{
+		Identity:    chargepoint.Identity(conn.StationID),
+		Subprotocol: conn.Subprotocol,
+	})
 }
 
 // Frame passes a frame to the session. A frame that is not OCPP-J is
@@ -225,9 +266,61 @@ func (e engine16) Frame(
 	return err
 }
 
-func (e engine16) Closed(ctx context.Context, conn link.Conn) error {
-	//nolint:wrapcheck // Runner names its faults.
-	return e.runner.Closed(ctx, connection(conn))
+// Closed ends the session, then saves the event of the closed connection.
+func (e engine16) Closed(
+	ctx context.Context,
+	conn link.Conn,
+	closure link.Closure,
+) error {
+	err := e.runner.Closed(ctx, connection(conn))
+	if err != nil {
+		return err //nolint:wrapcheck // Runner names its faults.
+	}
+
+	return e.saveEvent(ctx, conn, chargepoint.Disconnected{
+		Identity: chargepoint.Identity(conn.StationID),
+		Code:     closure.Code,
+		Reason:   closure.Reason,
+	})
+}
+
+// saveEvent saves an event of conn. The gateway gives no time for it, so
+// it carries the time of the core.
+func (e engine16) saveEvent(
+	ctx context.Context,
+	conn link.Conn,
+	event domain.Event,
+) error {
+	//nolint:wrapcheck // the store names its faults.
+	return e.store.SaveConnectionEvent(ctx, conn.ConnectionID, domain.Record{
+		Event: event, ReceivedAt: time.Now(),
+	})
+}
+
+// errStopping ends the event streams of a core that stops.
+var errStopping = errors.New("the core stops")
+
+// openLog is an event log that fails once stopped is closed. An event stream
+// has no end of its own, so the API server would wait for it on a stop.
+type openLog struct {
+	events.Log
+
+	stopped <-chan struct{}
+}
+
+// After implements events.Log.
+func (l openLog) After(
+	ctx context.Context,
+	eventId string,
+	limit int,
+) ([]*eventspb.Event, error) {
+	select {
+	case <-l.stopped:
+		return nil, errStopping
+	default:
+		//nolint:wrapcheck // the log names its faults.
+		return l.Log.After(ctx, eventId, limit)
+	}
 }
 
 // connection returns the session connection of a link connection.

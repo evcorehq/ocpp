@@ -10,6 +10,16 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Serve the OCPP 1.6 Events API. A store saves each event in the same
+  transaction as its change, in the new table `event` (migration
+  `0004_event`), and `postgres.EventLog16` reads them in order. A CSMS that
+  subscribes again goes on after the last event it handled, also after a
+  restart. The connections of a station give events too. Proposal: the
+  engine keeps every event.
+- `link.Engine.Closed` takes a `link.Closure`: the close code and reason. The
+  server now ends the session in the engine before it marks the connection
+  closed, so a failed `Closed` is applied again.
+
 - Keep the station registry, the last connection of each station and the
   OCPP-J sessions in PostgreSQL (ADR 0012). Add package `postgres` with the
   stores `Stations`, `Connections` and `Sessions`, and the migration

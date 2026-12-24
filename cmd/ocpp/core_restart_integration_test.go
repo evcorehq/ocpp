@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"testing"
 	"time"
 
@@ -17,7 +18,12 @@ import (
 	"github.com/evcorehq/ocpp16messages/starttransaction"
 	types "github.com/evcorehq/ocpp16types"
 	"github.com/evcorehq/ocppapi/gateway"
+	eventspb "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/testkit/testdb"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -25,6 +31,13 @@ const (
 	restartStation    = "CP001"
 	restartConnection = "0190a5c8-0000-7000-8000-000000000001"
 	restartVersion    = "ocpp1.6"
+	connectorOne      = 1
+	// goingAway is the close code 1001 (RFC 6455 section 7.4.1).
+	goingAway = 1001
+	// anyPort is any free port of this host.
+	anyPort = "127.0.0.1:0"
+
+	migrateFailed = "migrateAll: %v"
 )
 
 // callWait bounds the wait for an answer that never comes.
@@ -42,7 +55,7 @@ func TestCore_RestartKeepsConnection(t *testing.T) {
 
 	err := migrateAll(ctx, database)
 	if err != nil {
-		t.Fatalf("migrateAll: %v", err)
+		t.Fatalf(migrateFailed, err)
 	}
 
 	before := newDatabaseCore(database, nil, logger)
@@ -163,7 +176,7 @@ func TestCore_RestartKeepsTransaction(t *testing.T) {
 
 	err := migrateAll(ctx, database)
 	if err != nil {
-		t.Fatalf("migrateAll: %v", err)
+		t.Fatalf(migrateFailed, err)
 	}
 
 	before := newDatabaseCore(database, csms, logger)
@@ -187,5 +200,143 @@ func TestCore_RestartKeepsTransaction(t *testing.T) {
 
 	if _, stopped := saved.StopRequest(); !stopped {
 		t.Errorf("Transaction = %+v, want it stopped", saved)
+	}
+}
+
+// closeStation closes the open connection of the station.
+func closeStation(t *testing.T, composed *core) {
+	t.Helper()
+
+	//nolint:exhaustruct_v5 // handle sets the other fields
+	handle(t, composed, &gateway.GatewayMessage{
+		Subprotocol: restartVersion,
+		Body: &gateway.GatewayMessage_Closed{
+			Closed: &gateway.Closed{Code: goingAway, Reason: "bye"},
+		},
+	})
+}
+
+// subscribe serves the API of composed and follows its events after the one
+// with the given id. The function it returns stops the core.
+func subscribe(
+	t *testing.T,
+	composed *core,
+	afterEventId string,
+) (grpc.ServerStreamingClient[eventspb.SubscribeResponse], func()) {
+	t.Helper()
+
+	listener, err := new(net.ListenConfig).Listen(t.Context(), "tcp", anyPort)
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+
+	server := grpc.NewServer()
+	composed.register(server)
+
+	go func() { _ = server.Serve(listener) }()
+
+	t.Cleanup(server.Stop)
+
+	conn, err := grpc.NewClient(
+		listener.Addr().String(),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+
+	t.Cleanup(func() { _ = conn.Close() })
+
+	stream, err := eventspb.NewEventsServiceClient(conn).Subscribe(
+		t.Context(), &eventspb.SubscribeRequest{AfterEventId: afterEventId},
+	)
+	if err != nil {
+		t.Fatalf("Subscribe: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	served := make(chan error, oneResult)
+
+	go func() { served <- composed.serve(ctx) }()
+
+	return stream, func() {
+		cancel()
+
+		err := <-served
+		if err != nil {
+			t.Errorf("serve: %v", err)
+		}
+	}
+}
+
+// receive returns the next event of stream.
+func receive(
+	t *testing.T,
+	stream grpc.ServerStreamingClient[eventspb.SubscribeResponse],
+) *eventspb.Event {
+	t.Helper()
+
+	response, err := stream.Recv()
+	if err != nil {
+		t.Fatalf("Recv: %v", err)
+	}
+
+	return response.GetEvent()
+}
+
+// A CSMS that follows the events of one core goes on with the next core
+// after the last event it handled, and misses none.
+func TestCore_RestartKeepsEvents(t *testing.T) {
+	t.Parallel()
+
+	const available = `[2,"status-1","StatusNotification",{"connectorId":1,` +
+		`"errorCode":"NoError","status":"Available"}]`
+
+	database := testdb.Pool(t)
+	logger := slog.New(slog.DiscardHandler)
+
+	err := migrateAll(t.Context(), database)
+	if err != nil {
+		t.Fatalf(migrateFailed, err)
+	}
+
+	before := newDatabaseCore(database, nil, logger)
+	stream, stop := subscribe(t, before, "")
+
+	connect(t, before)
+	connect(t, before)
+
+	first := receive(t, stream)
+	if first.GetConnected().GetSubprotocol() != restartVersion ||
+		first.GetStationId() != restartStation {
+		t.Errorf("first event = %v, want Connected", first)
+	}
+
+	frame(t, before, available)
+	stop()
+
+	// The stop ends the stream, so the CSMS subscribes again.
+	for err == nil {
+		_, err = stream.Recv()
+	}
+
+	if status.Code(err) != codes.Unavailable {
+		t.Errorf("Recv after the stop: %v, want Unavailable", err)
+	}
+
+	after := newDatabaseCore(database, nil, logger)
+	closeStation(t, after)
+	closeStation(t, after)
+
+	stream, _ = subscribe(t, after, first.GetEventId())
+
+	second := receive(t, stream)
+	if second.GetStatusNotification().GetConnectorId() != connectorOne {
+		t.Errorf("second event = %v, want StatusNotification", second)
+	}
+
+	third := receive(t, stream)
+	if third.GetDisconnected().GetCode() != goingAway {
+		t.Errorf("third event = %v, want Disconnected", third)
 	}
 }
