@@ -3,12 +3,12 @@ module github.com/evcorehq/ocpp
 go 1.26.0
 
 require (
-	github.com/evcorehq/ocpp-gateway v0.0.0-20261221181842-2382bf10f61c
-	github.com/evcorehq/ocpp16 v0.0.0-20261224231659-df7162ce2573
+	github.com/evcorehq/ocpp-gateway v0.0.0-20261224233147-679b125f24f4
+	github.com/evcorehq/ocpp16 v0.0.0-20261224234558-6652bd80d6b8
 	github.com/evcorehq/ocpp16j v1.1.0
 	github.com/evcorehq/ocpp16messages v1.3.0
 	github.com/evcorehq/ocpp16types v1.2.0
-	github.com/evcorehq/ocppapi v0.0.0-20261221181700-8fee7e280122
+	github.com/evcorehq/ocppapi v0.0.0-20261224233838-cdf2f85cc407
 	github.com/evcorehq/ocppcore v0.0.0-20261224225926-7d7d6c919c06
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
 	github.com/golang-migrate/migrate/v4 v4.20.1
