@@ -10,9 +10,9 @@ import (
 // wrapRoutes wraps the error of ctx.
 const wrapRoutes = "routes: %w"
 
-// MemoryRoutes is a [Routes] store in memory, for tests and for the M1
-// core. It keeps one record per station. The zero value is empty and
-// ready to use.
+// MemoryRoutes is a [Routes] store in memory, for tests and for projects
+// that embed the engine. It keeps one record per station. The zero value is
+// empty and ready to use.
 type MemoryRoutes struct {
 	links map[string]Link
 	mu    sync.RWMutex

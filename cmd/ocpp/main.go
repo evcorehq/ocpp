@@ -29,9 +29,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue/postgres"
+	queuepostgres "github.com/evcorehq/ocpp-gateway/queue/postgres"
 	"github.com/evcorehq/ocpp/migrate"
 	"github.com/evcorehq/ocpp/migrations"
+	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp/settings"
 	"github.com/evcorehq/ocpp16/decider"
 	deciderclient "github.com/evcorehq/ocpp16/grpc/decider"
@@ -119,13 +120,24 @@ func run(
 	}
 	defer closeDecider() //nolint:errcheck // the process ends after this
 
-	composed := newCore(coreConfig{
-		Queue:   postgres.NewCore(database),
-		Decider: decide,
-		Logger:  logger,
-	})
+	return serve(ctx, newDatabaseCore(database, decide, logger), config, logger)
+}
 
-	return serve(ctx, composed, config, logger)
+// newDatabaseCore composes the core on the queue and the stores of
+// database, which holds the tables of migrateAll.
+func newDatabaseCore(
+	database *sql.DB,
+	decide decider.Decider,
+	logger *slog.Logger,
+) *core {
+	return newCore(coreConfig{
+		Queue:    queuepostgres.NewCore(database),
+		Stations: postgres.NewStations(database),
+		Routes:   postgres.NewConnections(database),
+		Sessions: postgres.NewSessions(database),
+		Decider:  decide,
+		Logger:   logger,
+	})
 }
 
 // migrateAll applies the core's migrations, then the queue's. The core
@@ -138,11 +150,11 @@ func migrateAll(ctx context.Context, database *sql.DB) error {
 	}
 
 	err = migrate.Run(ctx, database, migrate.Source{
-		FS:   postgres.Migrations(),
-		Name: postgres.MigrationName,
+		FS:   queuepostgres.Migrations(),
+		Name: queuepostgres.MigrationName,
 	})
 	if err != nil {
-		return fmt.Errorf("%s migrations: %w", postgres.MigrationName, err)
+		return fmt.Errorf("%s migrations: %w", queuepostgres.MigrationName, err)
 	}
 
 	return nil

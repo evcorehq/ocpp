@@ -56,6 +56,12 @@ type core struct {
 type coreConfig struct {
 	// Queue is the core end of the queue port.
 	Queue queue.Core
+	// Stations is the station registry.
+	Stations registry.Store
+	// Routes keeps the last connection of each station.
+	Routes link.Routes
+	// Sessions keeps the OCPP-J session of each connected station.
+	Sessions ocppcore.SessionStore
 	// Decider gives the business answers of the CSMS. Nil: the spec
 	// fallback answers (ADR 0017).
 	Decider decider.Decider
@@ -63,21 +69,22 @@ type coreConfig struct {
 	Logger *slog.Logger
 }
 
-// newCore composes the core. In M1 the registry, the routes, the sessions
-// and the OCPP 1.6 aggregates live in memory; PostgreSQL stores come in
-// M2.
+// newCore composes the core on the stores of config.
+//
+// Known limit: the OCPP 1.6 aggregates, such as the transactions, still
+// live in memory. Their PostgreSQL store comes next.
 func newCore(config coreConfig) *core {
 	server := &link.Server{
 		Queue:        config.Queue,
-		Registry:     new(registry.Memory),
-		Routes:       new(link.MemoryRoutes),
+		Registry:     config.Stations,
+		Routes:       config.Routes,
 		Engines:      nil,
 		Now:          nil,
 		AdmitUnknown: true,
 	}
 
 	runner := session.New(session.Config{
-		Store:   new(ocppcore.MemoryStore),
+		Store:   config.Sessions,
 		Sender:  linkSender{server: server},
 		Handle:  handle16(memstore.New(), config.Decider),
 		Lock:    config.Queue.LockStation,

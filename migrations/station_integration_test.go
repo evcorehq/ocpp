@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/evcorehq/ocpp/migrate"
 	"github.com/evcorehq/testkit/testdb"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -21,7 +22,6 @@ const (
 	highestProfile  = 3
 	profileAbove    = 4
 	negativeProfile = -1
-	oneRecord       = 1
 	identity        = "CS001"
 	key             = "cs001"
 )
@@ -48,13 +48,18 @@ func TestUp_AgainChangesNothing(t *testing.T) {
 		t.Fatalf("Up: %v", err)
 	}
 
+	want, err := migrate.Read(Source())
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+
 	var records int
 
 	err = database.QueryRowContext(ctx,
 		"SELECT count(*) FROM schema_migration WHERE source = $1", Name,
 	).Scan(&records)
-	if err != nil || records != oneRecord {
-		t.Errorf("records %d (%v), want 1", records, err)
+	if err != nil || records != len(want) {
+		t.Errorf("records %d (%v), want %d", records, err, len(want))
 	}
 }
 

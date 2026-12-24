@@ -68,10 +68,11 @@ docker run -e OCPP_DATABASE_URL=postgres://ocpp@db:5432/ocpp ocpp
 `ocpp healthcheck` exits 0 when the core on the same host serves. The image
 has no shell, so its `HEALTHCHECK` runs it.
 
-In M1 the core keeps the station registry, the routes, the OCPP-J sessions
-and the OCPP 1.6 aggregates in memory (Proposal). A restart forgets them;
-the gateway's next frames rebuild routes and sessions (ADR 0030 section 4).
-The PostgreSQL stores come in M2.
+The core keeps the station registry, the connection of each station and its
+OCPP-J session in PostgreSQL. So a core that restarts still knows its
+stations, and can send them a command at once. The OCPP 1.6 aggregates, such
+as the transactions, are still in memory: a restart forgets them. Their
+PostgreSQL store is the next step.
 
 [docs/design.md](docs/design.md#settings) lists every setting.
 
@@ -83,6 +84,7 @@ The PostgreSQL stores come in M2.
 | [`settings`](settings) | The core settings, read from `OCPP_*` environment variables |
 | [`migrate`](migrate) | The migration runner: plain SQL files, one record per source, an advisory lock |
 | [`migrations`](migrations) | The SQL migrations of the shared data model of every OCPP version |
+| [`postgres`](postgres) | The store ports of the core on PostgreSQL: the station registry, the connections and the OCPP-J sessions |
 | [`registry`](registry) | The station registry: the `Store` port and an in-memory store |
 | [`link`](link) | The core side of the gateway contract: answers Connect, picks the version engine by subprotocol, passes frames, lets the newest connection win, ends the connections of a gone gateway node |
 
@@ -96,7 +98,7 @@ modules:
 | [github.com/jackc/pgx/v5](https://github.com/jackc/pgx) | The PostgreSQL driver, used only through `database/sql` (ADR 0020). Only `cmd/ocpp` and tests import it. |
 | [github.com/evcorehq/ocppapi](https://github.com/evcorehq/ocppapi) | The gateway contract and the API protos, with their generated Go code (ADR 0011, ADR 0014). It brings in [google.golang.org/protobuf](https://pkg.go.dev/google.golang.org/protobuf). |
 | [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: `session`, `dispatch`, `memstore` and the gRPC adapters `grpc/command` and `grpc/decider`, with [ocpp16j](https://github.com/evcorehq/ocpp16j) for the CALL type of the Command adapter. Only `cmd/ocpp` imports them. |
-| [github.com/evcorehq/ocppcore](https://github.com/evcorehq/ocppcore) | The in-memory OCPP-J session store of M1. Only `cmd/ocpp` imports it. |
+| [github.com/evcorehq/ocppcore](https://github.com/evcorehq/ocppcore) | The OCPP-J session and its store port, which `postgres` implements. |
 | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | The API server, the Decider client and the health service (ADR 0014). |
 | [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | Only its packages `queue`, `queue/memory` and `queue/postgres`: the queue port that the core and the gateway share (ADR 0030 section 7, Proposal). The core imports nothing else of the gateway. |
 | [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |

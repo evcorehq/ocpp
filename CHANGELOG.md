@@ -10,6 +10,14 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Keep the station registry, the last connection of each station and the
+  OCPP-J sessions in PostgreSQL (ADR 0012). Add package `postgres` with the
+  stores `Stations`, `Connections` and `Sessions`, and the migration
+  `0002_station_session`. A core that restarts still knows its stations and
+  can send them a command before they send a frame. sqlc generates the Go
+  code of the queries (ADR 0020). The OCPP 1.6 aggregates are still in
+  memory.
+
 - The core program composes the engine. `cmd/ocpp` runs the queue's
   migrations after its own, takes the gateway contract from the PostgreSQL
   queue with four receivers, checks the gateway nodes every 10 seconds
@@ -21,8 +29,7 @@ with the section names of Conventional Changelog. The project follows
   time gives DeadlineExceeded. A frame that is not OCPP-J is logged and
   dropped. `ocpp healthcheck` checks a running core; the image runs it as
   its `HEALTHCHECK`. A set `OCPP_QUEUE_URL` stops the start, since NATS
-  JetStream and Kafka come later. Proposal: the registry, routes, sessions
-  and OCPP 1.6 aggregates live in memory in M1.
+  JetStream and Kafka come later.
 
 - Add package `link`, the core side of the gateway contract (ADR 0030).
   `Server` takes Connect, Frame and Closed from the core end of the queue
