@@ -1,0 +1,304 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/evcorehq/ocpp/postgres/gen"
+	"github.com/evcorehq/ocpp16/chargepoint"
+	"github.com/evcorehq/ocpp16/events"
+	"github.com/evcorehq/ocpp16/session"
+	"github.com/evcorehq/ocpp16/store"
+	"github.com/evcorehq/ocpp16messages/bootnotification"
+	"github.com/evcorehq/ocpp16messages/metervalues"
+	"github.com/evcorehq/ocpp16messages/statusnotification"
+	types "github.com/evcorehq/ocpp16types"
+)
+
+// Store16 is the store port of the OCPP 1.6 engine: the Charge Points on
+// the tables station_state, connector_status and connector_meter_value, and
+// the transactions on the tables transaction and transaction_meter_value.
+// Build it with [NewStore16]. It is safe for concurrent use.
+//
+// It keeps each message as the Charge Point reported it, and builds an
+// aggregate again from its messages. PostgreSQL keeps the time of receipt
+// to the microsecond.
+//
+// Known limit: it does not keep the events yet, and nothing reads them. The
+// event outbox comes with the Events API.
+type Store16 struct {
+	database *sql.DB
+}
+
+var (
+	_ store.ChargePoints = (*Store16)(nil)
+	_ store.Transactions = (*Store16)(nil)
+)
+
+// NewStore16 returns the store of the OCPP 1.6 engine on database.
+func NewStore16(database *sql.DB) *Store16 {
+	return &Store16{database: database}
+}
+
+// ChargePoint implements [store.ChargePoints].
+func (s *Store16) ChargePoint(
+	ctx context.Context,
+	identity chargepoint.Identity,
+) (chargepoint.ChargePoint, error) {
+	queries := gen.New(s.database)
+
+	row, err := queries.GetStationState(ctx, gen.GetStationStateParams{
+		Identity:    string(identity),
+		Subprotocol: session.Subprotocol,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return chargepoint.ChargePoint{}, fmt.Errorf(
+			"postgres: charge point %q: %w", identity, store.ErrNotFound,
+		)
+	}
+
+	if err != nil {
+		return chargepoint.ChargePoint{}, fmt.Errorf(
+			"postgres: get station state: %w", err,
+		)
+	}
+
+	loaded, err := bootedChargePoint(row)
+	if err != nil {
+		return chargepoint.ChargePoint{}, err
+	}
+
+	loaded, err = withStatuses(ctx, queries, loaded)
+	if err != nil {
+		return chargepoint.ChargePoint{}, err
+	}
+
+	return withMeterValues(ctx, queries, loaded)
+}
+
+// SaveChargePoint implements [store.ChargePoints].
+func (s *Store16) SaveChargePoint(
+	ctx context.Context,
+	chargePoint chargepoint.ChargePoint,
+	_ ...events.Event,
+) error {
+	state, err := toStationState(chargePoint)
+	if err != nil {
+		return err
+	}
+
+	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+		err := queries.PutStationState(ctx, state)
+		if err != nil {
+			return fmt.Errorf("postgres: put station state: %w", err)
+		}
+
+		return putConnectors(ctx, queries, chargePoint)
+	})
+}
+
+// putConnectors stores the state of each connector of chargePoint.
+func putConnectors(
+	ctx context.Context,
+	queries *gen.Queries,
+	chargePoint chargepoint.ChargePoint,
+) error {
+	for _, connectorId := range chargePoint.Connectors() {
+		err := putStatus(ctx, queries, chargePoint, connectorId)
+		if err != nil {
+			return err
+		}
+
+		err = putMeterValue(ctx, queries, chargePoint, connectorId)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// toStationState returns the row of the boot of chargePoint.
+func toStationState(
+	chargePoint chargepoint.ChargePoint,
+) (gen.PutStationStateParams, error) {
+	boot := json.RawMessage(noMessage)
+
+	if request, booted := chargePoint.LastBoot(); booted {
+		encoded, err := encode16(request)
+		if err != nil {
+			return gen.PutStationStateParams{}, err
+		}
+
+		boot = encoded
+	}
+
+	return gen.PutStationStateParams{
+		Identity:           string(chargePoint.Identity()),
+		Subprotocol:        session.Subprotocol,
+		RegistrationStatus: string(chargePoint.RegistrationStatus()),
+		BootRequest:        boot,
+	}, nil
+}
+
+// putStatus stores the last status report of the connector, if any.
+func putStatus(
+	ctx context.Context,
+	queries *gen.Queries,
+	chargePoint chargepoint.ChargePoint,
+	connectorId types.Integer,
+) error {
+	report, reported := chargePoint.Status(connectorId)
+	if !reported {
+		return nil
+	}
+
+	request, err := encode16(report.Request)
+	if err != nil {
+		return err
+	}
+
+	err = queries.PutConnectorStatus(ctx, gen.PutConnectorStatusParams{
+		Identity:    string(chargePoint.Identity()),
+		Subprotocol: session.Subprotocol,
+		ConnectorID: connectorId.Value(),
+		Request:     request,
+		ReceivedAt:  report.ReceivedAt,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: put connector status: %w", err)
+	}
+
+	return nil
+}
+
+// putMeterValue stores the newest meter value of the connector outside a
+// transaction, if any.
+func putMeterValue(
+	ctx context.Context,
+	queries *gen.Queries,
+	chargePoint chargepoint.ChargePoint,
+	connectorId types.Integer,
+) error {
+	value, reported := chargePoint.LastMeterValue(connectorId)
+	if !reported {
+		return nil
+	}
+
+	request, err := encodeMeterValue16(connectorId, nil, value)
+	if err != nil {
+		return err
+	}
+
+	err = queries.PutConnectorMeterValue(ctx, gen.PutConnectorMeterValueParams{
+		Identity:    string(chargePoint.Identity()),
+		Subprotocol: session.Subprotocol,
+		ConnectorID: connectorId.Value(),
+		Request:     request,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: put connector meter value: %w", err)
+	}
+
+	return nil
+}
+
+// bootedChargePoint returns the Charge Point of row with its last boot, and
+// without its connectors.
+func bootedChargePoint(
+	row gen.GetStationStateRow,
+) (chargepoint.ChargePoint, error) {
+	chargePoint := chargepoint.New(chargepoint.Identity(row.Identity))
+	if string(row.BootRequest) == noMessage {
+		return chargePoint, nil
+	}
+
+	request, err := decode16[bootnotification.Req](row.BootRequest)
+	if err != nil {
+		return chargepoint.ChargePoint{}, err
+	}
+
+	// The aggregate keeps only the status of the response.
+	response, err := bootnotification.NewConf(bootnotification.ConfFields{
+		CurrentTime: types.DateTime{},
+		Interval:    types.Integer{},
+		Status:      types.RegistrationStatus(row.RegistrationStatus),
+	})
+	if err != nil {
+		return chargepoint.ChargePoint{}, fmt.Errorf(
+			"postgres: registration status: %w", err,
+		)
+	}
+
+	chargePoint, _, err = chargePoint.Boot(request, response)
+	if err != nil {
+		return chargepoint.ChargePoint{}, fmt.Errorf(
+			"postgres: registration status: %w", err,
+		)
+	}
+
+	return chargePoint, nil
+}
+
+// withStatuses returns chargePoint with its stored status reports.
+func withStatuses(
+	ctx context.Context,
+	queries *gen.Queries,
+	chargePoint chargepoint.ChargePoint,
+) (chargepoint.ChargePoint, error) {
+	rows, err := queries.ListConnectorStatuses(
+		ctx, gen.ListConnectorStatusesParams{
+			Identity:    string(chargePoint.Identity()),
+			Subprotocol: session.Subprotocol,
+		},
+	)
+	if err != nil {
+		return chargepoint.ChargePoint{}, fmt.Errorf(
+			"postgres: list connector statuses: %w", err,
+		)
+	}
+
+	for _, row := range rows {
+		request, err := decode16[statusnotification.Req](row.Request)
+		if err != nil {
+			return chargepoint.ChargePoint{}, err
+		}
+
+		chargePoint, _ = chargePoint.ReportStatus(request, row.ReceivedAt)
+	}
+
+	return chargePoint, nil
+}
+
+// withMeterValues returns chargePoint with its stored meter values.
+func withMeterValues(
+	ctx context.Context,
+	queries *gen.Queries,
+	chargePoint chargepoint.ChargePoint,
+) (chargepoint.ChargePoint, error) {
+	rows, err := queries.ListConnectorMeterValues(
+		ctx, gen.ListConnectorMeterValuesParams{
+			Identity:    string(chargePoint.Identity()),
+			Subprotocol: session.Subprotocol,
+		},
+	)
+	if err != nil {
+		return chargepoint.ChargePoint{}, fmt.Errorf(
+			"postgres: list connector meter values: %w", err,
+		)
+	}
+
+	requests, err := decodeAll16[metervalues.Req](rows)
+	if err != nil {
+		return chargepoint.ChargePoint{}, err
+	}
+
+	for _, request := range requests {
+		chargePoint, _ = chargePoint.RecordMeterValues(request)
+	}
+
+	return chargePoint, nil
+}

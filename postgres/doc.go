@@ -7,11 +7,14 @@
 //     station_connection.
 //   - [Sessions] is the [ocppcore.SessionStore] on the tables
 //     station_session and station_message_id.
+//   - [Store16] is the store port of the OCPP 1.6 engine, for the Charge
+//     Points and the transactions.
 //
 // The tables are part of the shared data model of every OCPP version
 // (docs/adr/0027). Package migrations creates them: run migrations.Up on the
 // database first. Every store compares station identities without regard to
-// case.
+// case. Store16 reads and writes only the rows of OCPP 1.6: a row with the
+// messages of another version is not there for it.
 //
 // All SQL is written by hand, in the queries directory. sqlc generates the
 // Go code of package github.com/evcorehq/ocpp/postgres/gen from it

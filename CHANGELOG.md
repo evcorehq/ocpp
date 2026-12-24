@@ -15,8 +15,12 @@ with the section names of Conventional Changelog. The project follows
   stores `Stations`, `Connections` and `Sessions`, and the migration
   `0002_station_session`. A core that restarts still knows its stations and
   can send them a command before they send a frame. sqlc generates the Go
-  code of the queries (ADR 0020). The OCPP 1.6 aggregates are still in
-  memory.
+  code of the queries (ADR 0020).
+
+- Keep the OCPP 1.6 Charge Points and transactions in PostgreSQL. Add
+  `postgres.Store16`, the store port of the OCPP 1.6 engine, and the
+  migration `0003_station_state`. A transaction that one core started can
+  be stopped after a restart, and a transactionId is never given twice.
 
 - The core program composes the engine. `cmd/ocpp` runs the queue's
   migrations after its own, takes the gateway contract from the PostgreSQL

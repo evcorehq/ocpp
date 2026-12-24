@@ -9,6 +9,21 @@ import (
 	"time"
 )
 
+type ConnectorMeterValue struct {
+	IdentityKey string
+	Subprotocol string
+	ConnectorID int32
+	Request     json.RawMessage
+}
+
+type ConnectorStatus struct {
+	IdentityKey string
+	Subprotocol string
+	ConnectorID int32
+	Request     json.RawMessage
+	ReceivedAt  time.Time
+}
+
 type Station struct {
 	IdentityKey     string
 	Identity        string
@@ -42,4 +57,30 @@ type StationSession struct {
 	ToStation     json.RawMessage
 	FromStation   json.RawMessage
 	Outbox        json.RawMessage
+}
+
+type StationState struct {
+	IdentityKey        string
+	Identity           string
+	Subprotocol        string
+	RegistrationStatus string
+	BootRequest        json.RawMessage
+}
+
+type Transaction struct {
+	IdentityKey   string
+	Identity      string
+	Subprotocol   string
+	TransactionID string
+	StartRequest  json.RawMessage
+	StartResponse json.RawMessage
+	StopRequest   json.RawMessage
+}
+
+type TransactionMeterValue struct {
+	IdentityKey   string
+	Subprotocol   string
+	TransactionID string
+	Position      int32
+	Request       json.RawMessage
 }

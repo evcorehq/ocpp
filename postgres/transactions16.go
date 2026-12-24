@@ -1,0 +1,289 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/evcorehq/ocpp/postgres/gen"
+	"github.com/evcorehq/ocpp16/chargepoint"
+	"github.com/evcorehq/ocpp16/events"
+	"github.com/evcorehq/ocpp16/session"
+	"github.com/evcorehq/ocpp16/store"
+	"github.com/evcorehq/ocpp16/transaction"
+	"github.com/evcorehq/ocpp16messages/metervalues"
+	"github.com/evcorehq/ocpp16messages/starttransaction"
+	"github.com/evcorehq/ocpp16messages/stoptransaction"
+	types "github.com/evcorehq/ocpp16types"
+)
+
+// NextTransactionId implements [store.Transactions]: 1 for the first
+// transaction of the database, then higher ids. An id is never given again,
+// also when its transaction was not saved, so there can be gaps.
+func (s *Store16) NextTransactionId(
+	ctx context.Context,
+) (types.Integer, error) {
+	next, err := gen.New(s.database).NextTransactionId(ctx)
+	if err != nil {
+		return types.Integer{}, fmt.Errorf(
+			"postgres: next transactionId: %w", err,
+		)
+	}
+
+	transactionId, err := types.NewInteger(int(next))
+	if err != nil {
+		return types.Integer{}, fmt.Errorf(
+			"postgres: next transactionId: %w", err,
+		)
+	}
+
+	return transactionId, nil
+}
+
+// Transaction implements [store.Transactions].
+func (s *Store16) Transaction(
+	ctx context.Context,
+	chargePoint chargepoint.Identity,
+	transactionId types.Integer,
+) (transaction.Transaction, error) {
+	queries := gen.New(s.database)
+
+	row, err := queries.GetTransaction(ctx, gen.GetTransactionParams{
+		Identity:      string(chargePoint),
+		Subprotocol:   session.Subprotocol,
+		TransactionID: transactionId.String(),
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return transaction.Transaction{}, fmt.Errorf(
+			"postgres: transaction %s of charge point %q: %w",
+			transactionId, chargePoint, store.ErrNotFound,
+		)
+	}
+
+	if err != nil {
+		return transaction.Transaction{}, fmt.Errorf(
+			"postgres: get transaction: %w", err,
+		)
+	}
+
+	loaded, err := startedTransaction(row)
+	if err != nil {
+		return transaction.Transaction{}, err
+	}
+
+	loaded, err = withRecordedValues(ctx, queries, loaded)
+	if err != nil {
+		return transaction.Transaction{}, err
+	}
+
+	return withStop(loaded, row.StopRequest)
+}
+
+// SaveTransaction implements [store.Transactions]. The meter values of a
+// transaction only grow, so it adds the ones that are not stored yet.
+func (s *Store16) SaveTransaction(
+	ctx context.Context,
+	saved transaction.Transaction,
+	_ ...events.Event,
+) error {
+	row, err := toTransactionRow(saved)
+	if err != nil {
+		return err
+	}
+
+	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+		err := queries.PutTransaction(ctx, row)
+		if err != nil {
+			return fmt.Errorf("postgres: put transaction: %w", err)
+		}
+
+		return addMeterValues(ctx, queries, saved)
+	})
+}
+
+// toTransactionRow returns the row of saved.
+func toTransactionRow(
+	saved transaction.Transaction,
+) (gen.PutTransactionParams, error) {
+	stop := json.RawMessage(noMessage)
+
+	if request, stopped := saved.StopRequest(); stopped {
+		encoded, err := encode16(request)
+		if err != nil {
+			return gen.PutTransactionParams{}, err
+		}
+
+		stop = encoded
+	}
+
+	request, requestErr := encode16(saved.StartRequest())
+	response, responseErr := encode16(saved.StartResponse())
+
+	err := errors.Join(requestErr, responseErr)
+	if err != nil {
+		return gen.PutTransactionParams{}, err
+	}
+
+	return gen.PutTransactionParams{
+		Identity:      string(saved.ChargePoint()),
+		Subprotocol:   session.Subprotocol,
+		TransactionID: saved.TransactionId().String(),
+		StartRequest:  request,
+		StartResponse: response,
+		StopRequest:   stop,
+	}, nil
+}
+
+// addMeterValues stores the meter values of saved that come after the
+// stored ones.
+func addMeterValues(
+	ctx context.Context,
+	queries *gen.Queries,
+	saved transaction.Transaction,
+) error {
+	stored, err := queries.CountTransactionMeterValues(
+		ctx, gen.CountTransactionMeterValuesParams{
+			Identity:      string(saved.ChargePoint()),
+			Subprotocol:   session.Subprotocol,
+			TransactionID: saved.TransactionId().String(),
+		},
+	)
+	if err != nil {
+		return fmt.Errorf("postgres: count meter values: %w", err)
+	}
+
+	for position, value := range saved.MeterValues() {
+		if int64(position) < stored {
+			continue
+		}
+
+		err = addMeterValue(ctx, queries, saved, position, value)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// addMeterValue stores the meter value of saved at position.
+func addMeterValue(
+	ctx context.Context,
+	queries *gen.Queries,
+	saved transaction.Transaction,
+	position int,
+	value types.MeterValue,
+) error {
+	transactionId := saved.TransactionId()
+
+	request, err := encodeMeterValue16(
+		saved.StartRequest().ConnectorId(), &transactionId, value,
+	)
+	if err != nil {
+		return err
+	}
+
+	err = queries.AddTransactionMeterValue(
+		ctx, gen.AddTransactionMeterValueParams{
+			Identity:      string(saved.ChargePoint()),
+			Subprotocol:   session.Subprotocol,
+			TransactionID: transactionId.String(),
+			Position:      int32(position), //nolint:gosec // an index
+			Request:       request,
+		},
+	)
+	if err != nil {
+		return fmt.Errorf("postgres: add meter value: %w", err)
+	}
+
+	return nil
+}
+
+// startedTransaction returns the transaction of row as it started.
+func startedTransaction(
+	row gen.GetTransactionRow,
+) (transaction.Transaction, error) {
+	request, requestErr := decode16[starttransaction.Req](row.StartRequest)
+	response, responseErr := decode16[starttransaction.Conf](row.StartResponse)
+
+	err := errors.Join(requestErr, responseErr)
+	if err != nil {
+		return transaction.Transaction{}, err
+	}
+
+	started, _ := transaction.Start(
+		chargepoint.Identity(row.Identity), request, response,
+	)
+
+	return started, nil
+}
+
+// withRecordedValues returns running with its stored meter values.
+func withRecordedValues(
+	ctx context.Context,
+	queries *gen.Queries,
+	running transaction.Transaction,
+) (transaction.Transaction, error) {
+	rows, err := queries.ListTransactionMeterValues(
+		ctx, gen.ListTransactionMeterValuesParams{
+			Identity:      string(running.ChargePoint()),
+			Subprotocol:   session.Subprotocol,
+			TransactionID: running.TransactionId().String(),
+		},
+	)
+	if err != nil {
+		return transaction.Transaction{}, fmt.Errorf(
+			"postgres: list meter values: %w", err,
+		)
+	}
+
+	requests, err := decodeAll16[metervalues.Req](rows)
+	if err != nil {
+		return transaction.Transaction{}, err
+	}
+
+	for _, request := range requests {
+		running, _, err = running.RecordMeterValues(request)
+		if err != nil {
+			return transaction.Transaction{}, fmt.Errorf(
+				"postgres: meter values: %w", err,
+			)
+		}
+	}
+
+	return running, nil
+}
+
+// withStop returns running with its stored StopTransaction.req, if any.
+func withStop(
+	running transaction.Transaction,
+	stop json.RawMessage,
+) (transaction.Transaction, error) {
+	if string(stop) == noMessage {
+		return running, nil
+	}
+
+	request, err := decode16[stoptransaction.Req](stop)
+	if err != nil {
+		return transaction.Transaction{}, err
+	}
+
+	// The aggregate does not keep the response, so an empty one does.
+	response, err := stoptransaction.NewConf(
+		stoptransaction.ConfFields{IdTagInfo: nil},
+	)
+	if err != nil {
+		return transaction.Transaction{}, fmt.Errorf("postgres: stop: %w", err)
+	}
+
+	stopped, _, err := running.Stop(request, response)
+	if err != nil {
+		return transaction.Transaction{}, fmt.Errorf(
+			"postgres: stop: %w", err,
+		)
+	}
+
+	return stopped, nil
+}
