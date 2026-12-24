@@ -36,3 +36,4 @@ Each record holds one decision of the engine as a whole.
 | [0028](0028-gateway-node-id-setting.md)              | The gateway node id setting                                     | Accepted | 2026-12-20 |
 | [0029](0029-testcontainers-for-integration-tests.md) | testcontainers-go for integration tests                         | Accepted | 2026-12-20 |
 | [0030](0030-gateway-link-recovery-and-contract.md)   | The gateway link: contract, queue and recovery                  | Proposal | 2026-12-21 |
+| [0031](0031-golang-migrate.md)                        | golang-migrate runs the migrations                              | Accepted | 2026-12-25 |

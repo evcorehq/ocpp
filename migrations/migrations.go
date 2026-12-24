@@ -2,36 +2,30 @@
 //
 // The core owns one data model for every OCPP version (docs/adr/0027):
 // one PostgreSQL schema, plain table names, no version prefix. The core
-// program runs these migrations on start, with package migrate.
+// program runs these migrations on start with [Up].
+//
+// A file is named NNNN_name.up.sql. Versions start at 0001 and have no
+// gap. A released file never changes: a change is a new file.
 package migrations
 
 import (
 	"context"
 	"database/sql"
 	"embed"
-	"fmt"
 
-	"github.com/evcorehq/ocpp/migrate"
+	"github.com/evcorehq/ocpp/internal/migrate"
 )
 
-// Name identifies the core's migrations in the record table.
+// Name identifies the core's migrations. Their version is in the table
+// migration_ocpp.
 const Name = "ocpp"
 
-//go:embed *.up.sql
+//go:embed *.sql
 var files embed.FS
-
-// Source returns the core's migrations, ready for migrate.Run.
-func Source() migrate.Source {
-	return migrate.Source{FS: files, Name: Name}
-}
 
 // Up applies the core's migrations to database, as the core program does on
 // start. Integration tests migrate their template database with it.
 func Up(ctx context.Context, database *sql.DB) error {
-	err := migrate.Run(ctx, database, Source())
-	if err != nil {
-		return fmt.Errorf("%s migrations: %w", Name, err)
-	}
-
-	return nil
+	//nolint:wrapcheck // the error names the migrations
+	return migrate.Up(ctx, database, Name, files)
 }

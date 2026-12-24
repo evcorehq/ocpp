@@ -8,6 +8,15 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### ⚠ BREAKING CHANGES
+
+- golang-migrate runs the migrations (ADR 0031). Package `migrate` and
+  `migrations.Source` are gone; `migrations.Up` stays. The version is now in
+  the tables `migration_ocpp` and `migration_queue`, not in
+  `schema_migration`. A database made by an earlier version must be deleted
+  and created again. After a failed migration the core refuses to start
+  until an operator repairs the version: see "Migrations" in the README.
+
 ### Features
 
 - Serve the OCPP 1.6 Events API. A store saves each event in the same
@@ -70,11 +79,6 @@ with the section names of Conventional Changelog. The project follows
   migrations and waits for a signal to stop. Add its `Dockerfile`.
 - Add package `settings`: the core settings from the `OCPP_*` environment
   variables, with `ErrMissing` and `ErrInvalid`.
-- Add package `migrate`: `Read` and `Run` apply plain SQL migrations of
-  each named source (`Source.Name`), each in a transaction, under an
-  advisory lock, and record them in the table `schema_migration`. `Run` fails with
-  `ErrUnknownVersion` or `ErrChangedMigration` when the record does not
-  match the source.
 - Add package `migrations` with the first migration of the core:
   `station`, keyed by the identity in lower case.
 - Add package `registry`: `Station`, the `Store` port, `ErrUnknownStation`

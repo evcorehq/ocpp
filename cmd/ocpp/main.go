@@ -30,7 +30,7 @@ import (
 	"time"
 
 	queuepostgres "github.com/evcorehq/ocpp-gateway/queue/postgres"
-	"github.com/evcorehq/ocpp/migrate"
+	"github.com/evcorehq/ocpp/internal/migrate"
 	"github.com/evcorehq/ocpp/migrations"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp/settings"
@@ -151,15 +151,10 @@ func migrateAll(ctx context.Context, database *sql.DB) error {
 		return err //nolint:wrapcheck // Up names the migrations
 	}
 
-	err = migrate.Run(ctx, database, migrate.Source{
-		FS:   queuepostgres.Migrations(),
-		Name: queuepostgres.MigrationName,
-	})
-	if err != nil {
-		return fmt.Errorf("%s migrations: %w", queuepostgres.MigrationName, err)
-	}
-
-	return nil
+	//nolint:wrapcheck // the error names the migrations
+	return migrate.Up(
+		ctx, database, queuepostgres.MigrationName, queuepostgres.Migrations(),
+	)
 }
 
 // dialDecider returns the Decider client of the CSMS at address, or no

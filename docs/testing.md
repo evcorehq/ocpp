@@ -219,28 +219,26 @@ CI runs the same commands. Run `make check` before pushing.
 - Levels: unit, functional and integration. End-to-end: none here; Octane
   stories, run by `ocpp-conformance`, drive the running engine.
 - Unit tests: `settings`, `registry` (the in-memory store is the code under
-  test, not a fake), `migrations` (reads the embedded files) and the
-  settings refusals of `cmd/ocpp`.
-- Functional tests: `migrate/migrate_functional_test.go` and
-  `migrate/fake_driver_functional_test.go`. `Read` runs on in-memory and
-  failing file systems; `Run` runs on a hand-written `database/sql` driver
-  that records each statement and fails where told, for the error paths
-  PostgreSQL cannot be made to take.
+  test, not a fake) and the settings refusals of `cmd/ocpp`.
+- Functional tests: `link` (the gateway contract on the in-memory queue),
+  `migrations` (the embedded files are the released ones) and `cmd/ocpp`
+  (the composed core without a database).
 - Integration tests, on PostgreSQL 19 from `testdb`:
-  - `migrate/postgres_integration_test.go`: `Run` applies each migration
-    once, refuses a changed or unknown migration, rolls back a failed one,
-    and serializes concurrent runners under its advisory lock.
+  - `internal/migrate/migrate_integration_test.go`: `Up` applies each
+    migration once, refuses a database newer than the program, leaves a
+    failed migration rolled back and dirty, stops between two migrations,
+    and serializes concurrent runners under the advisory lock.
   - `migrations/station_integration_test.go`: `Up` again changes nothing;
     the `station` table enforces its CHECK constraints.
   - `cmd/ocpp/postgres_integration_test.go`: the core migrates a real
     database, reports ready and stops on cancel.
-- `testmain_test.go` in `cmd/ocpp`, `migrate` and `migrations` builds the
+- `testmain_test.go` in `cmd/ocpp`, `migrations` and `postgres` builds the
   template with `migrations.Up`, the function the core runs on start.
 - Obligations registry:
 
   | Invariant | Test |
   | --- | --- |
-  | One migration run at a time (advisory lock); each migration applied once | `migrate.TestRun_ConcurrentRunnersApplyOnce` |
+  | One migration run at a time (advisory lock); each migration applied once | `internal/migrate.TestUp_ConcurrentRunnersApplyOnce` |
 
 - Fuzz targets: none yet. No package here parses station or API input.
 - Benchmarks: none. No named hot path lives here yet.

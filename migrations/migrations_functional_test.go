@@ -1,0 +1,28 @@
+//go:build !unit && !integration
+
+package migrations
+
+import (
+	"io/fs"
+	"slices"
+	"testing"
+)
+
+// golang-migrate skips a file with a wrong name and accepts a gap or a
+// renamed file, so this list is the check. Add each new migration at the
+// end, and never change a released line.
+func TestFiles_AreTheReleasedOnes(t *testing.T) {
+	t.Parallel()
+
+	want := []string{
+		"0001_station.up.sql",
+		"0002_station_session.up.sql",
+		"0003_station_state.up.sql",
+		"0004_event.up.sql",
+	}
+
+	got, err := fs.Glob(files, "*")
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("files = %v (%v), want %v", got, err, want)
+	}
+}

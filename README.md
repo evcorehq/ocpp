@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 `ocpp` composes the evcore OCPP engine: the core program, its settings,
-the station registry and the migration runner.
+the station registry and the database migrations.
 
 > **Status:** in development, before v1.0.0. The API can change in any
 > commit. Other repositories pin this module by commit until v1.0.0.
@@ -83,8 +83,7 @@ handled.
 | --- | --- |
 | [`cmd/ocpp`](cmd/ocpp) | The core program: reads the settings, runs the migrations, composes the gateway link, the OCPP 1.6 engine and the API services (Command and Events) |
 | [`settings`](settings) | The core settings, read from `OCPP_*` environment variables |
-| [`migrate`](migrate) | The migration runner: plain SQL files, one record per source, an advisory lock |
-| [`migrations`](migrations) | The SQL migrations of the shared data model of every OCPP version |
+| [`migrations`](migrations) | The SQL migrations of the shared data model of every OCPP version, and `Up`, which applies them |
 | [`postgres`](postgres) | The store ports of the core on PostgreSQL: the station registry, the connections and the OCPP-J sessions |
 | [`registry`](registry) | The station registry: the `Store` port and an in-memory store |
 | [`link`](link) | The core side of the gateway contract: answers Connect, picks the version engine by subprotocol, passes frames, lets the newest connection win, ends the connections of a gone gateway node |
@@ -97,12 +96,50 @@ modules:
 | Module | Why |
 | --- | --- |
 | [github.com/jackc/pgx/v5](https://github.com/jackc/pgx) | The PostgreSQL driver, used only through `database/sql` (ADR 0020). Only `cmd/ocpp` and tests import it. |
+| [github.com/golang-migrate/migrate/v4](https://github.com/golang-migrate/migrate) | Runs the SQL migrations on start ([ADR 0031](docs/adr/0031-golang-migrate.md)). The standard library has no migration tool; this one replaced 400 lines of our own, and its command line tool repairs a failed migration. It adds one more module, `jackc/pgerrcode`. Only `internal/migrate` imports it. |
 | [github.com/evcorehq/ocppapi](https://github.com/evcorehq/ocppapi) | The gateway contract and the API protos, with their generated Go code (ADR 0011, ADR 0014). It brings in [google.golang.org/protobuf](https://pkg.go.dev/google.golang.org/protobuf). |
 | [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: `session`, `dispatch`, `memstore` and the gRPC adapters `grpc/command` and `grpc/decider`, with [ocpp16j](https://github.com/evcorehq/ocpp16j) for the CALL type of the Command adapter. Only `cmd/ocpp` imports them. |
 | [github.com/evcorehq/ocppcore](https://github.com/evcorehq/ocppcore) | The OCPP-J session and its store port, which `postgres` implements. |
 | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | The API server, the Decider client and the health service (ADR 0014). |
 | [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | Only its packages `queue`, `queue/memory` and `queue/postgres`: the queue port that the core and the gateway share (ADR 0030 section 7, Proposal). The core imports nothing else of the gateway. |
 | [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |
+
+## Migrations
+
+The core applies its SQL migrations when it starts, with
+[golang-migrate](https://github.com/golang-migrate/migrate). It runs two
+sets, each with its own version table:
+
+| Files | Version table |
+| --- | --- |
+| [`migrations`](migrations) | `migration_ocpp` |
+| [`queue/postgres/migrations`](https://github.com/evcorehq/ocpp-gateway/tree/main/queue/postgres/migrations) of ocpp-gateway | `migration_queue` |
+
+A database made before the change to golang-migrate has the table
+`schema_migration`. The core cannot use it: delete the database and create
+an empty one.
+
+When a migration fails or the core is killed while one runs, the version
+table marks that version as `dirty` and the core refuses to start. To repair
+it:
+
+1. Check whether the change of that version is in the database. PostgreSQL
+   rolls a failed migration back, so normally it is not.
+2. Set the version with the `migrate` command: the version before the failed
+   one if the change is not there, or the failed version if it is. When
+   the failed version is 1 and its change is not there, use `force -- -1`.
+
+   ```sh
+   migrate -path migrations \
+     -database 'pgx5://ocpp@localhost:5432/ocpp?x-migrations-table=migration_ocpp' \
+     force 2
+   ```
+
+   For the queue, use its files and `x-migrations-table=migration_queue`.
+   The [command](https://github.com/golang-migrate/migrate/tree/master/cmd/migrate)
+   needs the build tag `pgx5`, or use `postgres://` with a release binary.
+
+3. Start the core again.
 
 ## Tests
 

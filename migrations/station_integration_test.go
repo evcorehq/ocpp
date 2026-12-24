@@ -7,10 +7,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/evcorehq/ocpp/migrate"
 	"github.com/evcorehq/testkit/testdb"
 	"github.com/jackc/pgx/v5/pgconn"
 )
+
+// lastVersion is the version of the last migration.
+const lastVersion = 4
 
 // checkViolation is the PostgreSQL error code of a CHECK constraint
 // violation.
@@ -48,18 +50,17 @@ func TestUp_AgainChangesNothing(t *testing.T) {
 		t.Fatalf("Up: %v", err)
 	}
 
-	want, err := migrate.Read(Source())
-	if err != nil {
-		t.Fatalf("Read: %v", err)
-	}
-
-	var records int
+	var (
+		version int
+		dirty   bool
+	)
 
 	err = database.QueryRowContext(ctx,
-		"SELECT count(*) FROM schema_migration WHERE source = $1", Name,
-	).Scan(&records)
-	if err != nil || records != len(want) {
-		t.Errorf("records %d (%v), want %d", records, err, len(want))
+		"SELECT version, dirty FROM migration_ocpp",
+	).Scan(&version, &dirty)
+	if err != nil || version != lastVersion || dirty {
+		t.Errorf("version %d, dirty %t (%v); want %d, not dirty",
+			version, dirty, err, lastVersion)
 	}
 }
 
