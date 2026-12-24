@@ -15,6 +15,8 @@ import (
 	domain "github.com/evcorehq/ocpp16/events"
 	"github.com/evcorehq/ocpp16/grpc/events"
 	"github.com/evcorehq/ocpp16/transaction"
+	"github.com/evcorehq/ocpp16messages/diagnosticsstatusnotification"
+	"github.com/evcorehq/ocpp16messages/firmwarestatusnotification"
 	"github.com/evcorehq/ocpp16messages/starttransaction"
 	pb "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/testkit/testdb"
@@ -109,6 +111,45 @@ func TestEventLog16(t *testing.T) {
 	rest := eventsAfter(t, log, second.GetEventId(), allEvents, twoEvents)
 	last := rest[oneEvent].GetEventId()
 	eventsAfter(t, log, last, allEvents, noEvents)
+}
+
+// The progress of a diagnostics upload and of a firmware update changes no
+// state of the Charge Point, and still reaches the log (OCPP 1.6, sections
+// 4.4 and 4.5).
+func TestEventLog16_ProgressReports(t *testing.T) {
+	t.Parallel()
+
+	database := testdb.Pool(t)
+
+	check(t, postgres.NewStore16(database).SaveChargePoint(
+		t.Context(), chargepoint.New(identity),
+		record(t, chargepoint.DiagnosticsStatusReported{
+			Identity: identity,
+			Request: message[diagnosticsstatusnotification.Req](
+				t, `{"status":"Uploaded"}`,
+			),
+		}),
+		record(t, chargepoint.FirmwareStatusReported{
+			Identity: identity,
+			Request: message[firmwarestatusnotification.Req](
+				t, `{"status":"Installed"}`,
+			),
+		}),
+	))
+
+	got := eventsAfter(
+		t, postgres.NewEventLog16(database), "", allEvents, twoEvents,
+	)
+
+	upload := got[noEvents].GetDiagnosticsStatusNotification().GetStatus()
+	if upload != pb.DiagnosticsStatus_DIAGNOSTICS_STATUS_UPLOADED {
+		t.Errorf("first event = %v, want Uploaded", got[noEvents])
+	}
+
+	update := got[oneEvent].GetFirmwareStatusNotification().GetStatus()
+	if update != pb.FirmwareStatus_FIRMWARE_STATUS_INSTALLED {
+		t.Errorf("second event = %v, want Installed", got[oneEvent])
+	}
 }
 
 func TestEventLog16_InvalidEventId(t *testing.T) {

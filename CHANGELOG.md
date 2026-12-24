@@ -19,6 +19,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- The Command service sends CancelReservation, GetDiagnostics,
+  GetLocalListVersion, ReserveNow, SendLocalList, TriggerMessage and
+  UpdateFirmware. The core answers DiagnosticsStatusNotification and
+  FirmwareStatusNotification, and the Events API carries them.
 - Serve the OCPP 1.6 Events API. A store saves each event in the same
   transaction as its change, in the new table `event` (migration
   `0004_event`), and `postgres.EventLog16` reads them in order. A CSMS that
