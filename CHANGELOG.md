@@ -18,7 +18,11 @@ with the section names of Conventional Changelog. The project follows
   engine keeps every event.
 - `link.Engine.Closed` takes a `link.Closure`: the close code and reason. The
   server now ends the session in the engine before it marks the connection
-  closed, so a failed `Closed` is applied again.
+  closed, so a failed `Closed` is applied again. This breaks an `Engine`
+  written for the old signature.
+- `postgres.Store16.SaveChargePoint` and `SaveTransaction` take
+  `events.Record` values, an event with its time of receipt, in place of
+  `events.Event`. This breaks their callers.
 
 - Keep the station registry, the last connection of each station and the
   OCPP-J sessions in PostgreSQL (ADR 0012). Add package `postgres` with the
