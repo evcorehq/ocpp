@@ -53,6 +53,10 @@ type Frame struct {
 // because the queue delivers at least once and the server calls Open
 // again for a repeated Connect. Each method must apply its input once.
 type Engine interface {
+	// Allows reports whether the OCPP version of the engine allows the
+	// station identity. The server refuses a station with another one with
+	// HTTP 404, before it opens a connection.
+	Allows(stationID string) bool
 	// Open starts the session of a connection. The server calls it before
 	// it accepts the connection, so a failed Open refuses nothing: the
 	// Connect is delivered again.

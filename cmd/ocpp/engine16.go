@@ -131,6 +131,12 @@ type engine16 struct {
 	logger *slog.Logger
 }
 
+// Allows accepts every identity: OCPP-J 1.6 section 3.1.1 limits only its use
+// in the URL, which the gateway decoded.
+func (engine16) Allows(string) bool {
+	return true
+}
+
 // Open starts the session, then saves the event of the new connection.
 func (e engine16) Open(ctx context.Context, conn link.Conn) error {
 	err := e.runner.Open(ctx, connection16(conn))

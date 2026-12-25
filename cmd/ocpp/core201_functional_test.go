@@ -145,6 +145,51 @@ func TestCore201_TriggerOpensPendingStation(t *testing.T) {
 	}
 }
 
+// A CSMS SHALL accept a station before it starts a transaction (B02.FR.05).
+func TestCore201_NoTransactionWhilePending(t *testing.T) {
+	t.Parallel()
+
+	const remoteStart = 7
+
+	fix := newFixture201(t)
+	fix.connect(t)
+	fix.frame(t, bootCall201)
+	fix.sent(t)
+
+	request := new(commandpb.RequestStartTransactionRequest)
+	request.StationId = stationID
+	request.RemoteStartId = remoteStart
+	request.IdToken = &types.IdTokenType{ //nolint:exhaustruct_v5 // optional
+		IdToken: "04A1B2C3",
+		Type:    types.IdTokenEnumType_ID_TOKEN_ENUM_TYPE_ISO14443,
+	}
+
+	_, err := commandpb.NewCommandServiceClient(fix.conn).
+		RequestStartTransaction(t.Context(), request)
+	if status.Code(err) != codes.FailedPrecondition {
+		t.Errorf("RequestStartTransaction: %v, want FailedPrecondition", err)
+	}
+}
+
+// OCPP 2.0.1 allows no space in an identity, but OCPP 1.6 does (Part 4, section
+// 3.1.1).
+func TestEngines_Allow(t *testing.T) {
+	t.Parallel()
+
+	var (
+		older engine16
+		newer engine201
+	)
+
+	if newer.Allows("CS 001") || !newer.Allows(stationID) {
+		t.Error("OCPP 2.0.1 allows a wrong identity, or not a right one")
+	}
+
+	if !older.Allows("CS 001") {
+		t.Error("OCPP 1.6 does not allow an identity with a space")
+	}
+}
+
 // accept answers Accepted to the next CALL of the core, which must be action.
 func (fix fixture) accept(t *testing.T, action ocpp201j.Action) {
 	t.Helper()

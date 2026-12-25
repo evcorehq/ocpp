@@ -18,6 +18,7 @@ type echoEngine struct {
 	server *link.Server
 }
 
+func (echoEngine) Allows(string) bool                    { return true }
 func (echoEngine) Open(context.Context, link.Conn) error { return nil }
 func (echoEngine) Closed(context.Context, link.Conn, link.Closure) error {
 	return nil

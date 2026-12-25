@@ -124,6 +124,12 @@ type fakeEngine struct {
 	err   error
 	// frameErr is the error of Frame alone.
 	frameErr error
+	// forbidden is the one identity that the engine does not allow.
+	forbidden string
+}
+
+func (e *fakeEngine) Allows(stationID string) bool {
+	return stationID != e.forbidden
 }
 
 func (e *fakeEngine) Open(_ context.Context, conn Conn) error {
@@ -187,7 +193,9 @@ func newFixture(t *testing.T) fixture {
 			nodesErr:   nil,
 			forgetErr:  nil,
 		},
-		engine:   &fakeEngine{calls: nil, err: nil, frameErr: nil},
+		engine: &fakeEngine{
+			calls: nil, err: nil, frameErr: nil, forbidden: "",
+		},
 		registry: &registry.Memory{},
 	}
 
@@ -394,6 +402,23 @@ func TestHandle_ConnectRefusesUnknownStation(t *testing.T) {
 
 	fix := newFixture(t)
 	fix.handle(t, connectMsg("CS999", firstConn, gatewayA, ocpp16))
+
+	refused := fix.next(t, gatewayA).GetConnectResult().GetRefused()
+	if refused.GetHttpStatus() != statusNotFound {
+		t.Errorf("got %v, want Refused 404", refused)
+	}
+
+	fix.wantMethods(t)
+}
+
+// A station in the registry gets 404 too, when the version it uses does not
+// allow its identity (OCPP 2.0.1 Part 4, sections 3.1.1 and 3.2).
+func TestHandle_ConnectRefusesForbiddenIdentity(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.engine.forbidden = station
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
 
 	refused := fix.next(t, gatewayA).GetConnectResult().GetRefused()
 	if refused.GetHttpStatus() != statusNotFound {

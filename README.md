@@ -159,8 +159,12 @@ curl -H "$auth" -X POST localhost:8080/v1/stations/CS001/ocpp201/Reset \
 
 The station offers its versions as websocket subprotocols, and the core takes
 the first one that it serves. An OCPP 2.0.1 identity has at most 48 characters
-and no colon (OCPP 2.0.1 Part 4 section 3.1.1): the core logs a station that
-breaks this rule and drops its frames.
+and no colon (OCPP 2.0.1 Part 4 section 3.1.1): the core refuses a station that
+breaks this rule with HTTP 404.
+
+The core sends no command to an OCPP 2.0.1 station that it answered Rejected
+(Part 2, B03.FR.03), and starts or stops no transaction while the answer is
+Pending (B02.FR.05). Such a command fails with `FAILED_PRECONDITION`.
 
 Set `OCPP_API_TLS_CERT_FILE` and `OCPP_API_TLS_KEY_FILE` to serve the API with
 TLS. Without them the token crosses the network in clear text, so the core logs
