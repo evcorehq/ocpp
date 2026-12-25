@@ -19,14 +19,14 @@ import (
 // The engine keeps every event for ever. The events of a deleted station stay
 // too, without its personal data (docs/adr/0033).
 type EventLog201 struct {
-	log eventLog[*pb.Event]
+	log *eventLog[*pb.Event]
 }
 
 var _ events.Log = (*EventLog201)(nil)
 
 // NewEventLog201 returns the event log of OCPP 2.0.1 on database.
 func NewEventLog201(database *sql.DB) *EventLog201 {
-	return &EventLog201{log: eventLog[*pb.Event]{
+	return &EventLog201{log: &eventLog[*pb.Event]{
 		database:     database,
 		subprotocol:  session.Subprotocol,
 		errInvalidId: events.ErrInvalidEventId,
