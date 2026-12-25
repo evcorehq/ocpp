@@ -55,22 +55,10 @@ docker compose up --build
 curl -X POST localhost:8080/v1/stations -d '{"stationId":"CP001"}'
 ```
 
-The station then connects to `wss://localhost:9000/CP001`. The gateway serves
-TLS only ([ADR 0034](docs/adr/0034-gateway-serves-tls-only.md)), so the first
-start makes a root certificate and a certificate for `localhost`. The station
-must trust the root certificate:
-
-```sh
-docker compose cp gateway:/tls/ca.pem .
-```
-
-For another host name, set `GATEWAY_HOST` before the first start. For a
-certificate of your own, set `GATEWAY_TLS_DIR`: see
-[compose.yaml](compose.yaml).
-
-Without a CSMS the core gives the fallback answers of the spec: a
-BootNotification gets `Pending`. For a full demo, add the
-[reference CSMS](https://github.com/evcorehq/reference-csms), which accepts it:
+The station then connects to `ws://<host>:9000/CP001`. Without a CSMS the core
+gives the fallback answers of the spec: a BootNotification gets `Pending`. For a
+full demo, add the [reference CSMS](https://github.com/evcorehq/reference-csms),
+which accepts it:
 
 ```sh
 docker compose -f compose.yaml -f compose.demo.yaml up --build
@@ -112,11 +100,10 @@ handled, and one that wants the last known state reads it from the Data API.
 A station must exist before it can connect. The CSMS creates it with
 `CreateStation` of the
 [Administration API](https://pkg.go.dev/github.com/evcorehq/ocppapi/admin), on
-security profile 0 or 2. Profile 1 has no TLS, so the gateway does not serve
-it. A station on profile 0 uses TLS too, but no password.
+security profile 0, 1 or 2.
 
-For profile 2 the answer holds the password of the station, once: the core
-keeps only a salted hash. The gateway refuses an unknown station with
+For profiles 1 and 2 the answer holds the password of the station, once: the
+core keeps only a salted hash. The gateway refuses an unknown station with
 HTTP 404, and a wrong password or another security profile with 401. A
 ChangeConfiguration.req of `AuthorizationKey` or `SecurityProfile` changes the
 password or the profile when the station accepts it (OCPP 1.6 Security

@@ -33,7 +33,5 @@ engine's own timings are fixed values, each documented with its source.
 ## Consequences
 
 - A new setting needs a new ADR.
-- [ADR 0034](0034-gateway-serves-tls-only.md) makes the TLS certificate and key
-  required.
 - No special case exists for one charger model.
 - The environment variables share the prefix `OCPP_`.

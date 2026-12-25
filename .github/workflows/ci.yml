@@ -403,13 +403,11 @@ jobs:
           docker compose restart core
           curl "${retry[@]}" localhost:8080/v1/stations/CP001
           curl "${retry[@]}" localhost:8081/tokens
-          docker compose cp gateway:/tls/ca.pem ca.pem
-          code="$(curl --cacert ca.pem --http1.1 --silent \
-            --output /dev/null --write-out '%{http_code}' \
+          code="$(curl --silent --output /dev/null --write-out '%{http_code}' \
             -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
             -H 'Sec-WebSocket-Version: 13' \
             -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
-            -H 'Sec-WebSocket-Protocol: ocpp1.6' https://localhost:9000/UNKNOWN)"
+            -H 'Sec-WebSocket-Protocol: ocpp1.6' localhost:9000/UNKNOWN)"
           echo "gateway: ${code}"
           [[ "${code}" == 404 ]]
 

@@ -2,15 +2,7 @@
 #
 #   docker compose up --build
 #
-# Stations connect to wss://<host>:9000/<station id>. The gateway serves TLS
-# only (ADR 0034), so the first start makes a root certificate and a
-# certificate for localhost. Set GATEWAY_HOST to the host name that the
-# stations use. They must trust the root certificate:
-#
-#   docker compose cp gateway:/tls/ca.pem .
-#
-# To use a certificate of your own, set GATEWAY_TLS_DIR to a directory with
-# gateway.pem and gateway.key, which the user 65532 can read. The API of the core is
+# Stations connect to ws://<host>:9000/<station id>. The API of the core is
 # on localhost:8080, in gRPC, REST and MCP. Create a station before it
 # connects:
 #
@@ -61,34 +53,15 @@ services:
       - "127.0.0.1:8080:8080"
     restart: unless-stopped
 
-  # The TLS files of the gateway, made once: an RSA and an ECDSA certificate,
-  # because the required cipher suites need both (OCPP 1.6 Security
-  # Whitepaper, A00.FR.317). It uses the database image only for its openssl.
-  certificates:
-    image: postgres:19
-    environment:
-      GATEWAY_HOST: "${GATEWAY_HOST:-localhost}"
-    volumes:
-      - "${GATEWAY_TLS_DIR:-tls}:/tls"
-      - ./scripts/make-certificates.sh:/make-certificates.sh:ro
-    entrypoint: ["bash", "/make-certificates.sh", "/tls"]
-    restart: "no"
-
   # The gateway holds the WebSocket connections of the stations. A fixed node
   # id keeps its place on the queue when the container is made again (ADR
   # 0028).
   gateway:
-    build: "https://github.com/evcorehq/ocpp-gateway.git#008e91805144a2aceb2807a4acd2ec5065f946b2"
+    build: "https://github.com/evcorehq/ocpp-gateway.git#bf2897cdac36c300eeca1742fdf5e069baa3c690"
     environment:
       <<: *settings
       OCPP_GATEWAY_ID: gateway-1
-      OCPP_TLS_CERT_FILE: /tls/gateway.pem
-      OCPP_TLS_KEY_FILE: /tls/gateway.key
-    volumes:
-      - "${GATEWAY_TLS_DIR:-tls}:/tls:ro"
     depends_on:
-      certificates:
-        condition: service_completed_successfully
       core:
         condition: service_healthy
     ports:
@@ -97,4 +70,3 @@ services:
 
 volumes:
   database:
-  tls:
