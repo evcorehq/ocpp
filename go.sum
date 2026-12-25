@@ -37,8 +37,8 @@ github.com/ebitengine/purego v0.10.1 h1:dewVBCBT2GaMu1SrNTYxQhgQBethzfhiwvZiLGP/
 github.com/ebitengine/purego v0.10.1/go.mod h1:iIjxzd6CiRiOG0UyXP+V1+jWqUXVjPKLAI0mRfJZTmQ=
 github.com/evcorehq/ocpp-gateway v0.0.0-20261224233147-679b125f24f4 h1:UIybrs13mgjUnzBiBFJQXbetKB5k4Cp7dndCABAjz74=
 github.com/evcorehq/ocpp-gateway v0.0.0-20261224233147-679b125f24f4/go.mod h1:PGkwVcncf01I3epW21bMqzUW1rbqvjZ71D+mi7Ra4Xg=
-github.com/evcorehq/ocpp16 v0.0.0-20261225102403-5206248c4eef h1:aUyf1UJscSJNvsIPmQJSrjXbxmBK1ySQWosrJZMsnsk=
-github.com/evcorehq/ocpp16 v0.0.0-20261225102403-5206248c4eef/go.mod h1:mWBwPOCMbZznjbmb132NLaYJmn0XZcZEpObYpsuum5g=
+github.com/evcorehq/ocpp16 v0.0.0-20261225102637-842c8b5c6c07 h1:oGWDGv+ibGqX+C+hZrw6/Icd304cwRIphp17AHmRkhA=
+github.com/evcorehq/ocpp16 v0.0.0-20261225102637-842c8b5c6c07/go.mod h1:mWBwPOCMbZznjbmb132NLaYJmn0XZcZEpObYpsuum5g=
 github.com/evcorehq/ocpp16j v1.1.1-0.20261225000056-aa6f7dc6751c h1:eMxWeSWdPln0KC+vbVSrmlbkyf0QfobIoesn36QuHY8=
 github.com/evcorehq/ocpp16j v1.1.1-0.20261225000056-aa6f7dc6751c/go.mod h1:2Q+sM8CyQFWOdsxwGqp/h/AkBg+b5wNOzXDHByhdPnY=
 github.com/evcorehq/ocpp16messages v1.3.0 h1:K+hdKToe30+EAZrEU2YOStqet4NMnd1UJXtPgWtHfLk=
