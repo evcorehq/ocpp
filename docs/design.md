@@ -294,7 +294,7 @@ version prefix.
 
 | Table                     | What it holds                                                          |
 | ------------------------- | ---------------------------------------------------------------------- |
-| `station`                 | The station registry, with password hashes and security profiles       |
+| `station`                 | The station registry: password hashes, profiles, certificate subjects  |
 | `station_connection`      | The last connection of each station: socket, gateway node, subprotocol |
 | `station_session`         | The OCPP-J session: CALLs in flight and the outbox                     |
 | `station_message_id`      | The message IDs taken on each connection                               |

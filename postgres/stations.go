@@ -139,6 +139,8 @@ func setStation(
 		AuthorizationKeyHash: row.AuthorizationKeyHash,
 		KeyChanges:           row.KeyChanges,
 		ProfileChanges:       row.ProfileChanges,
+		SerialNumber:         row.SerialNumber,
+		OrganizationName:     row.OrganizationName,
 		Identity:             identity,
 	})
 	if err != nil {
@@ -246,6 +248,8 @@ func encodeStation(station registry.Station) (gen.GetStationRow, error) {
 		AuthorizationKeyHash: hash,
 		KeyChanges:           keyChanges,
 		ProfileChanges:       profileChanges,
+		SerialNumber:         station.CertificateSubject.SerialNumber,
+		OrganizationName:     station.CertificateSubject.OrganizationName,
 	}, nil
 }
 
@@ -253,6 +257,10 @@ func decodeStation(row gen.GetStationRow) (registry.Station, error) {
 	station := registry.New(row.Identity)
 	station.Subprotocol = row.Subprotocol
 	station.SecurityProfile = ocppsecurity.Profile(row.SecurityProfile)
+	station.CertificateSubject = ocppsecurity.StationSubject{
+		SerialNumber:     row.SerialNumber,
+		OrganizationName: row.OrganizationName,
+	}
 
 	var hashErr error
 	if row.AuthorizationKeyHash != noHash {

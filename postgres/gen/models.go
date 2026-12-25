@@ -42,6 +42,8 @@ type Station struct {
 	KeyChanges           json.RawMessage
 	ProfileChanges       json.RawMessage
 	DeletedAt            sql.NullTime
+	SerialNumber         string
+	OrganizationName     string
 }
 
 type StationConnection struct {

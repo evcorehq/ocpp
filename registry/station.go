@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"crypto/x509"
 	"slices"
 
 	"github.com/evcorehq/ocppsecurity"
@@ -44,6 +45,10 @@ type Station struct {
 	// SecurityProfile is the security profile that the station must
 	// connect with (OCPP 1.6 Security Whitepaper, A00.FR.002).
 	SecurityProfile ocppsecurity.Profile
+	// CertificateSubject is what the certificate of the station must hold in
+	// security profile 3 (A00.FR.404 and A00.FR.405). The zero subject
+	// matches no certificate.
+	CertificateSubject ocppsecurity.StationSubject
 }
 
 // KeyChange is a new password on its way to the station.
@@ -68,6 +73,9 @@ type Request struct {
 	Identity string
 	// Authorization is the HTTP Authorization header, or empty.
 	Authorization string
+	// Certificate is the client certificate of the TLS connection, or nil.
+	// The gateway has already verified its chain (A00.FR.403).
+	Certificate *x509.Certificate
 	// TLS reports whether the connection is over TLS.
 	TLS bool
 }
@@ -75,21 +83,33 @@ type Request struct {
 // New returns a station with security profile 0 and no password.
 func New(identity string) Station {
 	return Station{
-		Identity:        identity,
-		Subprotocol:     "",
-		Key:             noKey,
-		KeyChanges:      nil,
-		ProfileChanges:  nil,
-		SecurityProfile: ocppsecurity.ProfileNone,
+		Identity:           identity,
+		Subprotocol:        "",
+		Key:                noKey,
+		KeyChanges:         nil,
+		ProfileChanges:     nil,
+		SecurityProfile:    ocppsecurity.ProfileNone,
+		CertificateSubject: noSubject,
 	}
 }
 
 // noKey is the hash of a station without a password.
 var noKey ocppsecurity.KeyHash //nolint:gochecknoglobals // a zero value
 
+// noSubject is the certificate subject of a station that has none.
+//
+//nolint:gochecknoglobals // a zero value
+var noSubject ocppsecurity.StationSubject
+
 // HasKey reports whether the station has a password.
 func (s Station) HasKey() bool {
 	return s.Key != noKey
+}
+
+// HasCertificateSubject reports whether the station has a certificate
+// subject. Without one it cannot connect with security profile 3.
+func (s Station) HasCertificateSubject() bool {
+	return s.CertificateSubject != noSubject
 }
 
 // Equal reports whether s and other are the same in every field.
@@ -98,20 +118,21 @@ func (s Station) Equal(other Station) bool {
 		s.Subprotocol == other.Subprotocol &&
 		s.Key == other.Key &&
 		s.SecurityProfile == other.SecurityProfile &&
+		s.CertificateSubject == other.CertificateSubject &&
 		slices.Equal(s.KeyChanges, other.KeyChanges) &&
 		slices.Equal(s.ProfileChanges, other.ProfileChanges)
 }
 
 // Admit checks a connection request. It returns [ErrRefused] when the
 // request does not match the security profile of the station (OCPP 1.6
-// Security Whitepaper, A00.FR.002) or its password (A00.FR.207).
+// Security Whitepaper, A00.FR.002), its password (A00.FR.207), or the
+// subject that its client certificate must hold (A00.FR.404 and A00.FR.405).
 //
 // A station with an open change may use the old value or the new one. When it
 // uses the new one, the returned station has it as its only value: a station
 // that connected with a higher profile can never go back (A05.FR.09).
 //
-// Profile 0 asks for nothing. Proposal: profile 3 is refused until the engine
-// checks client certificates.
+// Profile 0 asks for nothing.
 func (s Station) Admit(request Request) (Station, error) {
 	// The new profile comes first: a request can match both profile 0 and
 	// a new one.
@@ -143,6 +164,16 @@ func (s Station) SetKey(key ocppsecurity.KeyHash) Station {
 func (s Station) SetProfile(profile ocppsecurity.Profile) Station {
 	s.SecurityProfile = profile
 	s.ProfileChanges = nil
+
+	return s
+}
+
+// SetCertificateSubject gives the station the subject that its client
+// certificate must hold.
+func (s Station) SetCertificateSubject(
+	subject ocppsecurity.StationSubject,
+) Station {
+	s.CertificateSubject = subject
 
 	return s
 }
@@ -214,8 +245,12 @@ func (s Station) connect(
 	switch {
 	case profile == ocppsecurity.ProfileNone:
 		return s, true
-	case !profile.UsesAuthorizationKey(), profile.UsesTLS() != request.TLS:
+	case profile.UsesTLS() != request.TLS:
 		return s, false
+	case !profile.UsesAuthorizationKey():
+		err := s.CertificateSubject.CheckCertificate(request.Certificate)
+
+		return s, err == nil
 	case s.Key.CheckBasic(request.Authorization, request.Identity) == nil:
 		return s, true
 	default:

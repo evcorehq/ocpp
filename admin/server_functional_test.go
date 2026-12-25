@@ -17,6 +17,7 @@ import (
 	pb "github.com/evcorehq/ocppapi/admin"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -25,13 +26,16 @@ const (
 
 	unknownProfile  = 4
 	tooLong         = 256
+	tooLongSubject  = 65
 	tooManyStations = 1001
 	pageSize        = 2
 	oneStation      = 1
 	secureProfile   = 2
-	noProfile       = 0
-	basicProfile    = 1
-	firstName       = "a"
+
+	certificateProfile = 3
+	noProfile          = 0
+	basicProfile       = 1
+	firstName          = "a"
 
 	givenKey = "30313233343536373839414243444546"
 )
@@ -109,7 +113,8 @@ func admits(
 	}
 
 	_, err = station.Admit(registry.Request{
-		Identity: stationID,
+		Identity:    stationID,
+		Certificate: nil,
 		Authorization: "Basic " + base64.StdEncoding.EncodeToString(
 			[]byte(stationID+":"+string(password)),
 		),
@@ -185,6 +190,20 @@ func TestCreateStation_invalid(t *testing.T) {
 			SecurityProfile: unknownProfile,
 		},
 		"key": {StationId: stationID, AuthorizationKey: &short},
+		"profile 3 without a subject": {
+			StationId: stationID, SecurityProfile: certificateProfile,
+		},
+		"subject without organization": {
+			StationId:          stationID,
+			CertificateSubject: &pb.CertificateSubject{SerialNumber: "SN"},
+		},
+		"long subject": {
+			StationId: stationID,
+			CertificateSubject: &pb.CertificateSubject{
+				SerialNumber:     strings.Repeat("a", tooLongSubject),
+				OrganizationName: "Example CPO",
+			},
+		},
 	}
 
 	for name, request := range tests {
@@ -322,6 +341,67 @@ func TestSetSecurityProfile(t *testing.T) {
 	wantCode(t, err, codes.InvalidArgument)
 }
 
+func certificateSubject() *pb.CertificateSubject {
+	return &pb.CertificateSubject{
+		SerialNumber:     "SN-0001",
+		OrganizationName: "Example CPO",
+	}
+}
+
+// A station on profile 3 has a certificate, so the engine makes no password.
+func TestCreateStation_certificateSubject(t *testing.T) {
+	t.Parallel()
+
+	server, _ := newServer()
+
+	got := create(t, server, &pb.CreateStationRequest{
+		StationId:          stationID,
+		SecurityProfile:    certificateProfile,
+		CertificateSubject: certificateSubject(),
+	})
+	if got.AuthorizationKey != nil || !proto.Equal(
+		got.GetStation().GetCertificateSubject(), certificateSubject(),
+	) {
+		t.Errorf("response = %v, want the subject and no key", got)
+	}
+}
+
+// Profile 3 needs a certificate subject: without it the station could never
+// connect.
+func TestSetCertificateSubject(t *testing.T) {
+	t.Parallel()
+
+	server, _ := newServer()
+	create(t, server, &pb.CreateStationRequest{StationId: stationID})
+
+	toCertificate := &pb.SetSecurityProfileRequest{
+		StationId: stationID, SecurityProfile: certificateProfile,
+	}
+
+	_, err := server.SetSecurityProfile(t.Context(), toCertificate)
+	wantCode(t, err, codes.FailedPrecondition)
+
+	set, err := server.SetCertificateSubject(t.Context(),
+		&pb.SetCertificateSubjectRequest{
+			StationId: stationID, CertificateSubject: certificateSubject(),
+		})
+	if err != nil || !proto.Equal(
+		set.GetStation().GetCertificateSubject(), certificateSubject(),
+	) {
+		t.Errorf("SetCertificateSubject = %v, %v", set, err)
+	}
+
+	got, err := server.SetSecurityProfile(t.Context(), toCertificate)
+	if err != nil ||
+		got.GetStation().GetSecurityProfile() != certificateProfile {
+		t.Errorf("SetSecurityProfile = %v, %v; want profile 3", got, err)
+	}
+
+	_, err = server.SetCertificateSubject(t.Context(),
+		&pb.SetCertificateSubjectRequest{StationId: stationID})
+	wantCode(t, err, codes.InvalidArgument)
+}
+
 func TestSetAuthorizationKey(t *testing.T) {
 	t.Parallel()
 
@@ -390,14 +470,19 @@ func one(ctx context.Context, server *admin.Server) map[string]error {
 		ctx, &pb.SetSecurityProfileRequest{StationId: stationID})
 	_, keyErr := server.SetAuthorizationKey(
 		ctx, &pb.SetAuthorizationKeyRequest{StationId: stationID})
+	_, subjectErr := server.SetCertificateSubject(
+		ctx, &pb.SetCertificateSubjectRequest{
+			StationId: stationID, CertificateSubject: certificateSubject(),
+		})
 	_, deleteErr := server.DeleteStation(
 		ctx, &pb.DeleteStationRequest{StationId: stationID})
 
 	return map[string]error{
-		"GetStation":          getErr,
-		"SetSecurityProfile":  profileErr,
-		"SetAuthorizationKey": keyErr,
-		"DeleteStation":       deleteErr,
+		"GetStation":            getErr,
+		"SetSecurityProfile":    profileErr,
+		"SetAuthorizationKey":   keyErr,
+		"SetCertificateSubject": subjectErr,
+		"DeleteStation":         deleteErr,
 	}
 }
 

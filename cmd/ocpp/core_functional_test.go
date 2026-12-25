@@ -166,9 +166,10 @@ func (fix fixture) create(t *testing.T, profile int32) string {
 	created, err := fix.admin.CreateStation(
 		context.Background(),
 		&adminpb.CreateStationRequest{
-			StationId:        stationID,
-			SecurityProfile:  profile,
-			AuthorizationKey: nil,
+			StationId:          stationID,
+			SecurityProfile:    profile,
+			AuthorizationKey:   nil,
+			CertificateSubject: nil,
 		},
 	)
 	if err != nil {
@@ -574,6 +575,25 @@ func TestCore_RefusesInvalidPassword(t *testing.T) {
 		context.Background(),
 		&commandpb.ChangeConfigurationRequest{
 			StationId: stationID, Key: "AuthorizationKey", Value: "short",
+		},
+	)
+	if status.Code(err) != codes.InvalidArgument {
+		t.Errorf("ChangeConfiguration: %v, want InvalidArgument", err)
+	}
+}
+
+// A station without a certificate subject could not connect with security
+// profile 3, so the change is not sent.
+func TestCore_RefusesProfileWithoutSubject(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.connect(t)
+
+	_, err := fix.command.ChangeConfiguration(
+		context.Background(),
+		&commandpb.ChangeConfigurationRequest{
+			StationId: stationID, Key: "SecurityProfile", Value: "3",
 		},
 	)
 	if status.Code(err) != codes.InvalidArgument {

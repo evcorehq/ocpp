@@ -18,7 +18,8 @@ with the section names of Conventional Changelog. The project follows
   with the Administration API. `link.Server.AdmitUnknown` is gone.
 - `registry.Store` has `Stations`, `Create`, `Update` and `Delete` in place of
   `Save`, and `registry.Station` holds the password hash and the open changes
-  of the password and the profile. `link.Routes` has the new method
+  of the password and the profile. `registry.Request` holds the client
+  certificate. `link.Routes` has the new method
   `Connected`.
 - golang-migrate runs the migrations (ADR 0031). Package `migrate` and
   `migrations.Source` are gone; `migrations.Up` stays. The version is now in
@@ -51,8 +52,12 @@ with the section names of Conventional Changelog. The project follows
   deletes stations and sets their password and security profile. Migration
   `0005_station_credentials` stores them, the password as a salted hash.
 - Check the password and the security profile of each connection, for security
-  profiles 0, 1 and 2 (OCPP 1.6 Security Whitepaper, A00). Profile 3 is
-  refused for now.
+  profiles 0 to 3 (OCPP 1.6 Security Whitepaper, A00).
+- Security profile 3: a station has a certificate subject, its serial number
+  and the organization that owns it, and the client certificate must hold
+  both (A00.FR.404 and A00.FR.405). `CreateStation` and
+  `SetCertificateSubject` set it. Migration `0007_station_certificate_subject`
+  stores it. A change to profile 3 without it is refused.
 - A ChangeConfiguration.req of `AuthorizationKey` or `SecurityProfile` changes
   the credentials in the registry when the station accepts it (A01, A05).
 - The Command service sends DeleteCertificate, GetInstalledCertificateIds,

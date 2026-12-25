@@ -102,6 +102,9 @@ func TestStations(t *testing.T) {
 	// Every field survives, with the open changes.
 	want = want.SetKey(keyHash(t)).
 		SetProfile(ocppsecurity.ProfileBasic).
+		SetCertificateSubject(ocppsecurity.StationSubject{
+			SerialNumber: "SN-0001", OrganizationName: "Example CPO",
+		}).
 		ProposeKey("change-1", keyHash(t)).
 		ProposeProfile("change-2", ocppsecurity.ProfileTLSBasic)
 	want.Subprotocol = subprotocol

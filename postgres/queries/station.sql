@@ -1,7 +1,7 @@
 -- name: GetStation :one
 SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
-    key_changes, profile_changes
+    key_changes, profile_changes, serial_number, organization_name
 FROM station
 WHERE identity_key = lower(sqlc.arg(identity)::text)
     AND deleted_at IS NULL;
@@ -11,7 +11,7 @@ WHERE identity_key = lower(sqlc.arg(identity)::text)
 -- name: LockStation :one
 SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
-    key_changes, profile_changes
+    key_changes, profile_changes, serial_number, organization_name
 FROM station
 WHERE identity_key = lower(sqlc.arg(identity)::text)
     AND deleted_at IS NULL
@@ -20,7 +20,7 @@ FOR UPDATE;
 -- name: ListStations :many
 SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
-    key_changes, profile_changes
+    key_changes, profile_changes, serial_number, organization_name
 FROM station
 WHERE identity_key > lower(sqlc.arg(after)::text)
     AND deleted_at IS NULL
@@ -30,7 +30,8 @@ LIMIT sqlc.arg(max_stations);
 -- name: AddStation :execrows
 INSERT INTO station (
     identity_key, identity, subprotocol, security_profile,
-    authorization_key_hash, key_changes, profile_changes
+    authorization_key_hash, key_changes, profile_changes, serial_number,
+    organization_name
 )
 VALUES (
     lower(sqlc.arg(identity)::text),
@@ -39,7 +40,9 @@ VALUES (
     sqlc.arg(security_profile),
     sqlc.arg(authorization_key_hash),
     sqlc.arg(key_changes),
-    sqlc.arg(profile_changes)
+    sqlc.arg(profile_changes),
+    sqlc.arg(serial_number),
+    sqlc.arg(organization_name)
 )
 ON CONFLICT (identity_key) DO NOTHING;
 
@@ -49,7 +52,9 @@ SET subprotocol = sqlc.arg(subprotocol),
     security_profile = sqlc.arg(security_profile),
     authorization_key_hash = sqlc.arg(authorization_key_hash),
     key_changes = sqlc.arg(key_changes),
-    profile_changes = sqlc.arg(profile_changes)
+    profile_changes = sqlc.arg(profile_changes),
+    serial_number = sqlc.arg(serial_number),
+    organization_name = sqlc.arg(organization_name)
 WHERE identity_key = lower(sqlc.arg(identity)::text);
 
 -- DeleteStation marks the station as deleted. The row takes the pseudonym,
@@ -61,6 +66,8 @@ SET identity_key = sqlc.arg(pseudonym)::text,
     authorization_key_hash = '',
     key_changes = '[]',
     profile_changes = '[]',
+    serial_number = '',
+    organization_name = '',
     deleted_at = now()
 WHERE identity_key = lower(sqlc.arg(identity)::text)
     AND deleted_at IS NULL;

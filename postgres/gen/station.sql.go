@@ -13,7 +13,8 @@ import (
 const addStation = `-- name: AddStation :execrows
 INSERT INTO station (
     identity_key, identity, subprotocol, security_profile,
-    authorization_key_hash, key_changes, profile_changes
+    authorization_key_hash, key_changes, profile_changes, serial_number,
+    organization_name
 )
 VALUES (
     lower($1::text),
@@ -22,7 +23,9 @@ VALUES (
     $3,
     $4,
     $5,
-    $6
+    $6,
+    $7,
+    $8
 )
 ON CONFLICT (identity_key) DO NOTHING
 `
@@ -34,6 +37,8 @@ type AddStationParams struct {
 	AuthorizationKeyHash string
 	KeyChanges           json.RawMessage
 	ProfileChanges       json.RawMessage
+	SerialNumber         string
+	OrganizationName     string
 }
 
 func (q *Queries) AddStation(ctx context.Context, arg AddStationParams) (int64, error) {
@@ -44,6 +49,8 @@ func (q *Queries) AddStation(ctx context.Context, arg AddStationParams) (int64, 
 		arg.AuthorizationKeyHash,
 		arg.KeyChanges,
 		arg.ProfileChanges,
+		arg.SerialNumber,
+		arg.OrganizationName,
 	)
 	if err != nil {
 		return 0, err
@@ -58,6 +65,8 @@ SET identity_key = $1::text,
     authorization_key_hash = '',
     key_changes = '[]',
     profile_changes = '[]',
+    serial_number = '',
+    organization_name = '',
     deleted_at = now()
 WHERE identity_key = lower($2::text)
     AND deleted_at IS NULL
@@ -81,7 +90,7 @@ func (q *Queries) DeleteStation(ctx context.Context, arg DeleteStationParams) (i
 const getStation = `-- name: GetStation :one
 SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
-    key_changes, profile_changes
+    key_changes, profile_changes, serial_number, organization_name
 FROM station
 WHERE identity_key = lower($1::text)
     AND deleted_at IS NULL
@@ -94,6 +103,8 @@ type GetStationRow struct {
 	AuthorizationKeyHash string
 	KeyChanges           json.RawMessage
 	ProfileChanges       json.RawMessage
+	SerialNumber         string
+	OrganizationName     string
 }
 
 func (q *Queries) GetStation(ctx context.Context, identity string) (GetStationRow, error) {
@@ -106,6 +117,8 @@ func (q *Queries) GetStation(ctx context.Context, identity string) (GetStationRo
 		&i.AuthorizationKeyHash,
 		&i.KeyChanges,
 		&i.ProfileChanges,
+		&i.SerialNumber,
+		&i.OrganizationName,
 	)
 	return i, err
 }
@@ -113,7 +126,7 @@ func (q *Queries) GetStation(ctx context.Context, identity string) (GetStationRo
 const listStations = `-- name: ListStations :many
 SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
-    key_changes, profile_changes
+    key_changes, profile_changes, serial_number, organization_name
 FROM station
 WHERE identity_key > lower($1::text)
     AND deleted_at IS NULL
@@ -133,6 +146,8 @@ type ListStationsRow struct {
 	AuthorizationKeyHash string
 	KeyChanges           json.RawMessage
 	ProfileChanges       json.RawMessage
+	SerialNumber         string
+	OrganizationName     string
 }
 
 func (q *Queries) ListStations(ctx context.Context, arg ListStationsParams) ([]ListStationsRow, error) {
@@ -151,6 +166,8 @@ func (q *Queries) ListStations(ctx context.Context, arg ListStationsParams) ([]L
 			&i.AuthorizationKeyHash,
 			&i.KeyChanges,
 			&i.ProfileChanges,
+			&i.SerialNumber,
+			&i.OrganizationName,
 		); err != nil {
 			return nil, err
 		}
@@ -168,7 +185,7 @@ func (q *Queries) ListStations(ctx context.Context, arg ListStationsParams) ([]L
 const lockStation = `-- name: LockStation :one
 SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
-    key_changes, profile_changes
+    key_changes, profile_changes, serial_number, organization_name
 FROM station
 WHERE identity_key = lower($1::text)
     AND deleted_at IS NULL
@@ -182,6 +199,8 @@ type LockStationRow struct {
 	AuthorizationKeyHash string
 	KeyChanges           json.RawMessage
 	ProfileChanges       json.RawMessage
+	SerialNumber         string
+	OrganizationName     string
 }
 
 // LockStation reads the station and keeps every other change of it waiting
@@ -196,6 +215,8 @@ func (q *Queries) LockStation(ctx context.Context, identity string) (LockStation
 		&i.AuthorizationKeyHash,
 		&i.KeyChanges,
 		&i.ProfileChanges,
+		&i.SerialNumber,
+		&i.OrganizationName,
 	)
 	return i, err
 }
@@ -262,8 +283,10 @@ SET subprotocol = $1,
     security_profile = $2,
     authorization_key_hash = $3,
     key_changes = $4,
-    profile_changes = $5
-WHERE identity_key = lower($6::text)
+    profile_changes = $5,
+    serial_number = $6,
+    organization_name = $7
+WHERE identity_key = lower($8::text)
 `
 
 type SetStationParams struct {
@@ -272,6 +295,8 @@ type SetStationParams struct {
 	AuthorizationKeyHash string
 	KeyChanges           json.RawMessage
 	ProfileChanges       json.RawMessage
+	SerialNumber         string
+	OrganizationName     string
 	Identity             string
 }
 
@@ -282,6 +307,8 @@ func (q *Queries) SetStation(ctx context.Context, arg SetStationParams) error {
 		arg.AuthorizationKeyHash,
 		arg.KeyChanges,
 		arg.ProfileChanges,
+		arg.SerialNumber,
+		arg.OrganizationName,
 		arg.Identity,
 	)
 	return err
