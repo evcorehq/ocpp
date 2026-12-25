@@ -13,6 +13,7 @@ import (
 	"github.com/evcorehq/ocpp/registry"
 	session16 "github.com/evcorehq/ocpp16/session"
 	session201 "github.com/evcorehq/ocpp201/session"
+	session21 "github.com/evcorehq/ocpp21/session"
 	adminpb "github.com/evcorehq/ocppapi/admin"
 	"github.com/evcorehq/ocppcore"
 	"google.golang.org/grpc"
@@ -47,6 +48,7 @@ type core struct {
 	admin   *admin.Server
 	ocpp16  *services16
 	ocpp201 *services201
+	ocpp21  *services21
 	health  *health.Server
 	// stopped is closed when serve ends, and ends the event streams.
 	stopped chan struct{}
@@ -67,6 +69,8 @@ type coreConfig struct {
 	OCPP16 config16
 	// OCPP201 holds the ports of the OCPP 2.0.1 engine.
 	OCPP201 config201
+	// OCPP21 holds the ports of the OCPP 2.1 engine.
+	OCPP21 config21
 	// Logger takes the faults that no caller sees.
 	Logger *slog.Logger
 }
@@ -88,6 +92,7 @@ func newCore(config coreConfig) *core {
 		}),
 		ocpp16:  newServices16(config, server),
 		ocpp201: newServices201(config, server),
+		ocpp21:  newServices21(config, server),
 		health:  health.NewServer(),
 		stopped: make(chan struct{}),
 		logger:  config.Logger,
@@ -96,6 +101,7 @@ func newCore(config coreConfig) *core {
 	server.Engines = map[string]link.Engine{
 		session16.Subprotocol:  services.ocpp16.engine,
 		session201.Subprotocol: services.ocpp201.engine,
+		session21.Subprotocol:  services.ocpp21.engine,
 	}
 
 	return services
@@ -108,6 +114,7 @@ func (c *core) register(server *grpc.Server) {
 	adminpb.RegisterAdministrationServiceServer(server, c.admin)
 	c.ocpp16.register(server, c.stopped)
 	c.ocpp201.register(server, c.stopped)
+	c.ocpp21.register(server, c.stopped)
 	healthpb.RegisterHealthServer(server, c.health)
 }
 

@@ -13,6 +13,9 @@ import (
 	command201 "github.com/evcorehq/ocppapi/ocpp201/command"
 	data201 "github.com/evcorehq/ocppapi/ocpp201/data"
 	events201 "github.com/evcorehq/ocppapi/ocpp201/events"
+	command21 "github.com/evcorehq/ocppapi/ocpp21/command"
+	data21 "github.com/evcorehq/ocppapi/ocpp21/data"
+	events21 "github.com/evcorehq/ocppapi/ocpp21/events"
 	"github.com/evcorehq/ocppapi/openapi"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc"
@@ -65,6 +68,9 @@ func newREST(
 		command201.RegisterCommandServiceHandler,
 		data201.RegisterDataServiceHandler,
 		events201.RegisterEventsServiceHandler,
+		command21.RegisterCommandServiceHandler,
+		data21.RegisterDataServiceHandler,
+		events21.RegisterEventsServiceHandler,
 	} {
 		err := register(ctx, mux, conn)
 		if err != nil {

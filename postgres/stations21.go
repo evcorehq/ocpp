@@ -1,0 +1,377 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/evcorehq/ocpp/postgres/gen"
+	"github.com/evcorehq/ocpp21/chargingstation"
+	"github.com/evcorehq/ocpp21/devicemodel"
+	"github.com/evcorehq/ocpp21/events"
+	"github.com/evcorehq/ocpp21/grpc/data"
+	"github.com/evcorehq/ocpp21/session"
+	"github.com/evcorehq/ocpp21/store"
+	"github.com/evcorehq/ocpp21j"
+	"github.com/evcorehq/ocpp21messages/bootnotification"
+	"github.com/evcorehq/ocpp21messages/metervalues"
+	"github.com/evcorehq/ocpp21messages/statusnotification"
+	types "github.com/evcorehq/ocpp21types"
+)
+
+// Store21 is the store port of the OCPP 2.1 engine, and the reader of its
+// Data API. It uses the tables of [Store16] (docs/adr/0027), and the tables
+// transaction_event and device_variable. Build it with [NewStore21]. It is
+// safe for concurrent use.
+//
+// It keeps each message as the Charging Station reported it, and builds an
+// aggregate again from its messages. PostgreSQL keeps the time of receipt to
+// the microsecond. It saves the events of a change with the change, in the
+// table event, where [EventLog21] reads them.
+type Store21 struct {
+	database *sql.DB
+}
+
+var (
+	_ store.Store = (*Store21)(nil)
+	_ data.Reader = (*Store21)(nil)
+)
+
+// NewStore21 returns the store of the OCPP 2.1 engine on database.
+func NewStore21(database *sql.DB) *Store21 {
+	return &Store21{database: database}
+}
+
+// ChargingStation implements [store.Store].
+func (s *Store21) ChargingStation(
+	ctx context.Context,
+	identity ocpp21j.ChargingStationIdentity,
+) (chargingstation.ChargingStation, error) {
+	queries := gen.New(s.database)
+
+	row, err := queries.GetStationState(ctx, gen.GetStationStateParams{
+		Identity:    identity.Value(),
+		Subprotocol: session.Subprotocol,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return chargingstation.ChargingStation{}, fmt.Errorf(
+			"postgres: charging station %q: %w", identity, store.ErrNotFound,
+		)
+	}
+
+	if err != nil {
+		return chargingstation.ChargingStation{}, fmt.Errorf(
+			"postgres: get station state: %w", err,
+		)
+	}
+
+	station, err := bootedStation21(row)
+	if err != nil {
+		return chargingstation.ChargingStation{}, err
+	}
+
+	return withConnectors21(ctx, queries, station)
+}
+
+// SaveChargingStation implements [store.Store].
+func (s *Store21) SaveChargingStation(
+	ctx context.Context,
+	station chargingstation.ChargingStation,
+	saved ...events.Record,
+) error {
+	state, err := toStationState21(station)
+	if err != nil {
+		return err
+	}
+
+	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+		err := queries.PutStationState(ctx, state)
+		if err != nil {
+			return fmt.Errorf("postgres: put station state: %w", err)
+		}
+
+		err = putConnectors21(ctx, queries, station)
+		if err != nil {
+			return err
+		}
+
+		return addEvents(ctx, queries, saved, encodeEvent21)
+	})
+}
+
+// SaveReport implements [store.Store].
+func (s *Store21) SaveReport(
+	ctx context.Context,
+	station ocpp21j.ChargingStationIdentity,
+	reports []types.ReportDataType,
+	saved ...events.Record,
+) error {
+	// The model keeps the last of two reports about one variable.
+	var model devicemodel.Model
+
+	variables, err := encodeVariables21(
+		model.Report(reports...).Variables("", len(reports)),
+	)
+	if err != nil {
+		return err
+	}
+
+	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+		err := queries.PutVariables(ctx, gen.PutVariablesParams{
+			Identity:    station.Value(),
+			Subprotocol: session.Subprotocol,
+			Variables:   variables,
+		})
+		if err != nil {
+			return fmt.Errorf("postgres: put variables: %w", err)
+		}
+
+		return addEvents(ctx, queries, saved, encodeEvent21)
+	})
+}
+
+// SaveEvents implements [store.Store].
+func (s *Store21) SaveEvents(
+	ctx context.Context,
+	saved ...events.Record,
+) error {
+	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+		return addEvents(ctx, queries, saved, encodeEvent21)
+	})
+}
+
+// Variables implements [data.Reader].
+func (s *Store21) Variables(
+	ctx context.Context,
+	station ocpp21j.ChargingStationIdentity,
+	after devicemodel.Key,
+	limit int,
+) ([]types.ReportDataType, error) {
+	rows, err := gen.New(s.database).ListVariables(
+		ctx, gen.ListVariablesParams{
+			Identity:    station.Value(),
+			Subprotocol: session.Subprotocol,
+			AfterKey:    string(after),
+			MaxCount:    int32(limit), //nolint:gosec // a page size
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list variables: %w", err)
+	}
+
+	return decodeVariables21(rows)
+}
+
+// toStationState21 returns the row of the boot of station.
+func toStationState21(
+	station chargingstation.ChargingStation,
+) (gen.PutStationStateParams, error) {
+	boot := json.RawMessage(noMessage)
+
+	if request, booted := station.LastBoot(); booted {
+		encoded, err := encode21(request)
+		if err != nil {
+			return gen.PutStationStateParams{}, err
+		}
+
+		boot = encoded
+	}
+
+	triggered, err := json.Marshal(
+		append([]ocpp21j.Action{}, station.Triggered()...),
+	)
+	if err != nil {
+		return gen.PutStationStateParams{}, fmt.Errorf(
+			"postgres: encode triggers: %w", err,
+		)
+	}
+
+	return gen.PutStationStateParams{
+		Identity:           station.Identity().Value(),
+		Subprotocol:        session.Subprotocol,
+		RegistrationStatus: string(station.RegistrationStatus()),
+		BootRequest:        boot,
+		Triggered:          triggered,
+	}, nil
+}
+
+// putConnectors21 stores the last report of each connector and the meter
+// values of each EVSE.
+func putConnectors21(
+	ctx context.Context,
+	queries *gen.Queries,
+	station chargingstation.ChargingStation,
+) error {
+	for _, report := range station.Statuses() {
+		err := putStatus21(ctx, queries, station.Identity(), report)
+		if err != nil {
+			return err
+		}
+	}
+
+	for _, request := range station.MeterValues() {
+		err := putMeterValues21(ctx, queries, station.Identity(), request)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func putStatus21(
+	ctx context.Context,
+	queries *gen.Queries,
+	station ocpp21j.ChargingStationIdentity,
+	report chargingstation.StatusReport,
+) error {
+	request, err := encode21(report.Request)
+	if err != nil {
+		return err
+	}
+
+	err = queries.PutConnectorStatus(ctx, gen.PutConnectorStatusParams{
+		Identity:    station.Value(),
+		Subprotocol: session.Subprotocol,
+		EvseID:      report.Request.EvseId().Value(),
+		ConnectorID: report.Request.ConnectorId().Value(),
+		Request:     request,
+		ReceivedAt:  report.ReceivedAt,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: put connector status: %w", err)
+	}
+
+	return nil
+}
+
+func putMeterValues21(
+	ctx context.Context,
+	queries *gen.Queries,
+	station ocpp21j.ChargingStationIdentity,
+	request metervalues.Request,
+) error {
+	encoded, err := encode21(request)
+	if err != nil {
+		return err
+	}
+
+	err = queries.PutConnectorMeterValue(ctx, gen.PutConnectorMeterValueParams{
+		Identity:    station.Value(),
+		Subprotocol: session.Subprotocol,
+		EvseID:      request.EvseId().Value(),
+		ConnectorID: noConnector,
+		Request:     encoded,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: put meter values: %w", err)
+	}
+
+	return nil
+}
+
+// bootedStation21 returns the Charging Station of row with its last boot, and
+// without its connectors.
+func bootedStation21(
+	row gen.GetStationStateRow,
+) (chargingstation.ChargingStation, error) {
+	identity, err := ocpp21j.NewChargingStationIdentity(row.Identity)
+	if err != nil {
+		return chargingstation.ChargingStation{}, fmt.Errorf(
+			"postgres: station state: %w", err,
+		)
+	}
+
+	station := chargingstation.New(identity)
+
+	if string(row.BootRequest) != noMessage {
+		station, err = withBoot21(station, row)
+		if err != nil {
+			return chargingstation.ChargingStation{}, err
+		}
+	}
+
+	var triggered []ocpp21j.Action
+
+	err = json.Unmarshal(row.Triggered, &triggered)
+	if err != nil {
+		return chargingstation.ChargingStation{}, fmt.Errorf(
+			"postgres: decode triggers: %w", err,
+		)
+	}
+
+	for _, action := range triggered {
+		station = station.Trigger(action)
+	}
+
+	return station, nil
+}
+
+func withBoot21(
+	station chargingstation.ChargingStation,
+	row gen.GetStationStateRow,
+) (chargingstation.ChargingStation, error) {
+	request, err := decode21[bootnotification.Request](row.BootRequest)
+	if err != nil {
+		return station, err
+	}
+
+	booted, err := station.Boot(
+		request, types.RegistrationStatusEnumType(row.RegistrationStatus),
+	)
+	if err != nil {
+		return station, fmt.Errorf("postgres: station state: %w", err)
+	}
+
+	return booted, nil
+}
+
+// withConnectors21 returns station with its stored status reports and meter
+// values.
+func withConnectors21(
+	ctx context.Context,
+	queries *gen.Queries,
+	station chargingstation.ChargingStation,
+) (chargingstation.ChargingStation, error) {
+	statuses, err := queries.ListConnectorStatuses(
+		ctx, gen.ListConnectorStatusesParams{
+			Identity:    station.Identity().Value(),
+			Subprotocol: session.Subprotocol,
+		},
+	)
+	if err != nil {
+		return station, fmt.Errorf("postgres: list statuses: %w", err)
+	}
+
+	for _, row := range statuses {
+		request, err := decode21[statusnotification.Request](row.Request)
+		if err != nil {
+			return station, err
+		}
+
+		station = station.ReportStatus(request, row.ReceivedAt)
+	}
+
+	values, err := queries.ListConnectorMeterValues(
+		ctx, gen.ListConnectorMeterValuesParams{
+			Identity:    station.Identity().Value(),
+			Subprotocol: session.Subprotocol,
+		},
+	)
+	if err != nil {
+		return station, fmt.Errorf("postgres: list meter values: %w", err)
+	}
+
+	requests, err := decodeAll21[metervalues.Request](values)
+	if err != nil {
+		return station, err
+	}
+
+	for _, request := range requests {
+		station = station.RecordMeterValues(request)
+	}
+
+	return station, nil
+}

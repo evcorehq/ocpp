@@ -11,9 +11,11 @@ import (
 	"github.com/evcorehq/ocpp/postgres/gen"
 	session16 "github.com/evcorehq/ocpp16/session"
 	session201 "github.com/evcorehq/ocpp201/session"
+	session21 "github.com/evcorehq/ocpp21/session"
 	events16 "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppapi/ocpp16/types"
 	events201 "github.com/evcorehq/ocppapi/ocpp201/events"
+	events21 "github.com/evcorehq/ocppapi/ocpp21/events"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -44,9 +46,9 @@ func newPseudonym() string {
 }
 
 // anonymizer takes the personal data out of the history of one station. An
-// idTag, or an idToken of OCPP 2.0.1, gets the same pseudonym in every row, so
-// the transactions of one driver still belong together. The pseudonyms are
-// random, and nothing keeps their list.
+// idTag, or an idToken of OCPP 2.0.1 and 2.1, gets the same pseudonym in every
+// row, so the transactions of one driver still belong together. The
+// pseudonyms are random, and nothing keeps their list.
 type anonymizer struct {
 	queries *gen.Queries
 	station string
@@ -54,7 +56,7 @@ type anonymizer struct {
 }
 
 // anonymize takes the personal data out of the history that carries the
-// pseudonym. It knows the messages of OCPP 1.6 and OCPP 2.0.1.
+// pseudonym. It knows the messages of OCPP 1.6, 2.0.1 and 2.1.
 func anonymize(
 	ctx context.Context,
 	queries *gen.Queries,
@@ -67,7 +69,7 @@ func anonymize(
 	for _, step := range []func(context.Context) error{
 		work.boot, work.statuses, work.connectorValues,
 		work.transactions, work.transactionValues, work.transactionEvents,
-		work.events16, work.events201,
+		work.events16, work.events201, work.events21,
 	} {
 		err := step(ctx)
 		if err != nil {
@@ -253,7 +255,7 @@ func (a anonymizer) transactionValues(ctx context.Context) error {
 	return nil
 }
 
-// transactionEvents cleans the Updated events of OCPP 2.0.1.
+// transactionEvents cleans the Updated events of OCPP 2.0.1 and 2.1.
 func (a anonymizer) transactionEvents(ctx context.Context) error {
 	next := gen.ListTransactionEventsParams{
 		IdentityKey: a.station, AfterPosition: newestTransaction,
@@ -321,6 +323,12 @@ func (a anonymizer) events16(ctx context.Context) error {
 func (a anonymizer) events201(ctx context.Context) error {
 	return a.events(ctx, session201.Subprotocol, func() proto.Message {
 		return new(events201.Event)
+	})
+}
+
+func (a anonymizer) events21(ctx context.Context) error {
+	return a.events(ctx, session21.Subprotocol, func() proto.Message {
+		return new(events21.Event)
 	})
 }
 
@@ -447,7 +455,7 @@ func (a anonymizer) cleanField(message map[string]any, name string, field any) {
 		a.cleanToken(message, name, field)
 	case "chargeBoxSerialNumber", "chargePointSerialNumber", "iccid", "imsi",
 		"meterSerialNumber", "info", "vendorErrorCode",
-		// OCPP 2.0.1
+		// OCPP 2.0.1 and 2.1
 		"serialNumber", "signedMeterValue", "customData":
 		delete(message, name)
 	default:
@@ -455,8 +463,8 @@ func (a anonymizer) cleanField(message map[string]any, name string, field any) {
 	}
 }
 
-// cleanToken gives a token its pseudonym. In OCPP 2.0.1 an idToken is an
-// object that holds the token under the same name.
+// cleanToken gives a token its pseudonym. In OCPP 2.0.1 and 2.1 an idToken is
+// an object that holds the token under the same name.
 func (a anonymizer) cleanToken(
 	message map[string]any,
 	name string,
@@ -531,7 +539,7 @@ func (a anonymizer) cleanText(
 		message.Set(field, protoreflect.ValueOfString(a.idTag(text)))
 	case "subprotocol", "charge_point_model", "charge_point_vendor",
 		"firmware_version", "meter_type", "vendor_id", "message_id", "type",
-		// OCPP 2.0.1
+		// OCPP 2.0.1 and 2.1
 		"model", "vendor_name", "transaction_id", "name", "instance", "unit",
 		"reason_code", "tech_code":
 	case "value":

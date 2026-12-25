@@ -61,7 +61,7 @@ type report struct {
 
 // variable is one item of the query PutVariables.
 type variable struct {
-	Key    devicemodel.Key `json:"key"`
+	Key    string          `json:"key"`
 	Report json.RawMessage `json:"report"`
 }
 
@@ -97,7 +97,8 @@ func encodeVariables201(
 	list := make([]variable, len(reports))
 	for index, given := range reports {
 		list[index] = variable{
-			Key: devicemodel.KeyOf(given), Report: message.ReportData[index],
+			Key:    string(devicemodel.KeyOf(given)),
+			Report: message.ReportData[index],
 		}
 	}
 
