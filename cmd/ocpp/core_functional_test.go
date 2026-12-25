@@ -178,6 +178,7 @@ func (fix fixture) create(t *testing.T, profile int32) string {
 			SecurityProfile:    profile,
 			AuthorizationKey:   nil,
 			CertificateSubject: nil,
+			BasicAuthPassword:  nil,
 		},
 	)
 	if err != nil {

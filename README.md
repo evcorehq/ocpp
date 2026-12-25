@@ -114,6 +114,13 @@ ChangeConfiguration.req of `AuthorizationKey` or `SecurityProfile` changes the
 password or the profile when the station accepts it (OCPP 1.6 Security
 Whitepaper, A01 and A05).
 
+The password that the core makes is one of OCPP 1.6: 16 to 20 bytes, in
+hexadecimal digits. The password of an OCPP 2.0.1 station is a text of 16 to
+64 characters. Give it in `basic_auth_password`. A SetVariablesRequest of
+`SecurityCtrlr.BasicAuthPassword` changes it, and a SetNetworkProfileRequest
+with a higher `securityProfile` changes the profile (OCPP 2.0.1 Part 2, A01
+and A05).
+
 For profile 3 the station has a certificate in place of a password, and the
 gateway needs `OCPP_STATION_CA_FILE`. `CreateStation` or
 `SetCertificateSubject` gives the serial number of the station and the name of

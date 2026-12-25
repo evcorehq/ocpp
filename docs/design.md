@@ -344,9 +344,10 @@ The core keeps the password of a station only as a salted PBKDF2 hash. A new
 password is in clear text in two places, each for a short time:
 
 - `queue_message`, in the Connect message of the station and in the
-  ChangeConfiguration.req that carries it, until the message is handled.
-- `station_session`, in the same ChangeConfiguration.req, until the station
-  answers or its connection ends.
+  ChangeConfiguration.req or SetVariablesRequest that carries it, until the
+  message is handled.
+- `station_session`, in the same request, until the station answers or its
+  connection ends.
 
 A new password or profile that was sent to the station is an open change. Until
 the station answers, both passwords are right, because the answer can get lost.

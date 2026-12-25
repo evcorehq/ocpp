@@ -40,6 +40,11 @@ with the section names of Conventional Changelog. The project follows
   in the tables of the shared data model (ADR 0027). Migration 0008 adds the
   device model and the events of a transaction. `DeleteStation` takes the
   personal data out of them, and removes the device model.
+- Passwords of OCPP 2.0.1: `CreateStation` and `SetAuthorizationKey` take
+  `basic_auth_password`, a text of 16 to 64 characters (Part 2, A00.FR.205).
+  A SetVariablesRequest of `SecurityCtrlr.BasicAuthPassword` changes the
+  password, and a SetNetworkProfileRequest with a higher security profile
+  changes the profile (A01 and A05).
 - Certificate renewal of OCPP 1.6 (Security Whitepaper, use cases A02 and
   A03). The Command service, REST and MCP send CertificateSigned and
   ExtendedTriggerMessage. SignCertificate goes to the CSMS through the Decider

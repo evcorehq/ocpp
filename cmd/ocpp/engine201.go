@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/link"
+	"github.com/evcorehq/ocpp201/credentials"
 	"github.com/evcorehq/ocpp201/decider"
 	"github.com/evcorehq/ocpp201/dispatch"
 	domain "github.com/evcorehq/ocpp201/events"
@@ -62,13 +63,19 @@ type services201 struct {
 // through server.
 func newServices201(config coreConfig, server *link.Server) *services201 {
 	ports := config.OCPP201
+	changes := credentials201{
+		changes: credentialChanges{stations: config.Stations},
+	}
 
 	runner := session.New(session.Config{
-		Store:    config.Sessions,
-		Sender:   sender201{server: server},
-		Handle:   handle201(ports.Store, ports.Decider),
-		Sending:  dispatcher201(ports.Store, ports.Decider, nil).Sending,
-		Answered: nil,
+		Store:  config.Sessions,
+		Sender: sender201{server: server},
+		Handle: handle201(ports.Store, ports.Decider),
+		Sending: bothSending(
+			credentials.Sending(changes),
+			dispatcher201(ports.Store, ports.Decider, nil).Sending,
+		),
+		Answered: credentials.Answered(changes),
 		Lock:     config.Queue.LockStation,
 		Timeout:  ocppcore.ResponseTimeout,
 		Now:      nil,
@@ -96,6 +103,23 @@ func (s *services201) register(
 	eventspb.RegisterEventsServiceServer(server, events.NewServer(
 		openLog[*eventspb.Event]{log: s.config.Events, stopped: stopped},
 	))
+}
+
+// bothSending shows a CALL to first, then to second. An error of first ends
+// it.
+func bothSending(first, second session.SendingFunc) session.SendingFunc {
+	return func(
+		ctx context.Context,
+		station ocpp201j.ChargingStationIdentity,
+		call ocpp201j.Call,
+	) error {
+		err := first(ctx, station, call)
+		if err != nil {
+			return err
+		}
+
+		return second(ctx, station, call)
+	}
 }
 
 func dispatcher201(
@@ -263,8 +287,9 @@ type caller201 struct {
 
 // Call maps the errors of the session to the ones of the Command service: no
 // open connection gives command.ErrNotConnected (Unavailable), no answer in
-// time gives command.ErrNoAnswer (DeadlineExceeded). The error of ctx passes
-// as it is.
+// time gives command.ErrNoAnswer (DeadlineExceeded), a password or profile
+// that may not be sent gives command.ErrInvalidCall (InvalidArgument). The
+// error of ctx passes as it is.
 //
 //nolint:ireturn // The answer is a CallResult or a CallError.
 func (c caller201) Call(
@@ -277,6 +302,8 @@ func (c caller201) Call(
 	switch {
 	case errors.Is(err, session.ErrOffline):
 		return nil, fmt.Errorf(wrapRunner, command.ErrNotConnected, err)
+	case errors.Is(err, credentials.ErrInvalidValue):
+		return nil, fmt.Errorf(wrapRunner, command.ErrInvalidCall, err)
 	case errors.Is(err, session.ErrNoAnswer):
 		return nil, fmt.Errorf(wrapRunner, command.ErrNoAnswer, err)
 	case err != nil:
