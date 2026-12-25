@@ -29,6 +29,8 @@ const (
 	// first and latest are the versions of the two files.
 	first  = 1
 	latest = 2
+	// pollInterval is the time between two looks at a running migration.
+	pollInterval = 10 * time.Millisecond
 	// regularFile is the mode of a plain file.
 	regularFile fs.FileMode = 0
 
@@ -227,23 +229,46 @@ func TestUp_ConcurrentRunnersApplyOnce(t *testing.T) {
 func TestUp_StopsBetweenMigrations(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
 	database := testdb.Pool(t)
+
+	go func() {
+		defer cancel()
+
+		waitForSleep(ctx, database)
+	}()
+
 	slow := files(map[string]string{
 		createFile: createThing + "; SELECT pg_sleep(2)",
 		insertFile: insertThing,
 	})
 
 	err := migrate.Up(ctx, database, source, slow)
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("Up: error %v, want context.DeadlineExceeded", err)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Up: error %v, want context.Canceled", err)
 	}
 
 	want := state{things: noRow, version: first, dirty: false}
 	if got := stateOf(t, database); got != want {
 		t.Errorf(wantState, got, want)
+	}
+}
+
+// waitForSleep returns when a migration of database runs pg_sleep, or when
+// ctx ends.
+func waitForSleep(ctx context.Context, database *sql.DB) {
+	for sleeping := false; !sleeping; {
+		err := database.QueryRowContext(ctx, `SELECT EXISTS (
+			SELECT FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event = 'PgSleep')`,
+		).Scan(&sleeping)
+		if err != nil {
+			return
+		}
+
+		time.Sleep(pollInterval)
 	}
 }
 
