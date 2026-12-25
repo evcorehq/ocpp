@@ -52,12 +52,16 @@ with the section names of Conventional Changelog. The project follows
   in the tables of the shared data model (ADR 0027). Migration 0008 adds the
   device model and the events of a transaction. `DeleteStation` takes the
   personal data out of them, and removes the device model.
-- OCPP 2.1, with the messages that OCPP 2.0.1 uses in Core and Advanced
-  Security. The core serves the OCPP 2.1 Command, Data and Events services, and
-  asks the Decider of the CSMS for this version too. `postgres.Store21` and
-  `postgres.EventLog21` use the tables of OCPP 2.0.1. The rules for the
-  password, the certificate and the registration status are those of OCPP
-  2.0.1. A CALLRESULT that breaks the spec gets a CALLRESULTERROR.
+- OCPP 2.1, with the messages of every certification profile. The core serves
+  the OCPP 2.1 Command, Data and Events services, and asks the Decider of the
+  CSMS for this version too. `postgres.Store21` and `postgres.EventLog21` use
+  the tables of OCPP 2.0.1. The rules for the password, the certificate and
+  the registration status are those of OCPP 2.0.1. A CALLRESULT that breaks
+  the spec gets a CALLRESULTERROR. A SEND message (NotifyPeriodicEventStream)
+  is an event of the Events API; the core logs and drops one that breaks the
+  spec. A password in SetNetworkProfile takes effect when the station connects
+  with it (B09.FR.18). `DeleteStation` also takes the names and addresses of
+  settlements out of the events.
 - The core closes the connection of an OCPP 2.0.1 station with security
   profile 3 whose BootNotificationRequest holds another serial number than its
   certificate (Part 2, B01.FR.11 and B01.FR.12). A version engine closes a

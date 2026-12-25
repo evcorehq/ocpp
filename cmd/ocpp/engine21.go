@@ -73,6 +73,7 @@ func newServices21(config coreConfig, server *link.Server) *services21 {
 		Handle: checkingSerialNumber21(
 			config.Stations, handle21(ports.Store, ports.Decider),
 		),
+		HandleSend: handleSend21(ports.Store, config.Logger),
 		Sending: bothSending21(
 			dispatcher21(ports.Store, ports.Decider, nil).Sending,
 			credentials.Sending(changes),
@@ -147,6 +148,34 @@ func handle21(kept store.Store, decide decider.Decider) session.HandleFunc {
 		return dispatcher21(kept, decide, func() time.Time {
 			return receivedAt
 		}).HandleCall(ctx, station, call)
+	}
+}
+
+// handleSend21 takes the SEND messages of OCPP 2.1 Charging Stations. One that
+// breaks the spec is logged and dropped: a SEND message gets no answer (Part 4,
+// section 4.2.4).
+func handleSend21(kept store.Store, logger *slog.Logger) session.SendFunc {
+	return func(
+		ctx context.Context,
+		station ocpp21j.ChargingStationIdentity,
+		message ocpp21j.Send,
+		receivedAt time.Time,
+	) error {
+		err := dispatcher21(kept, nil, func() time.Time {
+			return receivedAt
+		}).HandleSend(ctx, station, message)
+
+		_, isFault := errors.AsType[*ocpp21j.PayloadError](err)
+		if isFault || errors.Is(err, dispatch.ErrSendRefused) {
+			logger.WarnContext(ctx, "SEND message dropped",
+				slog.String("station_id", station.Value()),
+				slog.Any(errorKey, err),
+			)
+
+			return nil
+		}
+
+		return err //nolint:wrapcheck // Dispatcher names its faults.
 	}
 }
 

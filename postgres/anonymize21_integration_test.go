@@ -34,6 +34,18 @@ func personalMessages21() map[ocpp21j.Action]string {
 			"timestamp":"2026-12-25T10:00:00Z","techInfo":"secret"}`,
 		ocpp21j.ActionNotifyCustomerInformation: `{"data":"secret",
 			"seqNo":0,"generatedAt":"2026-12-25T10:00:00Z","requestId":1}`,
+		ocpp21j.ActionNotifySettlement: `{"pspRef":"secret",
+			"status":"Settled","settlementAmount":9,
+			"settlementTime":"2026-12-25T10:00:00Z","receiptId":"secret",
+			"receiptUrl":"https://example.com/secret",
+			"vatCompany":{"name":"secret","address1":"secret",
+			"city":"secret","country":"secret"},"vatNumber":"secret"}`,
+		ocpp21j.ActionBatterySwap: `{"eventType":"BatteryIn","requestId":1,
+			"idToken":{"idToken":"DRIVER-7","type":"Central"},
+			"batteryData":[{"evseId":1,"serialNumber":"secret","soC":9,
+			"soH":9}]}`,
+		ocpp21j.ActionNotifyPeriodicEventStream: `{"id":1,"pending":0,
+			"basetime":"2026-12-25T10:00:00Z","data":[{"t":0,"v":"secret"}]}`,
 	}
 }
 
