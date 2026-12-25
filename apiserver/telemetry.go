@@ -38,6 +38,9 @@ const (
 type Telemetry struct {
 	Tracers trace.TracerProvider
 	Meters  metric.MeterProvider
+	// Payloads adds each request and answer to its span. Passwords, tokens and
+	// keys show as "***" (docs/adr/0038).
+	Payloads bool
 }
 
 // orNone returns t with a provider that records nothing in place of nil.

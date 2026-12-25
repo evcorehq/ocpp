@@ -57,7 +57,9 @@ func New(
 ) (*Server, error) {
 	access := newAuthenticator(token)
 	telemetry = telemetry.orNone()
-	calls := rpctelemetry.New(telemetry.Tracers, telemetry.Meters)
+	calls := rpctelemetry.New(
+		telemetry.Tracers, telemetry.Meters, telemetry.Payloads,
+	)
 	server := grpc.NewServer(
 		grpc.ChainUnaryInterceptor(
 			calls.UnaryServer(access.holds), access.unary,

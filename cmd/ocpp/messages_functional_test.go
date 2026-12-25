@@ -90,7 +90,8 @@ func (r recording) providers() apiserver.Telemetry {
 		Tracers: sdktrace.NewTracerProvider(
 			sdktrace.WithSpanProcessor(r.spans),
 		),
-		Meters: sdkmetric.NewMeterProvider(sdkmetric.WithReader(r.reader)),
+		Payloads: false,
+		Meters:   sdkmetric.NewMeterProvider(sdkmetric.WithReader(r.reader)),
 	}
 }
 
@@ -416,8 +417,9 @@ func checkFailure(
 		record.providers(), record.logger(), ocpp16, failures,
 	).send(t.Context(), message{
 		stationID: stationID, action: "Reset", messageID: "r1", known: true,
+		payload: nil,
 	}, func(context.Context) reply {
-		return reply{err: err, code: "", description: ""}
+		return reply{err: err, code: "", description: "", payload: nil}
 	})
 
 	got := record.series(t, ocpp16)
@@ -430,5 +432,43 @@ func checkFailure(
 		!strings.Contains(logs, fmt.Sprintf(`"error":%q`, logged)) ||
 		strings.Contains(logs, valueInError) {
 		t.Errorf("log = %s, want the error %s", logs, logged)
+	}
+}
+
+// The span of a command holds its payload and its answer only when the operator
+// asks for it, and never the password.
+func TestMessages_Payloads(t *testing.T) {
+	t.Parallel()
+
+	for _, payloads := range []bool{true, false} {
+		record := newRecording()
+		providers := record.providers()
+		providers.Payloads = payloads
+
+		newMessages(
+			providers, record.logger(), ocpp16, commandErrors{
+				offline: nil, noAnswer: nil, invalid: nil, notAccepted: nil,
+			},
+		).send(t.Context(), message{
+			stationID: stationID, action: "ChangeConfiguration",
+			messageID: "c1", known: true,
+			payload: []byte(`{"key":"AuthorizationKey","value":"` +
+				valueInError + `"}`),
+		}, func(context.Context) reply {
+			return reply{
+				err: nil, code: "", description: "",
+				payload: []byte(resetAccepted),
+			}
+		})
+
+		got := record.named(t, "call ChangeConfiguration").Attributes()
+		for _, want := range []attribute.KeyValue{
+			requestAttr.String(`{"key":"AuthorizationKey","value":"***"}`),
+			responseAttr.String(resetAccepted),
+		} {
+			if slices.Contains(got, want) != payloads {
+				t.Errorf("payloads %v: attributes = %v", payloads, got)
+			}
+		}
 	}
 }

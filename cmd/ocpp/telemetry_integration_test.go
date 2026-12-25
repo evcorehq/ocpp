@@ -38,6 +38,7 @@ const (
 	bootTrace       = "4bf92f3577b34da6a3ce929d0e0e4736"
 	bootTraceparent = "00-" + bootTrace + "-00f067aa0ba902b7-01"
 	telemetryNode   = "gateway-1"
+	endpointSetting = "OCPP_TELEMETRY_ENDPOINT"
 
 	// secretTag and secretPassword must appear in no span, metric or log.
 	secretTag = "SECRETTAG01"
@@ -310,9 +311,9 @@ func TestRun_Telemetry(t *testing.T) {
 	defer server.Close()
 
 	stop := startRun(t, database, map[string]string{
-		"OCPP_DECIDER_ADDRESS":    startCSMS(t, csms),
-		"OCPP_TELEMETRY_ENDPOINT": server.URL,
-		"OCPP_LOG_LEVEL":          "debug",
+		"OCPP_DECIDER_ADDRESS": startCSMS(t, csms),
+		endpointSetting:        server.URL,
+		"OCPP_LOG_LEVEL":       "debug",
 	})
 
 	bootAndAuthorize(t, database)
@@ -333,6 +334,52 @@ func TestRun_Telemetry(t *testing.T) {
 		if strings.Contains(logs+collector.all.String(), secret) {
 			t.Errorf("the telemetry holds %q", secret)
 		}
+	}
+}
+
+// With the setting, the traces hold the payloads and the arguments of the
+// queries. The password that a CSMS sets, and the one that a station sends,
+// stay out. So does everything from the log.
+func TestRun_TelemetryPayloads(t *testing.T) {
+	t.Parallel()
+
+	database := testdb.Pool(t)
+	collector := &otlpCollector{
+		spans: map[string][]string{}, all: bytes.Buffer{}, mu: sync.Mutex{},
+	}
+
+	server := httptest.NewServer(collector)
+	defer server.Close()
+
+	stop := startRun(t, database, map[string]string{
+		endpointSetting:           server.URL,
+		"OCPP_TELEMETRY_PAYLOADS": "true",
+		"OCPP_LOG_LEVEL":          "debug",
+	})
+
+	bootAndAuthorize(t, database)
+
+	logs := stop()
+
+	collector.mu.Lock()
+	defer collector.mu.Unlock()
+
+	sent := collector.all.String()
+	for _, want := range []string{
+		`{"idTag":"` + secretTag + `"}`, "db.query.parameter.0",
+	} {
+		if !strings.Contains(sent, want) {
+			t.Errorf("the traces have no %s", want)
+		}
+	}
+
+	if strings.Contains(sent+logs, secretPassword) {
+		t.Error("the telemetry holds the password")
+	}
+
+	if strings.Contains(logs, secretTag) ||
+		!strings.Contains(logs, "the traces hold payloads") {
+		t.Errorf("log = %s, want the warning and no idTag", logs)
 	}
 }
 
@@ -380,7 +427,7 @@ func TestRun_CollectorAway(t *testing.T) {
 
 	database := testdb.Pool(t)
 	stop := startRun(t, database, map[string]string{
-		"OCPP_TELEMETRY_ENDPOINT": "http://127.0.0.1:1",
+		endpointSetting: "http://127.0.0.1:1",
 	})
 
 	bootAndAuthorize(t, database)

@@ -317,7 +317,10 @@ func TestHandleSend21(t *testing.T) {
 	kept, now := memstore.New(), time.Now()
 	valid := send21(t, ocpp21j.ActionNotifyPeriodicEventStream, streamData21)
 	record := newRecording()
-	messages := record21(record.providers(), record.logger())
+	providers := record.providers()
+	providers.Payloads = true
+
+	messages := record21(providers, record.logger())
 	take := handleSend21(kept, messages)
 
 	for _, message := range []ocpp21j.Send{
@@ -368,6 +371,10 @@ func checkSends(t *testing.T, record recording) {
 	}
 
 	dropped := record.named(t, "take Heartbeat")
+	if !slices.Contains(dropped.Attributes(), requestAttr.String(noFields21)) {
+		t.Errorf("attributes = %v, want the payload", dropped.Attributes())
+	}
+
 	if dropped.Status().Code != otelcodes.Error {
 		t.Errorf("status = %v, want Error for one dropped", dropped.Status())
 	}

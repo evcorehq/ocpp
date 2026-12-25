@@ -67,6 +67,9 @@ collector, the same lines go there too.
 
 ### What never goes into telemetry
 
+[ADR 0038](0038-payloads-in-traces.md) adds a setting for payloads and query
+arguments in the traces. Without it, this list holds.
+
 - Payloads, idTags, meter values and configuration values.
 - Passwords, tokens, the Authorization header and certificates.
 - The arguments of a query. A failed query shows its SQLSTATE only.
@@ -74,7 +77,7 @@ collector, the same lines go there too.
 
 ### Settings
 
-There is no new setting. `OCPP_TELEMETRY_ENDPOINT` is the base URL of an
+This decision adds no setting. `OCPP_TELEMETRY_ENDPOINT` is the base URL of an
 OTLP/HTTP collector, for example `http://localhost:4318`. Empty: nothing is
 sent.
 

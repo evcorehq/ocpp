@@ -2,8 +2,9 @@
 // duration for each call (docs/adr/0037). The API server uses the server side,
 // and the Decider client the client side.
 //
-// No span holds a request, an answer or the text of an error: each can carry
-// data of a driver.
+// No span holds the text of an error, which can carry data of a driver. A span
+// holds the request and the answer only when the operator asks for it, with the
+// secrets masked (docs/adr/0038).
 package rpctelemetry
 
 import (
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp-gateway/traceparent"
+	"github.com/evcorehq/ocpp/internal/mask"
 	"go.opentelemetry.io/otel/attribute"
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
@@ -22,6 +24,8 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 // Key is the name of the metadata and of the HTTP header with the trace of
@@ -37,6 +41,9 @@ const (
 	methodKey attribute.Key = "rpc.method"
 	statusKey attribute.Key = "rpc.response.status_code"
 
+	requestKey attribute.Key = "ocpp.rpc.request"
+	answerKey  attribute.Key = "ocpp.rpc.response"
+
 	grpcSystem = "grpc"
 )
 
@@ -45,12 +52,16 @@ type Recorder struct {
 	tracer trace.Tracer
 	served metric.Float64Histogram
 	called metric.Float64Histogram
+	// payloads adds each request and answer to its span.
+	payloads bool
 }
 
-// New returns a Recorder on the providers of the program.
+// New returns a Recorder on the providers of the program. With payloads, each
+// span holds the request and the answer, with their secrets masked.
 func New(
 	tracers trace.TracerProvider,
 	meters metric.MeterProvider,
+	payloads bool,
 ) *Recorder {
 	meter := meters.Meter(scope)
 
@@ -70,6 +81,7 @@ func New(
 
 	return &Recorder{
 		tracer: tracers.Tracer(scope), served: served, called: called,
+		payloads: payloads,
 	}
 }
 
@@ -100,7 +112,13 @@ func (r *Recorder) UnaryServer(trusted Trusted) grpc.UnaryServerInterceptor {
 	) (any, error) {
 		ctx, call := r.serve(ctx, info.FullMethod, trusted)
 
+		r.payload(call, requestKey, request)
+
 		answer, err := next(ctx, request)
+		if err == nil {
+			r.payload(call, answerKey, answer)
+		}
+
 		call.end(err)
 
 		return answer, err
@@ -147,7 +165,13 @@ func (r *Recorder) UnaryClient(
 			ctx = metadata.AppendToOutgoingContext(ctx, Key, value)
 		}
 
+		r.payload(call, requestKey, request)
+
 		err := invoke(ctx, method, request, reply, conn, options...)
+		if err == nil {
+			r.payload(call, answerKey, reply)
+		}
+
 		call.end(err)
 
 		if err != nil {
@@ -156,6 +180,20 @@ func (r *Recorder) UnaryClient(
 
 		return err
 	}
+}
+
+// payload adds message to the span of call under key, if the operator asked for
+// it.
+func (r *Recorder) payload(call *call, key attribute.Key, message any) {
+	body, ok := message.(proto.Message)
+	if !r.payloads || call.span == nil || !ok {
+		return
+	}
+
+	// A message of the generated code always encodes.
+	data, _ := protojson.Marshal(body)
+
+	call.span.SetAttributes(key.String(mask.JSON(data)))
 }
 
 // serve starts the record of a call to this program.

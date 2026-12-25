@@ -381,11 +381,13 @@ program reads its settings from these environment variables.
 | Gateway node id                      | `OCPP_GATEWAY_ID`             | Gateway | No       | The name of this gateway node on the queue, sent as `gateway_id` in every gateway contract message. Default: the host name. |
 | Log level                            | `OCPP_LOG_LEVEL`              | Both    | No       | Operations only.                                                                                                            |
 | Telemetry endpoint                   | `OCPP_TELEMETRY_ENDPOINT`     | Both    | No       | OTLP/HTTP collector for traces, metrics and logs, for example `http://localhost:4318`. Empty: nothing is sent.              |
+| Payloads in the traces               | `OCPP_TELEMETRY_PAYLOADS`     | Core    | No       | `true` adds payloads, idTags and query arguments to the traces. Secrets show as `***`. Default: `false`.                    |
 
 `OCPP_GATEWAY_ID` comes from the gateway program (ocpp-gateway#2).
 [ADR 0028](adr/0028-gateway-node-id-setting.md) adds it to the closed list of
 ADR 0022. [ADR 0034](adr/0034-api-token-over-tls.md) adds the API token, the API
-certificate and the API key.
+certificate and the API key. [ADR 0038](adr/0038-payloads-in-traces.md) adds the
+switch for payloads in the traces.
 
 Values that the spec leaves to the CSMS are not settings. The heartbeat interval
 and the retry interval of BootNotification come from the Decider's answer. The
@@ -405,7 +407,8 @@ Both programs track everything they do with OpenTelemetry
 - A command of the CSMS continues the trace of the CSMS. The station's answer is
   a trace of its own, linked to the command.
 - Each log line of a message carries its trace id.
-- Telemetry never holds a payload, an idTag, a password or a query argument.
+- Telemetry never holds a password. It holds payloads, idTags and query
+  arguments only when `OCPP_TELEMETRY_PAYLOADS` is `true`.
 
 [telemetry.md](telemetry.md) is the guide for the operator.
 

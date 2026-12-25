@@ -76,6 +76,7 @@ func (m *messages) answered16(
 			action:    call.Action,
 			messageID: call.MessageId,
 			known:     true,
+			payload:   nil,
 		})
 
 		return next(ctx, identity, call, answer)
@@ -92,19 +93,23 @@ func message16(
 		action:    call.Action().String(),
 		messageID: call.UniqueId().String(),
 		known:     call.Action().IsValid(),
+		payload:   call.Payload(),
 	}
 }
 
 // reply16 returns what answer and err say about a CALL.
 func reply16(answer ocpp16j.Message, err error) reply {
-	refusal, ok := answer.(ocpp16j.CallError)
-	if !ok {
-		return reply{err: err, code: "", description: ""}
+	got := reply{err: err, code: "", description: "", payload: nil}
+
+	switch answer := answer.(type) {
+	case ocpp16j.CallResult:
+		got.payload = answer.Payload()
+	case ocpp16j.CallError:
+		got.code = answer.ErrorCode().String()
+		got.description = answer.ErrorDescription()
+		got.payload = answer.ErrorDetails()
+	default:
 	}
 
-	return reply{
-		err:         err,
-		code:        refusal.ErrorCode().String(),
-		description: refusal.ErrorDescription(),
-	}
+	return got
 }

@@ -715,6 +715,7 @@ func TestServe_StopsAtOnce(t *testing.T) {
 			APITLSKeyFile:     "",
 			DeciderAddress:    "",
 			TelemetryEndpoint: nil,
+			TelemetryPayloads: false,
 			LogLevel:          slog.LevelInfo,
 		}, slog.New(slog.DiscardHandler))
 		if err != nil {
