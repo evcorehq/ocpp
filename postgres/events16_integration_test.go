@@ -4,6 +4,7 @@ package postgres_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strconv"
 	"sync"
@@ -149,6 +150,31 @@ func TestEventLog16_ProgressReports(t *testing.T) {
 	update := got[oneEvent].GetFirmwareStatusNotification().GetStatus()
 	if update != pb.FirmwareStatus_FIRMWARE_STATUS_INSTALLED {
 		t.Errorf("second event = %v, want Installed", got[oneEvent])
+	}
+}
+
+// A refused Call reaches the log with its Payload, byte for byte (ADR 0036).
+func TestEventLog16_CallRefused(t *testing.T) {
+	t.Parallel()
+
+	const payload = `{"idTag": "T1", "vendorNote": "\u0000"}`
+
+	database := testdb.Pool(t)
+
+	check(t, postgres.NewStore16(database).SaveChargePoint(
+		t.Context(), chargepoint.New(identity),
+		record(t, chargepoint.CallRefused{
+			Identity: identity, Action: "Authorize", UniqueId: "7",
+			ErrorCode: "FormationViolation", ErrorDescription: "vendorNote",
+			Payload: json.RawMessage(payload),
+		}),
+	))
+
+	got := eventsAfter(
+		t, postgres.NewEventLog16(database), "", allEvents, oneEvent,
+	)[noEvents].GetCallRefused()
+	if got.GetAction() != "Authorize" || got.GetPayload() != payload {
+		t.Errorf("event = %v, want the refused Authorize", got)
 	}
 }
 

@@ -206,7 +206,7 @@ through grpc-gateway ([ADR 0014](adr/0014-apis-in-proto.md)).
 | -------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Administration | CSMS to engine | Stations, their credentials and security profile. Shared by all versions.                                                            |
 | Command        | CSMS to engine | Ask a station to do something. One API per version, with the spec's message names ([ADR 0015](adr/0015-command-api-per-version.md)). |
-| Events         | Engine to CSMS | What the stations reported, at least once, through the outbox. One per version.                                                      |
+| Events         | Engine to CSMS | What the stations reported, and each CALL that the engine refused, at least once, through the outbox. One per version.               |
 | Data           | CSMS to engine | Read models of the stored protocol state. One per version.                                                                           |
 | Decider        | Engine to CSMS | Business answers: the CSMS implements it as a gRPC service ([ADR 0016](adr/0016-decider-is-a-csms-service.md)). One per version.     |
 

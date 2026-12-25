@@ -35,6 +35,11 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- The core reports each CALL of OCPP 1.6 and 2.0.1 that it refuses (ADR 0036).
+  The Events API sends `CallRefused` with the payload as the station sent it,
+  so the CSMS can find what a message reported that the station then discards.
+  The log line "call refused" names the station, the Action, the field and the
+  rule, without the payload.
 - Linux packages (ADR 0035). A release has a `.deb` and an `.rpm` with the core
   and the gateway as systemd services. With PostgreSQL 19 on the same host, the
   install creates the database, makes an API token and starts the engine. A
