@@ -109,6 +109,8 @@ linters:
             - github.com/jackc/pgx/v5
             # The migration runner (ADR 0031).
             - github.com/golang-migrate/migrate/v4
+            # The MCP server of the API (ADR 0032).
+            - github.com/modelcontextprotocol/go-sdk/mcp
             # testdb for the integration tests: PostgreSQL 19 in
             # Testcontainers (ADR 0029, docs/testing.md section 5).
             - github.com/evcorehq/testkit

@@ -210,8 +210,20 @@ through grpc-gateway ([ADR 0014](adr/0014-apis-in-proto.md)).
 | Data           | CSMS to engine | Read models of the stored protocol state. One per version.                                                                           |
 | Decider        | Engine to CSMS | Business answers: the CSMS implements it as a gRPC service ([ADR 0016](adr/0016-decider-is-a-csms-service.md)). One per version.     |
 
-From M2, an MCP server exposes the Command, Data and Administration APIs as
-tools, generated from the same protos ([ADR 0024](adr/0024-ai-first.md)).
+An MCP server exposes the Command, Data and Administration APIs as tools,
+generated from the same protos ([ADR 0024](adr/0024-ai-first.md)).
+
+One address serves the three forms. The first bytes of a connection tell gRPC
+from HTTP/1.1:
+
+| Form | Where                                            |
+| ---- | ------------------------------------------------ |
+| gRPC | Every service, HTTP/2 without TLS                |
+| REST | `/v1/`; the OpenAPI document is `/openapi.json`  |
+| MCP  | `/mcp`, Streamable HTTP without sessions         |
+
+Proposal: the server refuses a request that a web page of another site sends,
+because the API has no client authentication yet.
 
 ## The Decider and its fallback
 
@@ -349,7 +361,7 @@ stations (gateway), so both programs can run on one host.
 | Architecture | Full DDD and CQRS in each version engine                                             | [0019](adr/0019-ddd-and-cqrs.md)                       |
 | Data access  | sqlc, no ORM; migrations on start                                                    | [0020](adr/0020-sqlc-and-migrations.md)                |
 | Dependencies | Standard library first                                                               | [0021](adr/0021-standard-library-first.md)             |
-| AI           | AGENTS.md in every repository; MCP server from M2; no AI reasoning inside the engine | [0024](adr/0024-ai-first.md)                           |
+| AI           | AGENTS.md in every repository; MCP server on the API address; no AI reasoning inside the engine | [0024](adr/0024-ai-first.md)                           |
 
 Allowed modules outside the standard library: github.com/coder/websocket in
 ocppj-ws; gRPC and protobuf; grpc-gateway; pgx behind database/sql;

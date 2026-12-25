@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -126,6 +127,38 @@ func (w *readyWriter) String() string {
 	return w.logs.String()
 }
 
+// createStation creates a station over REST, on the address that the core
+// logged when it was ready.
+func createStation(t *testing.T, logs string) {
+	t.Helper()
+
+	const (
+		before = `"api_listen_address":"`
+		after  = `"`
+	)
+
+	_, address, _ := strings.Cut(logs, before)
+	address, _, _ = strings.Cut(address, after)
+
+	request, err := http.NewRequestWithContext(
+		t.Context(), http.MethodPost, "http://"+address+"/v1/stations",
+		strings.NewReader(`{"stationId":"CP001"}`),
+	)
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
+
+	answer, err := new(http.Client).Do(request)
+	if err != nil {
+		t.Fatalf("CreateStation: %v", err)
+	}
+	defer answer.Body.Close() //nolint:errcheck // the test reads no body.
+
+	if answer.StatusCode != http.StatusOK {
+		t.Errorf("CreateStation: %s, want 200 OK", answer.Status)
+	}
+}
+
 // The core migrates a real PostgreSQL 19 database, reports that it is
 // ready, and stops when its context ends.
 func TestRun_PostgreSQL(t *testing.T) {
@@ -159,6 +192,7 @@ func TestRun_PostgreSQL(t *testing.T) {
 		t.Fatalf("core not ready after %v; logs %q", startTimeout, logs)
 	}
 
+	createStation(t, logs.String())
 	cancel()
 
 	err := <-done

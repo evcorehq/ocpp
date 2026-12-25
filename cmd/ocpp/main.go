@@ -5,7 +5,8 @@
 // and those of the queue (ADR 0030 section 7). Then it takes the gateway
 // contract from the queue, runs the OCPP 1.6 engine behind it, and serves
 // the Administration service, the OCPP 1.6 Command, Data and Events
-// services and the gRPC health service on the API address. It opens
+// services and the gRPC health service on the API address. The same address
+// serves these APIs as REST and as MCP tools (package apiserver). It opens
 // no websocket. It stops on SIGINT or SIGTERM.
 //
 // The only required setting is the database URL:
@@ -31,6 +32,7 @@ import (
 	"time"
 
 	queuepostgres "github.com/evcorehq/ocpp-gateway/queue/postgres"
+	"github.com/evcorehq/ocpp/internal/apiserver"
 	"github.com/evcorehq/ocpp/internal/migrate"
 	"github.com/evcorehq/ocpp/migrations"
 	"github.com/evcorehq/ocpp/postgres"
@@ -196,12 +198,17 @@ func serve(
 		return fmt.Errorf("api listener: %w", err)
 	}
 
-	server := grpc.NewServer()
-	composed.register(server)
+	services := grpc.NewServer()
+	composed.register(services)
+
+	server, err := apiserver.New(ctx, services, logger)
+	if err != nil {
+		return errors.Join(err, listener.Close())
+	}
 
 	served := make(chan error, oneResult)
 
-	go func() { served <- server.Serve(listener) }()
+	go func() { served <- server.Serve(ctx, listener) }()
 
 	logger.InfoContext(ctx, "core ready",
 		slog.String("api_listen_address", listener.Addr().String()),
@@ -211,37 +218,32 @@ func serve(
 
 	err = composed.serve(ctx)
 
-	stopServer(server)
+	stopErr := stopServer(context.WithoutCancel(ctx), server, listener)
 
-	// A stop that comes before Serve starts makes Serve return
-	// ErrServerStopped: that is the stop, not a fault.
-	serveErr := <-served
-	if errors.Is(serveErr, grpc.ErrServerStopped) {
-		serveErr = nil
-	}
-
-	if serveErr != nil && err == nil {
-		err = fmt.Errorf("api server: %w", serveErr)
-	}
+	err = errors.Join(err, stopErr, <-served)
 
 	logger.InfoContext(context.WithoutCancel(ctx), "core stopped")
 
 	return err
 }
 
-// stopServer stops the API server gracefully, or at once after
-// stopTimeout.
-func stopServer(server *grpc.Server) {
-	stopped := make(chan struct{})
+// stopServer takes no new connection, and lets the open requests end for no
+// longer than stopTimeout.
+func stopServer(
+	ctx context.Context,
+	server *apiserver.Server,
+	listener net.Listener,
+) error {
+	ctx, cancel := context.WithTimeout(ctx, stopTimeout)
+	defer cancel()
 
-	go func() {
-		server.GracefulStop()
-		close(stopped)
-	}()
+	err := listener.Close()
 
-	select {
-	case <-stopped:
-	case <-time.After(stopTimeout):
-		server.Stop()
+	server.Shutdown(ctx)
+
+	if err != nil {
+		return fmt.Errorf("api listener: %w", err)
 	}
+
+	return nil
 }
