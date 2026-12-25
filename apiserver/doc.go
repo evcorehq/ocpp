@@ -16,5 +16,9 @@
 // (docs/adr/0034). Only the gRPC health service needs none. The server also
 // refuses a request that a web page of another site sends.
 //
+// [Telemetry] records each request (docs/adr/0037). A client with the token can
+// send a traceparent, and the request is then part of its trace. An event
+// stream is recorded until its first event only.
+//
 // [TLSConfig] is the configuration of a listener with TLS.
 package apiserver

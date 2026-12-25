@@ -23,6 +23,8 @@ func ExampleServer() {
 
 	server, err := apiserver.New(
 		ctx, token, slog.Default(),
+		// The program gives its OpenTelemetry providers, or none.
+		apiserver.Telemetry{Tracers: nil, Meters: nil},
 		func(*grpc.Server) {
 			// Register the services of ocppapi here.
 		},

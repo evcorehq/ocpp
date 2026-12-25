@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp-gateway/queue"
+	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocppapi/gateway"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -98,6 +100,8 @@ type Server struct {
 	// Now returns the current time. The server uses it as the time of
 	// receipt of a frame that carries none. Nil means time.Now.
 	Now func() time.Time
+	// Telemetry records the traces and metrics of the server. Nil: none.
+	Telemetry *Telemetry
 }
 
 // Run takes the gateway messages from the queue and handles each one with
@@ -107,12 +111,13 @@ type Server struct {
 // breaks the gateway contract, which no retry can fix. It releases a
 // message whose handling failed otherwise, so the queue delivers it again
 // before any later message of the station. It passes every such error to
-// report, with the message, and goes on. report may be nil.
+// report, with the message and the context of its trace, and goes on. report
+// may be nil.
 //
 // Run returns the error of the queue, or the error of ctx.
 func (s *Server) Run(
 	ctx context.Context,
-	report func(queue.Message, error),
+	report func(context.Context, queue.Message, error),
 ) error {
 	for {
 		delivery, err := s.receive(ctx)
@@ -120,10 +125,7 @@ func (s *Server) Run(
 			return err
 		}
 
-		err = s.settle(ctx, delivery)
-		if err != nil && report != nil {
-			report(delivery.Message(), err)
-		}
+		s.take(ctx, delivery, report)
 	}
 }
 
@@ -192,6 +194,7 @@ func (s *Server) Send(ctx context.Context, conn Conn, data []byte) error {
 		StationId:    "",
 		ConnectionId: "",
 		GatewayId:    "",
+		Traceparent:  "",
 		Body: &gateway.CoreMessage_Send{
 			Send: &gateway.Send{Data: data},
 		},
@@ -337,15 +340,43 @@ func (s *Server) endNode(
 	return errors.Join(errs...)
 }
 
-// settle handles one delivery and acknowledges or releases it.
-func (s *Server) settle(ctx context.Context, delivery queue.Delivery) error {
+// take settles one delivery in the trace that its message carries, and
+// passes the error to report.
+func (s *Server) take(
+	ctx context.Context,
+	delivery queue.Delivery,
+	report func(context.Context, queue.Message, error),
+) {
 	var msg gateway.GatewayMessage
 
 	err := proto.Unmarshal(delivery.Message().Body, &msg)
 	if err != nil {
 		err = fmt.Errorf("%w: %w", ErrBadMessage, err)
-	} else {
-		err = s.Handle(ctx, &msg)
+	}
+
+	telemetry := s.telemetry()
+	telemetry.waited(ctx, &msg, s.now())
+
+	ctx, span := telemetry.start(ctx, &msg)
+
+	err = s.settle(ctx, delivery, &msg, err)
+	if err != nil && report != nil {
+		report(ctx, delivery.Message(), err)
+	}
+
+	finish(span, err)
+}
+
+// settle handles msg, the message of delivery, and acknowledges or releases
+// the delivery. err tells that msg could not be decoded.
+func (s *Server) settle(
+	ctx context.Context,
+	delivery queue.Delivery,
+	msg *gateway.GatewayMessage,
+	err error,
+) error {
+	if err == nil {
+		err = s.Handle(ctx, msg)
 	}
 
 	if err != nil && !errors.Is(err, ErrBadMessage) {
@@ -373,6 +404,10 @@ func (s *Server) connect(
 	}
 
 	if status != noStatus {
+		trace.SpanFromContext(ctx).SetAttributes(
+			refusedKey.Int64(int64(status)),
+		)
+
 		return s.publish(ctx, conn, refused(status))
 	}
 
@@ -799,6 +834,7 @@ func (s *Server) publish(
 	msg.StationId = conn.StationID
 	msg.ConnectionId = conn.ConnectionID
 	msg.GatewayId = conn.GatewayID
+	msg.Traceparent = traceparent.FromContext(ctx)
 
 	body, err := proto.Marshal(msg)
 	if err != nil {
@@ -844,6 +880,7 @@ func accepted(subprotocol string) *gateway.CoreMessage {
 		StationId:    "",
 		ConnectionId: "",
 		GatewayId:    "",
+		Traceparent:  "",
 		Body: &gateway.CoreMessage_ConnectResult{
 			ConnectResult: &gateway.ConnectResult{
 				Result: &gateway.ConnectResult_Accepted{
@@ -861,6 +898,7 @@ func refused(status uint32) *gateway.CoreMessage {
 		StationId:    "",
 		ConnectionId: "",
 		GatewayId:    "",
+		Traceparent:  "",
 		Body: &gateway.CoreMessage_ConnectResult{
 			ConnectResult: &gateway.ConnectResult{
 				Result: &gateway.ConnectResult_Refused{
@@ -877,6 +915,7 @@ func closeBody(code uint32, reason string) *gateway.CoreMessage {
 		StationId:    "",
 		ConnectionId: "",
 		GatewayId:    "",
+		Traceparent:  "",
 		Body: &gateway.CoreMessage_Close{
 			Close: &gateway.Close{Code: code, Reason: reason},
 		},

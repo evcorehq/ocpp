@@ -43,11 +43,12 @@ const answers = 2
 func ExampleServer() {
 	broker := memory.NewBroker()
 	server := &link.Server{
-		Queue:    broker.Core(),
-		Registry: &registry.Memory{},
-		Routes:   &link.MemoryRoutes{},
-		Engines:  map[string]link.Engine{},
-		Now:      nil,
+		Queue:     broker.Core(),
+		Registry:  &registry.Memory{},
+		Routes:    &link.MemoryRoutes{},
+		Engines:   map[string]link.Engine{},
+		Now:       nil,
+		Telemetry: nil,
 	}
 	server.Engines["ocpp1.6"] = echoEngine{server: server}
 
@@ -68,6 +69,7 @@ func ExampleServer() {
 		Authorization:      "",
 	}
 	connect := &gateway.GatewayMessage{
+		Traceparent:  "",
 		StationId:    "CS001",
 		ConnectionId: "019b4000-0000-7000-8000-000000000001",
 		GatewayId:    "gateway-a",
@@ -75,6 +77,7 @@ func ExampleServer() {
 		Body:         &gateway.GatewayMessage_Connect{Connect: offer},
 	}
 	frame := &gateway.GatewayMessage{
+		Traceparent:  "",
 		StationId:    "CS001",
 		ConnectionId: "019b4000-0000-7000-8000-000000000001",
 		GatewayId:    "gateway-a",

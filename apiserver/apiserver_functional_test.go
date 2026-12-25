@@ -156,7 +156,8 @@ func startOn(t *testing.T, source net.Listener) string {
 	t.Helper()
 
 	served, err := apiserver.New(
-		t.Context(), token, slog.New(slog.DiscardHandler), register,
+		t.Context(), token, slog.New(slog.DiscardHandler),
+		apiserver.Telemetry{Tracers: nil, Meters: nil}, register,
 	)
 	check(t, err)
 
@@ -583,7 +584,8 @@ func TestServer_ShutdownCutsStreams(t *testing.T) {
 	t.Parallel()
 
 	served, err := apiserver.New(
-		t.Context(), token, slog.New(slog.DiscardHandler), register,
+		t.Context(), token, slog.New(slog.DiscardHandler),
+		apiserver.Telemetry{Tracers: nil, Meters: nil}, register,
 	)
 	check(t, err)
 
@@ -647,7 +649,8 @@ func TestServer_BrokenListener(t *testing.T) {
 	const wantCalls = 2
 
 	served, err := apiserver.New(
-		t.Context(), token, slog.New(slog.DiscardHandler), register,
+		t.Context(), token, slog.New(slog.DiscardHandler),
+		apiserver.Telemetry{Tracers: nil, Meters: nil}, register,
 	)
 	check(t, err)
 

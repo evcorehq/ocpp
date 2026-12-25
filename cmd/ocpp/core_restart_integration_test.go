@@ -55,11 +55,11 @@ func TestCore_RestartKeepsConnection(t *testing.T) {
 
 	prepare(t, database)
 
-	before := newDatabaseCore(database, noCSMS(), logger)
+	before := newDatabaseCore(database, noCSMS(), logger, noRecord())
 
 	connect(t, before)
 
-	after := newDatabaseCore(database, noCSMS(), logger)
+	after := newDatabaseCore(database, noCSMS(), logger, noRecord())
 
 	route, err := after.link.Route(ctx, restartStation)
 	if err != nil || route.ConnectionID != restartConnection {
@@ -137,6 +137,7 @@ func connect(t *testing.T, composed *core) {
 
 	//nolint:exhaustruct_v5 // handle sets the other fields
 	handle(t, composed, &gateway.GatewayMessage{
+		Traceparent: "",
 		Body: &gateway.GatewayMessage_Connect{
 			Connect: &gateway.Connect{
 				Subprotocols: []string{restartVersion},
@@ -150,6 +151,7 @@ func frame(t *testing.T, composed *core, text string) {
 
 	//nolint:exhaustruct_v5 // handle sets the other fields
 	handle(t, composed, &gateway.GatewayMessage{
+		Traceparent: "",
 		Subprotocol: restartVersion,
 		Body: &gateway.GatewayMessage_Frame{
 			Frame: &gateway.Frame{
@@ -198,11 +200,11 @@ func TestCore_RestartKeepsTransaction(t *testing.T) {
 
 	prepare(t, database)
 
-	before := newDatabaseCore(database, csms, logger)
+	before := newDatabaseCore(database, csms, logger, noRecord())
 	connect(t, before)
 	frame(t, before, start)
 
-	after := newDatabaseCore(database, csms, logger)
+	after := newDatabaseCore(database, csms, logger, noRecord())
 	frame(t, after, stop)
 
 	transactionId, err := types.NewInteger(firstId)
@@ -228,6 +230,7 @@ func closeStation(t *testing.T, composed *core) {
 
 	//nolint:exhaustruct_v5 // handle sets the other fields
 	handle(t, composed, &gateway.GatewayMessage{
+		Traceparent: "",
 		Subprotocol: restartVersion,
 		Body: &gateway.GatewayMessage_Closed{
 			Closed: &gateway.Closed{Code: goingAway, Reason: "bye"},
@@ -316,7 +319,7 @@ func TestCore_RestartKeepsEvents(t *testing.T) {
 
 	prepare(t, database)
 
-	before := newDatabaseCore(database, noCSMS(), logger)
+	before := newDatabaseCore(database, noCSMS(), logger, noRecord())
 	stream, stop := subscribe(t, before, "")
 
 	connect(t, before)
@@ -341,7 +344,7 @@ func TestCore_RestartKeepsEvents(t *testing.T) {
 		t.Errorf("Recv after the stop: %v, want Unavailable", err)
 	}
 
-	after := newDatabaseCore(database, noCSMS(), logger)
+	after := newDatabaseCore(database, noCSMS(), logger, noRecord())
 	closeStation(t, after)
 	closeStation(t, after)
 

@@ -12,7 +12,7 @@
 //	OCPP_API_TLS_KEY_FILE    PEM private key of that certificate
 //	OCPP_DECIDER_ADDRESS     the CSMS Decider; empty: spec fallback
 //	OCPP_LOG_LEVEL           debug, info, warn or error
-//	OCPP_TELEMETRY_ENDPOINT  where telemetry goes; empty: none
+//	OCPP_TELEMETRY_ENDPOINT  base URL of an OTLP/HTTP collector; empty: none
 //
 // The gateway settings (station listener, TLS, trusted CAs) belong to the
 // gateway program. docs/design.md holds the full table.
@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"strings"
 )
 
@@ -74,8 +75,9 @@ type Core struct {
 	// DeciderAddress is the address of the CSMS Decider service. Empty:
 	// the engine sends the answer the spec defines for each message.
 	DeciderAddress string
-	// TelemetryEndpoint is where telemetry goes. Empty: no telemetry.
-	TelemetryEndpoint string
+	// TelemetryEndpoint is the base URL of the OTLP/HTTP collector that takes
+	// the traces, metrics and logs. Nil: the core sends none.
+	TelemetryEndpoint *url.URL
 	// LogLevel is the lowest level the core logs.
 	LogLevel slog.Level
 }
@@ -88,6 +90,7 @@ type Core struct {
 //     visible ASCII character
 //   - only one of the two TLS files is set
 //   - OCPP_LOG_LEVEL is not debug, info, warn or error
+//   - OCPP_TELEMETRY_ENDPOINT is not an http or https URL with a host
 func Load(lookup func(key string) (string, bool)) (Core, error) {
 	get := func(key string) string {
 		value, _ := lookup(key)
@@ -103,7 +106,7 @@ func Load(lookup func(key string) (string, bool)) (Core, error) {
 		APITLSCertFile:    get(envAPITLSCertFile),
 		APITLSKeyFile:     get(envAPITLSKeyFile),
 		DeciderAddress:    get(envDeciderAddress),
-		TelemetryEndpoint: get(envTelemetryEndpoint),
+		TelemetryEndpoint: nil,
 		LogLevel:          slog.LevelInfo,
 	}
 
@@ -130,7 +133,31 @@ func Load(lookup func(key string) (string, bool)) (Core, error) {
 		}
 	}
 
+	core.TelemetryEndpoint, err = collector(get(envTelemetryEndpoint))
+	if err != nil {
+		return Core{}, err
+	}
+
 	return core, nil
+}
+
+// collector returns the URL of the telemetry collector, or nil when value is
+// empty.
+func collector(value string) (*url.URL, error) {
+	if value == "" {
+		return nil, nil //nolint:nilnil // There is no collector.
+	}
+
+	endpoint, err := url.Parse(value)
+	if err != nil || endpoint.Host == "" ||
+		(endpoint.Scheme != "http" && endpoint.Scheme != "https") {
+		return nil, fmt.Errorf(
+			"%s: want an http or https URL: %w",
+			envTelemetryEndpoint, ErrInvalid,
+		)
+	}
+
+	return endpoint, nil
 }
 
 // checkAPI checks the token and the TLS files of the APIs.

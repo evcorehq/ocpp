@@ -202,11 +202,12 @@ func newFixture(t *testing.T) fixture {
 	fix.add(t, registry.New(station))
 
 	fix.server = &Server{
-		Queue:    fix.queue,
-		Registry: fix.registry,
-		Routes:   new(MemoryRoutes),
-		Engines:  map[string]Engine{ocpp16: fix.engine},
-		Now:      nil,
+		Queue:     fix.queue,
+		Registry:  fix.registry,
+		Routes:    new(MemoryRoutes),
+		Engines:   map[string]Engine{ocpp16: fix.engine},
+		Now:       nil,
+		Telemetry: nil,
 	}
 
 	return fix
@@ -224,6 +225,7 @@ func (fix fixture) add(t *testing.T, added registry.Station) {
 
 func envelope(stationID, connID, gatewayID string) *gateway.GatewayMessage {
 	return &gateway.GatewayMessage{
+		Traceparent:  "",
 		StationId:    stationID,
 		ConnectionId: connID,
 		GatewayId:    gatewayID,
@@ -1252,8 +1254,10 @@ func TestRun(t *testing.T) {
 
 // reportTo returns a report function for Run that puts each error on
 // reported, and drops it when reported is full.
-func reportTo(reported chan<- error) func(queue.Message, error) {
-	return func(_ queue.Message, err error) {
+func reportTo(
+	reported chan<- error,
+) func(context.Context, queue.Message, error) {
+	return func(_ context.Context, _ queue.Message, err error) {
 		select {
 		case reported <- err:
 		default:

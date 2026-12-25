@@ -5,6 +5,8 @@ package settings
 import (
 	"errors"
 	"log/slog"
+	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -42,18 +44,23 @@ func TestLoad_AllSettings(t *testing.T) {
 		t.Fatalf("Load: unexpected error %v", err)
 	}
 
+	collector, err := url.Parse("http://otel:4318")
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	want := Core{
 		DatabaseURL:       databaseURL,
 		QueueURL:          "nats://queue:4222",
 		APIListenAddress:  ":9090",
 		DeciderAddress:    "csms:7000",
-		TelemetryEndpoint: "http://otel:4318",
+		TelemetryEndpoint: collector,
 		APIToken:          apiToken,
 		APITLSCertFile:    certFile,
 		APITLSKeyFile:     keyFile,
 		LogLevel:          slog.LevelDebug,
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Load = %+v, want %+v", got, want)
 	}
 }
@@ -74,13 +81,13 @@ func TestLoad_Defaults(t *testing.T) {
 		QueueURL:          "",
 		APIListenAddress:  DefaultAPIListenAddress,
 		DeciderAddress:    "",
-		TelemetryEndpoint: "",
+		TelemetryEndpoint: nil,
 		APIToken:          apiToken,
 		APITLSCertFile:    "",
 		APITLSKeyFile:     "",
 		LogLevel:          slog.LevelInfo,
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Load = %+v, want %+v", got, want)
 	}
 }
@@ -150,6 +157,23 @@ func TestLoad_TLSFilesTogether(t *testing.T) {
 		}))
 		if !errors.Is(err, ErrInvalid) {
 			t.Errorf("Load with only %s: error %v, want ErrInvalid", name, err)
+		}
+	}
+}
+
+func TestLoad_InvalidTelemetryEndpoint(t *testing.T) {
+	t.Parallel()
+
+	for _, endpoint := range []string{
+		"otel:4318", "grpc://otel:4317", "http://", "http://otel:port",
+	} {
+		_, err := Load(lookupFrom(map[string]string{
+			envDatabaseURL:       databaseURL,
+			envAPIToken:          apiToken,
+			envTelemetryEndpoint: endpoint,
+		}))
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("Load with %q: error %v, want ErrInvalid", endpoint, err)
 		}
 	}
 }

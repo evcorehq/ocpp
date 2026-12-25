@@ -9,6 +9,7 @@ import (
 
 	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocpp/admin"
+	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/registry"
 	session16 "github.com/evcorehq/ocpp16/session"
@@ -45,6 +46,7 @@ const wrapRunner = "%w: %w"
 // services.
 type core struct {
 	link    *link.Server
+	record  apiserver.Telemetry
 	admin   *admin.Server
 	ocpp16  *services16
 	ocpp201 *services201
@@ -73,6 +75,8 @@ type coreConfig struct {
 	OCPP21 config21
 	// Logger takes the faults that no caller sees.
 	Logger *slog.Logger
+	// Record takes the traces and metrics.
+	Record apiserver.Telemetry
 }
 
 // newCore composes the core on the stores of config.
@@ -83,10 +87,14 @@ func newCore(config coreConfig) *core {
 		Routes:   config.Routes,
 		Engines:  nil,
 		Now:      nil,
+		Telemetry: link.NewTelemetry(
+			config.Record.Tracers, config.Record.Meters,
+		),
 	}
 
 	services := &core{
-		link: server,
+		link:   server,
+		record: config.Record,
 		admin: admin.NewServer(config.Stations, adminLink{
 			Routes: config.Routes, server: server,
 		}),
@@ -99,9 +107,9 @@ func newCore(config coreConfig) *core {
 	}
 
 	server.Engines = map[string]link.Engine{
-		session16.Subprotocol:  services.ocpp16.engine,
-		session201.Subprotocol: services.ocpp201.engine,
-		session21.Subprotocol:  services.ocpp21.engine,
+		session16.Subprotocol:  namedEngine{services.ocpp16.engine},
+		session201.Subprotocol: namedEngine{services.ocpp201.engine},
+		session21.Subprotocol:  namedEngine{services.ocpp21.engine},
 	}
 
 	return services
@@ -162,18 +170,25 @@ func (*core) linkEnded(ctx context.Context, err error) error {
 // checkNodes ends the connections of gateway nodes that stopped beating
 // or restarted, and logs a failure.
 func (c *core) checkNodes(ctx context.Context) {
-	err := c.link.CheckNodes(ctx)
-	if err != nil {
-		c.logger.WarnContext(ctx, "check gateway nodes",
-			slog.Any(errorKey, err))
-	}
+	const name = "check gateway nodes"
+
+	_ = background(ctx, c.record.Tracers, name,
+		func(ctx context.Context) error {
+			err := c.link.CheckNodes(ctx)
+			if err != nil {
+				c.logger.WarnContext(ctx, name, slog.Any(errorKey, err))
+			}
+
+			return err //nolint:wrapcheck // Logged here.
+		},
+	)
 }
 
 // report logs a gateway message whose handling failed.
-func (c *core) report(msg queue.Message, err error) {
-	c.logger.Warn("gateway message",
-		slog.String("station_id", msg.StationID),
-		slog.String("gateway_id", msg.Node),
+func (c *core) report(ctx context.Context, msg queue.Message, err error) {
+	c.logger.WarnContext(ctx, "gateway message",
+		slog.String(stationKey, msg.StationID),
+		slog.String(gatewayKey, msg.Node),
 		slog.Any(errorKey, err),
 	)
 }

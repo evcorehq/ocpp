@@ -113,6 +113,7 @@ func newMemoryCore(end queue.Core) *core {
 		OCPP201:  memoryConfig201(),
 		OCPP21:   memoryConfig21(),
 		Logger:   slog.New(slog.DiscardHandler),
+		Record:   noRecord(),
 	})
 }
 
@@ -191,6 +192,7 @@ func (fix fixture) create(t *testing.T, profile int32) string {
 
 func (fix fixture) envelope() *gateway.GatewayMessage {
 	return &gateway.GatewayMessage{
+		Traceparent:  "",
 		StationId:    stationID,
 		ConnectionId: connID,
 		GatewayId:    gatewayID,
@@ -693,7 +695,7 @@ func TestServe_StopsAtOnce(t *testing.T) {
 			APITLSCertFile:    "",
 			APITLSKeyFile:     "",
 			DeciderAddress:    "",
-			TelemetryEndpoint: "",
+			TelemetryEndpoint: nil,
 			LogLevel:          slog.LevelInfo,
 		}, slog.New(slog.DiscardHandler))
 		if err != nil {
