@@ -29,7 +29,7 @@ func newMCP(
 	logger *slog.Logger,
 ) (http.Handler, error) {
 	options := new(mcp.ServerOptions)
-	options.Logger = logger
+	// It logs each request, so it gets no Logger. The transport logs faults.
 	// The tools never change while the server runs.
 	options.Capabilities = new(mcp.ServerCapabilities)
 	options.Capabilities.Tools = new(mcp.ToolCapabilities)
