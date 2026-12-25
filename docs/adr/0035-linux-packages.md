@@ -1,6 +1,6 @@
 # 0035. One Linux package holds the core and the gateway
 
-- Status: Proposal
+- Status: Accepted
 - Date: 2026-12-25
 
 ## Context
