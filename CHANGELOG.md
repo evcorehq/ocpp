@@ -29,6 +29,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- The Command service, REST and MCP send the operations of the Smart Charging
+  profile: ClearChargingProfile, GetCompositeSchedule and SetChargingProfile.
+  The engine checks the rules of the Central System and stores no charging
+  profile.
 - `OCPP_API_TLS_CERT_FILE` and `OCPP_API_TLS_KEY_FILE` serve the APIs with TLS
   (ADR 0034). `apiserver.TLSConfig` is the configuration of the listener.
 - DeleteStation is a soft delete (ADR 0033): the transactions, the meter values
