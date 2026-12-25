@@ -66,6 +66,18 @@ func TestStations_DeleteAnonymizes201(t *testing.T) {
 		check(t, kept.SaveEvents(ctx, record))
 	}
 
+	messageID, err := ocpp201j.NewMessageId("m1")
+	check(t, err)
+
+	refused := connected201(t)
+	refused.Event = domain.CallRefused{
+		Action: ocpp201j.ActionAuthorize, MessageId: messageID,
+		ErrorCode:        ocpp201j.ErrorCodeProtocolError,
+		ErrorDescription: "secret: not allowed",
+		Payload:          json.RawMessage(`{"idToken":"DRIVER-7"}`),
+	}
+	check(t, kept.SaveEvents(ctx, refused))
+
 	check(t, stations.Delete(ctx, identity))
 
 	for table, want := range map[string]int{
@@ -75,7 +87,7 @@ func TestStations_DeleteAnonymizes201(t *testing.T) {
 		transactionTable:    len("123"),
 		"transaction_event": len("013"),
 		"device_variable":   noRows,
-		eventTable:          len(personalMessages201()),
+		eventTable:          len(personalMessages201()) + oneRow,
 	} {
 		if got := len(rowsOf(t, database, table)); got != want {
 			t.Errorf("%s has %d rows, want %d", table, got, want)

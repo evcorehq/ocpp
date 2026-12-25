@@ -541,7 +541,9 @@ func (a anonymizer) cleanText(
 		"firmware_version", "meter_type", "vendor_id", "message_id", "type",
 		// OCPP 2.0.1 and 2.1
 		"model", "vendor_name", "transaction_id", "name", "instance", "unit",
-		"reason_code", "tech_code":
+		"reason_code", "tech_code",
+		// CallRefused, whose payload goes
+		"action", "unique_id", "error_code":
 	case "value":
 		if isSigned(message) {
 			message.Clear(field)

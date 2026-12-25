@@ -67,9 +67,11 @@ func newServices16(config coreConfig, server *link.Server) *services16 {
 	ports := config.OCPP16
 
 	runner := session.New(session.Config{
-		Store:    config.Sessions,
-		Sender:   sender16{server: server},
-		Handle:   handle16(ports.Store, ports.Decider),
+		Store:  config.Sessions,
+		Sender: sender16{server: server},
+		Handle: loggingRefusals16(
+			config.Logger, handle16(ports.Store, ports.Decider),
+		),
 		Answered: credentials.Answered(changes),
 		Lock:     config.Queue.LockStation,
 		Timeout:  ocppcore.ResponseTimeout,

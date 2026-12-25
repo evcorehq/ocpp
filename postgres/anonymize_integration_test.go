@@ -70,6 +70,9 @@ func personalEvents() []string {
 			data: "secret" response_data: "secret" }`,
 		`security_event_notification {
 			type: "Tampering" tech_info: "secret" }`,
+		`call_refused { action: "StopTransaction" unique_id: "7"
+			error_code: "FormationViolation" error_description: "secret: no"
+			payload: "{\"idTag\":\"DRIVER-7\"}" }`,
 	}
 }
 
