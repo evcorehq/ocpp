@@ -30,4 +30,4 @@ The core holds no state in memory. Every core instance can handle any station.
   drains before removal: it stops taking new stations and closes its sockets a
   few at a time.
 - Every session operation reads and writes the store. Its cost is measured by
-  the M6 load tests.
+  the M8 load tests.

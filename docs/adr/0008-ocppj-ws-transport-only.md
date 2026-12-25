@@ -37,5 +37,5 @@ exist, picks a version engine, or speaks the gateway contract.
 - ocppj-ws imports one websocket library (github.com/coder/websocket) and the
   standard library. It imports no other piece and no primitive library.
 - The gateway is the only program of the engine that imports it.
-- An OCPP smart proxy in Elixir or Erlang comes later (M6). It is not part of
+- An OCPP smart proxy in Elixir or Erlang comes later (M8). It is not part of
   this piece.
