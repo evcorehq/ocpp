@@ -99,8 +99,10 @@ tag is signed and annotated.
 
 The Release workflow checks that a pushed `v*` tag is annotated and that
 `git tag -v` accepts its signature, using the GPG keys of the maintainer's
-GitHub account (`https://github.com/aasanchez.gpg`). It then creates the
-GitHub release from `CHANGELOG.md` if the script did not.
+GitHub account (`https://github.com/aasanchez.gpg`). It then runs GoReleaser,
+which creates the GitHub release from `CHANGELOG.md` if the script did not,
+adds the Linux packages and the archives, and pushes the container images
+([ADR 0035](docs/adr/0035-linux-packages.md)).
 
 ## Code of Conduct
 

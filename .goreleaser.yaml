@@ -1,0 +1,137 @@
+# GoReleaser builds the files of a release: the Linux packages, the archives
+# and the container images. ADR 0035 explains the choices.
+#
+# The Release workflow runs it for a signed tag. To build the same files in
+# dist/ without a release:
+#
+#   goreleaser release --snapshot --clean --skip=sign
+
+version: 2
+
+project_name: ocpp
+
+builds:
+  - id: ocpp
+    main: ./cmd/ocpp
+    binary: ocpp
+    env: &env
+      - CGO_ENABLED=0
+    flags: &flags
+      - -trimpath
+    ldflags: &ldflags
+      - -s -w
+    mod_timestamp: &mod_timestamp "{{ .CommitTimestamp }}"
+    goos: &goos
+      - linux
+      - darwin
+      - windows
+    goarch: &goarch
+      - amd64
+      - arm64
+
+  # The gateway comes from its own repository, at the version that the tool
+  # line of go.mod pins. GoReleaser looks for a main function in local
+  # folders only, so that check is off.
+  - id: ocpp-gateway
+    main: github.com/evcorehq/ocpp-gateway/cmd/ocpp-gateway
+    no_main_check: true
+    binary: ocpp-gateway
+    env: *env
+    flags: *flags
+    ldflags: *ldflags
+    mod_timestamp: *mod_timestamp
+    goos: *goos
+    goarch: *goarch
+
+archives:
+  - id: archives
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+
+nfpms:
+  - id: packages
+    package_name: ocpp
+    formats: [deb, rpm]
+    vendor: Alexis Sánchez
+    maintainer: Alexis Sánchez <aasanchez@users.noreply.github.com>
+    homepage: https://github.com/evcorehq/ocpp
+    license: MIT
+    section: net
+    description: |-
+      OCPP engine for the CSMS side
+      The core and the gateway of the evcore OCPP engine, as two systemd
+      services. They need a PostgreSQL 19 database, which is not in this
+      package.
+    contents:
+      - src: packaging/systemd/ocpp.service
+        dst: /usr/lib/systemd/system/ocpp.service
+      - src: packaging/systemd/ocpp-gateway.service
+        dst: /usr/lib/systemd/system/ocpp-gateway.service
+      # The post-install script makes /etc/ocpp/ocpp.env from this file.
+      - src: packaging/ocpp.env
+        dst: /usr/share/ocpp/ocpp.env
+      - src: packaging/scripts/ocpp-setup.sh
+        dst: /usr/sbin/ocpp-setup
+        file_info:
+          mode: 0755
+      - src: LICENSE
+        dst: /usr/share/doc/ocpp/copyright
+    scripts:
+      postinstall: packaging/scripts/postinstall.sh
+      preremove: packaging/scripts/preremove.sh
+      postremove: packaging/scripts/postremove.sh
+    overrides:
+      deb:
+        dependencies: [passwd]
+        suggests: [postgresql-19]
+      rpm:
+        dependencies: [shadow-utils, util-linux]
+        suggests: [postgresql19-server]
+
+dockers_v2:
+  - id: ocpp
+    ids: [ocpp]
+    dockerfile: packaging/docker/ocpp.Dockerfile
+    images: [ghcr.io/evcorehq/ocpp]
+    tags: &tags
+      - "{{ .Version }}"
+      - "{{ if not .Prerelease }}latest{{ end }}"
+    labels: &labels
+      org.opencontainers.image.source: https://github.com/evcorehq/ocpp
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.version: "{{ .Version }}"
+      org.opencontainers.image.licenses: MIT
+
+  - id: ocpp-gateway
+    ids: [ocpp-gateway]
+    dockerfile: packaging/docker/ocpp-gateway.Dockerfile
+    images: [ghcr.io/evcorehq/ocpp-gateway]
+    tags: *tags
+    labels: *labels
+
+checksum:
+  name_template: checksums.txt
+
+# cosign signs the checksums with the identity of the Release workflow, so
+# there is no key to keep.
+signs:
+  - cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args: [sign-blob, --yes, "--bundle=${signature}", "${artifact}"]
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+# The Release workflow passes the notes, taken from CHANGELOG.md.
+# scripts/release.sh may create the GitHub release first. GoReleaser then
+# adds its files and leaves the notes as they are.
+release:
+  mode: keep-existing
+  prerelease: auto

@@ -33,6 +33,11 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Linux packages (ADR 0035). A release has a `.deb` and an `.rpm` with the core
+  and the gateway as systemd services. With PostgreSQL 19 on the same host, the
+  install creates the database, makes an API token and starts the engine. A
+  release also has archives for Linux, macOS and Windows, and container images
+  on ghcr.io.
 - OCPP 2.0.1. The core picks the engine of a station by its subprotocol, and
   serves the OCPP 2.0.1 Command, Data and Events services in gRPC, REST and
   MCP. The Decider of the CSMS answers for both versions at one address.

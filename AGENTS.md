@@ -19,6 +19,9 @@ What belongs here:
   `migrations/migrations_functional_test.go`.
 - The station registry, a public package.
 - The gateway contract server and the Administration API server.
+- The files of a release: `.goreleaser.yaml`, and the Linux package under
+  `packaging/` (ADR 0035). A new setting also goes in `packaging/ocpp.env`
+  when an operator needs it.
 - The engine's design ([docs/design.md](docs/design.md)) and its
   architecture decision records ([docs/adr/](docs/adr/README.md)).
 
@@ -75,6 +78,14 @@ reading the spec.
   Docker. The integration tests start PostgreSQL 19 in a container with
   Testcontainers ([docs/testing.md](docs/testing.md) section 5). Without
   Docker, a plain `go test ./...` skips them.
+
+To build and test the Linux packages, you need
+[GoReleaser](https://goreleaser.com/) v2.20.7, the version CI pins, and Docker:
+
+```sh
+goreleaser release --snapshot --clean --skip=sign
+packaging/test/test-package.sh dist/*_linux_amd64.deb
+```
 
 `make api-diff` and `make release-check` download their tools with `go run`.
 

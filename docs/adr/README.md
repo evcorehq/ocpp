@@ -40,3 +40,4 @@ Each record holds one decision of the engine as a whole.
 | [0032](0032-mcp-go-sdk.md)                            | The official Go SDK serves MCP                                  | Accepted | 2026-12-25 |
 | [0033](0033-soft-delete-of-stations.md)               | Deleting a station keeps an anonymous history                   | Accepted | 2026-12-25 |
 | [0034](0034-api-token-over-tls.md)                    | An API token over TLS proves who the CSMS is                    | Accepted | 2026-12-25 |
+| [0035](0035-linux-packages.md)                       | One Linux package holds the core and the gateway                | Proposal | 2026-12-25 |
