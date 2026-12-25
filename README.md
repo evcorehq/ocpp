@@ -45,6 +45,27 @@ alone, by any project.
 - Go 1.26 or later.
 - PostgreSQL 19 or later, to run the core.
 
+## Quick start
+
+One compose file starts the core, a
+[gateway](https://github.com/evcorehq/ocpp-gateway) and PostgreSQL:
+
+```sh
+docker compose up --build
+curl -X POST localhost:8080/v1/stations -d '{"stationId":"CP001"}'
+```
+
+The station then connects to `ws://<host>:9000/CP001`. Without a CSMS the core
+gives the fallback answers of the spec: a BootNotification gets `Pending`. For a
+full demo, add the [reference CSMS](https://github.com/evcorehq/reference-csms),
+which accepts it:
+
+```sh
+docker compose -f compose.yaml -f compose.demo.yaml up --build
+```
+
+The database keeps its data in a volume. `docker compose down -v` deletes it.
+
 ## Usage
 
 The core program reads its settings from environment variables. The only

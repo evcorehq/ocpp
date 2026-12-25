@@ -25,6 +25,8 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- `compose.yaml` starts the core, a gateway and PostgreSQL with one command
+  (ADR 0004). `compose.demo.yaml` adds the reference CSMS.
 - Serve REST and MCP on the API address, next to gRPC: REST under `/v1/`, the
   OpenAPI document at `/openapi.json`, and an MCP server at `/mcp` with one
   tool for each operation of the Administration, Command and Data APIs. The
