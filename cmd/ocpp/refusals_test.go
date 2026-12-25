@@ -22,6 +22,7 @@ import (
 
 const (
 	refusedStation = "CP001"
+	refusedMessage = "m1"
 	// refusedPayload has a field that no Heartbeat defines, with a value that
 	// must not reach the log.
 	refusedPayload = `{"vendorNote":"DRIVER-7"}`
@@ -43,7 +44,7 @@ func wantRefusalLog(t *testing.T, logged, code string) {
 
 	for key, want := range map[string]string{
 		"msg": "call refused", "level": "WARN", "station_id": refusedStation,
-		"action": "Heartbeat", "message_id": "m1", "error_code": code,
+		"action": "Heartbeat", "message_id": refusedMessage, "error_code": code,
 	} {
 		if line[key] != want {
 			t.Errorf("%s = %v, want %s", key, line[key], want)
@@ -63,7 +64,7 @@ func jsonLogger(output *bytes.Buffer) *slog.Logger {
 func call16(t *testing.T, payload string) ocpp16j.Call {
 	t.Helper()
 
-	uniqueID, err := ocpp16j.NewUniqueId("m1")
+	uniqueID, err := ocpp16j.NewUniqueId(refusedMessage)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +82,7 @@ func call16(t *testing.T, payload string) ocpp16j.Call {
 func call201(t *testing.T, payload string) ocpp201j.Call {
 	t.Helper()
 
-	messageID, err := ocpp201j.NewMessageId("m1")
+	messageID, err := ocpp201j.NewMessageId(refusedMessage)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +142,7 @@ func TestLoggingRefusals16_CoreFault(t *testing.T) {
 	_, err := handle(
 		t.Context(), refusedStation, call16(t, refusedPayload), time.Now(),
 	)
-	if !errors.Is(err, errCore) || logged.Len() != 0 {
+	if !errors.Is(err, errCore) || logged.String() != "" {
 		t.Errorf("error %v, log %q; want errCore and no log", err, &logged)
 	}
 }
