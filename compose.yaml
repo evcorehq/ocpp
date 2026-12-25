@@ -1,0 +1,72 @@
+# The engine: one core, one gateway and their PostgreSQL 19 database.
+#
+#   docker compose up --build
+#
+# Stations connect to ws://<host>:9000/<station id>. The API of the core is
+# on localhost:8080, in gRPC, REST and MCP. Create a station before it
+# connects:
+#
+#   curl -X POST localhost:8080/v1/stations -d '{"stationId":"CP001"}'
+#
+# No CSMS answers the business questions of the stations here, so the core
+# gives the fallback of the spec (ADR 0017). compose.demo.yaml adds the
+# reference CSMS. Set OCPP_DECIDER_ADDRESS for a CSMS of your own.
+#
+# To use a database of your own, set OCPP_DATABASE_URL.
+
+name: ocpp
+
+x-settings: &settings
+  OCPP_DATABASE_URL: "${OCPP_DATABASE_URL:-postgres://ocpp:ocpp@database:5432/ocpp?sslmode=disable}"
+  OCPP_LOG_LEVEL: "${OCPP_LOG_LEVEL:-info}"
+
+services:
+  # The password is not a secret: no port of the database leaves the
+  # network of this file.
+  database:
+    image: postgres:19
+    environment:
+      POSTGRES_DB: ocpp
+      POSTGRES_USER: ocpp
+      POSTGRES_PASSWORD: ocpp
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ocpp -d ocpp"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+
+  # The core runs the migrations when it starts. Its API has no client
+  # authentication, so it listens on this host only.
+  core:
+    build: .
+    environment:
+      <<: *settings
+      OCPP_DECIDER_ADDRESS: "${OCPP_DECIDER_ADDRESS:-}"
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+
+  # The gateway holds the WebSocket connections of the stations. A fixed node
+  # id keeps its place on the queue when the container is made again (ADR
+  # 0028).
+  gateway:
+    build: "https://github.com/evcorehq/ocpp-gateway.git#af472ad712b1d083ac2f003d72ee5ecf0ae6b269"
+    environment:
+      <<: *settings
+      OCPP_GATEWAY_ID: gateway-1
+    depends_on:
+      core:
+        condition: service_healthy
+    ports:
+      - "9000:9000"
+    restart: unless-stopped
+
+volumes:
+  database:

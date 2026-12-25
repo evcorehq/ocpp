@@ -1,0 +1,26 @@
+# Adds the reference CSMS to compose.yaml, for a full demo:
+#
+#   docker compose -f compose.yaml -f compose.demo.yaml up --build
+#
+# The reference CSMS answers the business questions of the stations and has
+# an operator API on localhost:8081. Let a token charge:
+#
+#   curl -X PUT localhost:8081/tokens/TAG1 -d '{"status":"Accepted"}'
+
+services:
+  core:
+    environment:
+      OCPP_DECIDER_ADDRESS: "reference-csms:8082"
+
+  reference-csms:
+    build: "https://github.com/evcorehq/reference-csms.git#d62e1af56dc7185e11cb3754330a8a62a5a94813"
+    environment:
+      OCPP_DATABASE_URL: "${OCPP_DATABASE_URL:-postgres://ocpp:ocpp@database:5432/ocpp?sslmode=disable}"
+      OCPP_LOG_LEVEL: "${OCPP_LOG_LEVEL:-info}"
+      OCPP_ENGINE_API_ADDRESS: "core:8080"
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8081:8081"
+    restart: unless-stopped
