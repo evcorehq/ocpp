@@ -142,7 +142,7 @@ func (s *Store16) SaveConnectionEvent(
 	connectionID string,
 	record domain.Record,
 ) error {
-	payload, err := encodeEvent16(record)
+	event, payload, err := encodeEvent16(record)
 	if err != nil {
 		return err
 	}
@@ -154,6 +154,7 @@ func (s *Store16) SaveConnectionEvent(
 		}
 
 		err = queries.AddEventOnce(ctx, gen.AddEventOnceParams{
+			Identity:    event.GetStationId(),
 			Subprotocol: session.Subprotocol,
 			Source:      record.Event.EventName() + " " + connectionID,
 			Payload:     payload,
@@ -197,12 +198,13 @@ func addEvent16(
 	queries *gen.Queries,
 	record domain.Record,
 ) error {
-	payload, err := encodeEvent16(record)
+	event, payload, err := encodeEvent16(record)
 	if err != nil {
 		return err
 	}
 
 	err = queries.AddEvent(ctx, gen.AddEventParams{
+		Identity:    event.GetStationId(),
 		Subprotocol: session.Subprotocol,
 		Payload:     payload,
 	})
@@ -222,17 +224,17 @@ func lockEvents(ctx context.Context, queries *gen.Queries) error {
 	return nil
 }
 
-// encodeEvent16 returns the stored form of an event.
-func encodeEvent16(record domain.Record) ([]byte, error) {
+// encodeEvent16 returns an event with its stored form.
+func encodeEvent16(record domain.Record) (*pb.Event, []byte, error) {
 	event, err := events.NewEvent(record)
 	if err != nil {
-		return nil, fmt.Errorf("postgres: %w", err)
+		return nil, nil, fmt.Errorf("postgres: %w", err)
 	}
 
 	payload, err := proto.Marshal(event)
 	if err != nil {
-		return nil, fmt.Errorf("postgres: encode event: %w", err)
+		return nil, nil, fmt.Errorf("postgres: encode event: %w", err)
 	}
 
-	return payload, nil
+	return event, payload, nil
 }

@@ -3,44 +3,46 @@
 package registry_test
 
 import (
-	"context"
 	"errors"
 	"fmt"
 
 	"github.com/evcorehq/ocpp/registry"
+	"github.com/evcorehq/ocppsecurity"
 )
 
-func ExampleMemory() {
-	// Security profile 2: TLS with Basic Authentication.
-	const tlsBasicAuth = 2
+// Add a station with security profile 1 and check its connection requests.
+func ExampleStation_Admit() {
+	key, err := ocppsecurity.ParseAuthorizationKey(
+		"30313233343536373839414243444546",
+	)
+	if err != nil {
+		fmt.Println(err)
 
-	var store registry.Memory
+		return
+	}
 
-	ctx := context.Background()
+	hash, err := key.Hash()
+	if err != nil {
+		fmt.Println(err)
 
-	err := store.Save(ctx, registry.Station{
-		Identity:        "CS001",
-		Subprotocol:     "ocpp1.6",
-		SecurityProfile: tlsBasicAuth,
+		return
+	}
+
+	station := registry.New("CS001").
+		SetProfile(ocppsecurity.ProfileBasic).SetKey(hash)
+
+	_, err = station.Admit(registry.Request{
+		Identity:      "CS001",
+		Authorization: "Basic Q1MwMDE6MDEyMzQ1Njc4OUFCQ0RFRg==",
+		TLS:           false,
 	})
-	if err != nil {
-		fmt.Println(err)
+	fmt.Println(err)
 
-		return
-	}
-
-	station, err := store.Station(ctx, "CS001")
-	if err != nil {
-		fmt.Println(err)
-
-		return
-	}
-
-	fmt.Println(station.Subprotocol, station.SecurityProfile)
-
-	_, err = store.Station(ctx, "CS404")
-	fmt.Println(errors.Is(err, registry.ErrUnknownStation))
+	_, err = station.Admit(registry.Request{
+		Identity: "CS001", Authorization: "", TLS: false,
+	})
+	fmt.Println(errors.Is(err, registry.ErrRefused))
 	// Output:
-	// ocpp1.6 2
+	// <nil>
 	// true
 }

@@ -1,0 +1,377 @@
+package admin
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/evcorehq/ocpp/registry"
+	pb "github.com/evcorehq/ocppapi/admin"
+	"github.com/evcorehq/ocppsecurity"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+// The rules of the Administration API on its fields.
+const (
+	maxStationID    = 255
+	defaultPageSize = 100
+	maxPageSize     = 1000
+	noPageSize      = 0
+	// oneMore station than the page holds shows whether there is a next
+	// page.
+	oneMore = 1
+)
+
+// Errors of a request that breaks a rule. None of them shows a password.
+var (
+	errStationID = errors.New(
+		"station_id: must have 1 to 255 characters, with no \"/\" and no " +
+			"control character",
+	)
+	errSecurityProfile = errors.New("security_profile: must be 0, 1, 2 or 3")
+	errPageSize        = errors.New("page_size: must be 0 to 1000")
+	errPageToken       = errors.New("page_token: not from this API")
+)
+
+// Link is the part of the gateway link that the API needs. The link.Server
+// of the core is one, next to its routes.
+type Link interface {
+	// Connected returns which of the stations have an open connection.
+	Connected(
+		ctx context.Context,
+		stationIDs []string,
+	) (map[string]bool, error)
+	// Remove closes the connection of the station and deletes the station
+	// from the registry. It returns an error that wraps
+	// registry.ErrUnknownStation when there is no such station.
+	Remove(ctx context.Context, stationID string) error
+}
+
+// unimplemented answers Unimplemented to an operation the Server does not
+// have, such as one a newer ocppapi adds.
+type unimplemented = pb.UnimplementedAdministrationServiceServer
+
+// Server is the AdministrationService. It is safe for concurrent use when
+// its store and its Link are.
+type Server struct {
+	pb.UnimplementedAdministrationServiceServer
+
+	stations registry.Store
+	link     Link
+}
+
+// NewServer returns a Server on the registry and the gateway link. Register
+// it with pb.RegisterAdministrationServiceServer.
+func NewServer(stations registry.Store, link Link) *Server {
+	return &Server{
+		UnimplementedAdministrationServiceServer: unimplemented{},
+		stations:                                 stations,
+		link:                                     link,
+	}
+}
+
+// CreateStation adds a station. It makes a password for a station on
+// security profile 1 or 2 when the request has none.
+func (s *Server) CreateStation(
+	ctx context.Context,
+	req *pb.CreateStationRequest,
+) (*pb.CreateStationResponse, error) {
+	err := checkStationID(req.GetStationId())
+	if err != nil {
+		return nil, invalidArgument(err)
+	}
+
+	profile, err := newProfile(req.GetSecurityProfile())
+	if err != nil {
+		return nil, invalidArgument(err)
+	}
+
+	station := registry.New(req.GetStationId()).SetProfile(profile)
+
+	var made *string
+
+	if req.AuthorizationKey != nil || profile.UsesAuthorizationKey() {
+		var hash ocppsecurity.KeyHash
+
+		hash, made, err = newKey(req.AuthorizationKey)
+		if err != nil {
+			return nil, err
+		}
+
+		station = station.SetKey(hash)
+	}
+
+	err = s.stations.Create(ctx, station)
+	if err != nil {
+		return nil, failed(err)
+	}
+
+	return &pb.CreateStationResponse{
+		Station: stationProto(station, false), AuthorizationKey: made,
+	}, nil
+}
+
+// GetStation returns one station.
+func (s *Server) GetStation(
+	ctx context.Context,
+	req *pb.GetStationRequest,
+) (*pb.GetStationResponse, error) {
+	station, err := s.station(ctx, req.GetStationId())
+	if err != nil {
+		return nil, err
+	}
+
+	return &pb.GetStationResponse{Station: station}, nil
+}
+
+// ListStations returns one page of the stations.
+func (s *Server) ListStations(
+	ctx context.Context,
+	req *pb.ListStationsRequest,
+) (*pb.ListStationsResponse, error) {
+	size, after, err := pageOf(req)
+	if err != nil {
+		return nil, invalidArgument(err)
+	}
+
+	found, err := s.stations.Stations(ctx, after, size+oneMore)
+	if err != nil {
+		return nil, failed(err)
+	}
+
+	next := ""
+
+	if len(found) > size {
+		found = found[:size]
+		next = base64.RawURLEncoding.EncodeToString(
+			[]byte(found[size-oneMore].Identity),
+		)
+	}
+
+	stations, err := s.withConnection(ctx, found)
+	if err != nil {
+		return nil, err
+	}
+
+	return &pb.ListStationsResponse{
+		Stations: stations, NextPageToken: next,
+	}, nil
+}
+
+// SetSecurityProfile gives a station another security profile, from its next
+// connection on. It ends a change of the profile that is still open.
+func (s *Server) SetSecurityProfile(
+	ctx context.Context,
+	req *pb.SetSecurityProfileRequest,
+) (*pb.SetSecurityProfileResponse, error) {
+	profile, err := newProfile(req.GetSecurityProfile())
+	if err != nil {
+		return nil, invalidArgument(err)
+	}
+
+	err = s.stations.Update(ctx, req.GetStationId(),
+		func(station registry.Station) registry.Station {
+			return station.SetProfile(profile)
+		},
+	)
+	if err != nil {
+		return nil, failed(err)
+	}
+
+	station, err := s.station(ctx, req.GetStationId())
+	if err != nil {
+		return nil, err
+	}
+
+	return &pb.SetSecurityProfileResponse{Station: station}, nil
+}
+
+// SetAuthorizationKey gives a station another password, from its next
+// connection on. It ends a change of the password that is still open.
+func (s *Server) SetAuthorizationKey(
+	ctx context.Context,
+	req *pb.SetAuthorizationKeyRequest,
+) (*pb.SetAuthorizationKeyResponse, error) {
+	hash, made, err := newKey(req.AuthorizationKey)
+	if err != nil {
+		return nil, err
+	}
+
+	err = s.stations.Update(ctx, req.GetStationId(),
+		func(station registry.Station) registry.Station {
+			return station.SetKey(hash)
+		},
+	)
+	if err != nil {
+		return nil, failed(err)
+	}
+
+	return &pb.SetAuthorizationKeyResponse{AuthorizationKey: made}, nil
+}
+
+// DeleteStation closes the connection of a station and deletes everything
+// that the engine keeps about it.
+func (s *Server) DeleteStation(
+	ctx context.Context,
+	req *pb.DeleteStationRequest,
+) (*pb.DeleteStationResponse, error) {
+	err := s.link.Remove(ctx, req.GetStationId())
+	if err != nil {
+		return nil, failed(err)
+	}
+
+	return &pb.DeleteStationResponse{}, nil
+}
+
+// station returns the proto form of one station.
+func (s *Server) station(
+	ctx context.Context,
+	stationID string,
+) (*pb.Station, error) {
+	station, err := s.stations.Station(ctx, stationID)
+	if err != nil {
+		return nil, failed(err)
+	}
+
+	connected, err := s.link.Connected(ctx, []string{station.Identity})
+	if err != nil {
+		return nil, failed(err)
+	}
+
+	return stationProto(station, connected[station.Identity]), nil
+}
+
+// withConnection returns the proto form of the stations, each with whether
+// it is connected.
+func (s *Server) withConnection(
+	ctx context.Context,
+	stations []registry.Station,
+) ([]*pb.Station, error) {
+	stationIDs := make([]string, len(stations))
+	for index, station := range stations {
+		stationIDs[index] = station.Identity
+	}
+
+	connected, err := s.link.Connected(ctx, stationIDs)
+	if err != nil {
+		return nil, failed(err)
+	}
+
+	protos := make([]*pb.Station, len(stations))
+	for index, station := range stations {
+		protos[index] = stationProto(station, connected[station.Identity])
+	}
+
+	return protos, nil
+}
+
+// pageOf returns the size of the page that req asks for, and the station
+// before it.
+func pageOf(req *pb.ListStationsRequest) (int, string, error) {
+	size := int(req.GetPageSize())
+	if size < noPageSize || size > maxPageSize {
+		return noPageSize, "", errPageSize
+	}
+
+	if size == noPageSize {
+		size = defaultPageSize
+	}
+
+	after, err := base64.RawURLEncoding.DecodeString(req.GetPageToken())
+	if err != nil || !utf8.Valid(after) {
+		return noPageSize, "", errPageToken
+	}
+
+	return size, string(after), nil
+}
+
+func stationProto(station registry.Station, connected bool) *pb.Station {
+	return &pb.Station{
+		StationId: station.Identity,
+		//nolint:gosec // a profile is 0 to 3
+		SecurityProfile:     int32(station.SecurityProfile),
+		HasAuthorizationKey: station.HasKey(),
+		Subprotocol:         station.Subprotocol,
+		Connected:           connected,
+	}
+}
+
+// newKey returns the hash of the password in text, or of a new one when text
+// is nil. Then it returns the new password too.
+func newKey(text *string) (ocppsecurity.KeyHash, *string, error) {
+	var (
+		none ocppsecurity.KeyHash
+		made *string
+		key  ocppsecurity.AuthorizationKey
+		err  error
+	)
+
+	if text == nil {
+		key = ocppsecurity.NewAuthorizationKey()
+		made = new(key.Hex())
+	} else {
+		key, err = ocppsecurity.ParseAuthorizationKey(*text)
+		if err != nil {
+			return none, nil, invalidArgument(
+				fmt.Errorf("authorization_key: %w", err),
+			)
+		}
+	}
+
+	hash, err := key.Hash()
+	if err != nil {
+		return none, nil, failed(err)
+	}
+
+	return hash, made, nil
+}
+
+func newProfile(number int32) (ocppsecurity.Profile, error) {
+	profile := ocppsecurity.Profile(number)
+	if !profile.IsValid() {
+		return ocppsecurity.ProfileNone, errSecurityProfile
+	}
+
+	return profile, nil
+}
+
+// checkStationID checks the identity of a new station. It is the last
+// segment of the path of the connection URL, so it has no "/" (OCPP-J 1.6,
+// section 3.1.1).
+func checkStationID(stationID string) error {
+	if stationID == "" || utf8.RuneCountInString(stationID) > maxStationID ||
+		strings.ContainsRune(stationID, '/') ||
+		strings.ContainsFunc(stationID, unicode.IsControl) {
+		return errStationID
+	}
+
+	return nil
+}
+
+// invalidArgument returns the status of a request that breaks a rule.
+func invalidArgument(err error) error {
+	//nolint:wrapcheck // the status is the error of the API
+	return status.Error(codes.InvalidArgument, err.Error())
+}
+
+// failed returns the status of an error of the registry or the link.
+//
+//nolint:wrapcheck // the status is the error of the API
+func failed(err error) error {
+	switch {
+	case errors.Is(err, registry.ErrUnknownStation):
+		return status.Error(codes.NotFound, err.Error())
+	case errors.Is(err, registry.ErrStationExists):
+		return status.Error(codes.AlreadyExists, err.Error())
+	case errors.Is(err, context.Canceled),
+		errors.Is(err, context.DeadlineExceeded):
+		return status.FromContextError(err).Err()
+	default:
+		return status.Error(codes.Internal, err.Error())
+	}
+}

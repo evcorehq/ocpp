@@ -30,13 +30,17 @@ type Event struct {
 	Subprotocol string
 	Source      sql.NullString
 	Payload     []byte
+	IdentityKey string
 }
 
 type Station struct {
-	IdentityKey     string
-	Identity        string
-	Subprotocol     string
-	SecurityProfile int16
+	IdentityKey          string
+	Identity             string
+	Subprotocol          string
+	SecurityProfile      int16
+	AuthorizationKeyHash string
+	KeyChanges           json.RawMessage
+	ProfileChanges       json.RawMessage
 }
 
 type StationConnection struct {

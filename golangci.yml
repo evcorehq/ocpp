@@ -90,8 +90,8 @@ linters:
             - github.com/evcorehq/ocpp
             # The pieces the core composes (plan, "Repositories and
             # modules": every piece except ocppj-ws and the gateway).
-            # ocppsecurity joins in M2.
             - github.com/evcorehq/ocppcore
+            - github.com/evcorehq/ocppsecurity
             - github.com/evcorehq/ocppapi
             - github.com/evcorehq/ocpp16
             - github.com/evcorehq/ocpp201

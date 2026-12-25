@@ -90,6 +90,11 @@ type Routes interface {
 	// Node returns the open connections that the gateway node holds, in
 	// no order.
 	Node(ctx context.Context, gatewayID string) ([]Conn, error)
+	// Connected returns which of the stations have an open connection.
+	Connected(
+		ctx context.Context,
+		stationIDs []string,
+	) (map[string]bool, error)
 	// Open stores conn as the open connection of its station, in place of
 	// any other.
 	Open(ctx context.Context, conn Conn) error

@@ -5,8 +5,10 @@ package postgres_test
 import (
 	"database/sql"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocppcore"
+	"github.com/evcorehq/ocppsecurity"
 	"github.com/evcorehq/testkit/testdb"
 )
 
@@ -36,10 +39,6 @@ const (
 	// unknownSender is a direction that ocppcore does not name.
 	unknownSender ocppcore.Direction = 0
 
-	// noProfile is the security profile of a station that never connected.
-	noProfile = 0
-	// tlsBasicAuth is security profile 2: TLS with Basic Authentication.
-	tlsBasicAuth = 2
 	// unknownProfile is a security profile the spec does not have.
 	unknownProfile  = 4
 	negativeProfile = -1
@@ -61,11 +60,28 @@ func wantError(t *testing.T, got, want error) {
 	}
 }
 
-func station(name string, profile int) registry.Station {
-	return registry.Station{
-		Identity:        name,
-		Subprotocol:     subprotocol,
-		SecurityProfile: profile,
+// keyHash returns the hash of a new password.
+func keyHash(t *testing.T) ocppsecurity.KeyHash {
+	t.Helper()
+
+	hash, err := ocppsecurity.NewAuthorizationKey().Hash()
+	check(t, err)
+
+	return hash
+}
+
+func wantStation(
+	t *testing.T,
+	store *postgres.Stations,
+	want registry.Station,
+) {
+	t.Helper()
+
+	got, err := store.Station(t.Context(), identityLower)
+	check(t, err)
+
+	if !got.Equal(want) {
+		t.Errorf("Station = %+v, want %+v", got, want)
 	}
 }
 
@@ -78,17 +94,53 @@ func TestStations(t *testing.T) {
 	_, err := store.Station(ctx, identity)
 	wantError(t, err, registry.ErrUnknownStation)
 
-	check(t, store.Save(ctx, station(identity, noProfile)))
+	want := registry.New(identity)
+	check(t, store.Create(ctx, want))
+	wantStation(t, store, want)
+	wantError(t, store.Create(ctx, registry.New(identityLower)),
+		registry.ErrStationExists)
 
-	// The same station in another case replaces the first.
-	want := station(identityLower, tlsBasicAuth)
-	check(t, store.Save(ctx, want))
+	// Every field survives, with the open changes.
+	want = want.SetKey(keyHash(t)).
+		SetProfile(ocppsecurity.ProfileBasic).
+		ProposeKey("change-1", keyHash(t)).
+		ProposeProfile("change-2", ocppsecurity.ProfileTLSBasic)
+	want.Subprotocol = subprotocol
 
-	got, err := store.Station(ctx, identity)
-	check(t, err)
+	check(t, store.Update(ctx, identityLower,
+		func(registry.Station) registry.Station { return want }))
+	wantStation(t, store, want)
 
-	if got != want {
-		t.Errorf("Station = %+v, want %+v", got, want)
+	check(t, store.Delete(ctx, identityLower))
+	wantError(t, store.Delete(ctx, identity), registry.ErrUnknownStation)
+	wantError(t, store.Update(ctx, identity,
+		func(station registry.Station) registry.Station { return station },
+	), registry.ErrUnknownStation)
+}
+
+func TestStations_List(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store := postgres.NewStations(testdb.Pool(t))
+
+	for _, name := range []string{"b", "C", "a"} {
+		check(t, store.Create(ctx, registry.New(name)))
+	}
+
+	var names []string
+
+	for _, after := range []string{"", "B"} {
+		page, err := store.Stations(ctx, after, len("ab"))
+		check(t, err)
+
+		for _, station := range page {
+			names = append(names, station.Identity)
+		}
+	}
+
+	if want := []string{"a", "b", "C"}; !slices.Equal(names, want) {
+		t.Errorf("stations = %q, want %q", names, want)
 	}
 }
 
@@ -98,10 +150,107 @@ func TestStations_RefusesUnknownProfile(t *testing.T) {
 	ctx := t.Context()
 	store := postgres.NewStations(testdb.Pool(t))
 
-	for _, profile := range []int{negativeProfile, unknownProfile} {
-		err := store.Save(ctx, station(identity, profile))
+	for _, profile := range []ocppsecurity.Profile{
+		negativeProfile, unknownProfile,
+	} {
+		err := store.Create(ctx, registry.New(identity).SetProfile(profile))
 		if err == nil {
-			t.Errorf("Save with security profile %d: no error", profile)
+			t.Errorf("Create with security profile %d: no error", profile)
+		}
+	}
+}
+
+// A row that was changed by hand gives an error, not a station that nobody
+// can connect as.
+func TestStations_RefusesBrokenRows(t *testing.T) {
+	t.Parallel()
+
+	for _, change := range []string{
+		`authorization_key_hash = 'x'`,
+		`key_changes = '{}'`,
+		`key_changes = '[{"messageId": "1", "keyHash": "x"}]'`,
+		`profile_changes = '{}'`,
+	} {
+		database := testdb.Pool(t)
+		store := postgres.NewStations(database)
+		check(t, store.Create(t.Context(), registry.New(identity)))
+
+		_, err := database.ExecContext(
+			//nolint:gosec // the statement is fixed above
+			t.Context(), "UPDATE station SET "+change,
+		)
+		check(t, err)
+
+		_, err = store.Station(t.Context(), identity)
+		if err == nil {
+			t.Errorf("Station with %s: no error", change)
+		}
+	}
+}
+
+// Delete leaves no row of the station in any table, and touches no other
+// station.
+func TestStations_DeleteRemovesEverything(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	database := testdb.Pool(t)
+	store := postgres.NewStations(database)
+
+	for _, name := range []string{identity, otherStation} {
+		check(t, store.Create(ctx, registry.New(name)))
+		fill(t, database, name)
+	}
+
+	check(t, store.Delete(ctx, identity))
+
+	for _, table := range stationTables() {
+		var left string
+
+		check(t, database.QueryRowContext(ctx,
+			"SELECT string_agg(identity_key, ',') FROM "+table,
+		).Scan(&left))
+
+		if left != strings.ToLower(otherStation) {
+			t.Errorf("%s holds rows of %q, want only %s",
+				table, left, otherStation)
+		}
+	}
+}
+
+// stationTables lists the tables that hold rows of a station.
+func stationTables() []string {
+	return []string{
+		"station", "station_connection", "station_session",
+		"station_message_id", "station_state", "connector_status",
+		"connector_meter_value", "transaction", "transaction_meter_value",
+		"event",
+	}
+}
+
+// fill adds a row of the station to every table but station.
+func fill(t *testing.T, database *sql.DB, name string) {
+	t.Helper()
+
+	for _, statement := range []string{
+		`INSERT INTO station_connection
+			VALUES (lower($1), $1, 'c', 'g', '', true)`,
+		`INSERT INTO station_session
+			VALUES (lower($1), $1, 'c', '', now(), 0, 'null', '[]', '[]')`,
+		`INSERT INTO station_message_id VALUES (lower($1), 'c', 1, 'm')`,
+		`INSERT INTO station_state VALUES (lower($1), $1, '', '', 'null')`,
+		`INSERT INTO connector_status VALUES (lower($1), '', 1, '{}', now())`,
+		`INSERT INTO connector_meter_value VALUES (lower($1), '', 1, '{}')`,
+		`INSERT INTO transaction
+			VALUES (lower($1), $1, '', '1', '{}', '{}', 'null')`,
+		`INSERT INTO transaction_meter_value
+			VALUES (lower($1), '', '1', 0, '{}')`,
+		`INSERT INTO event (subprotocol, payload, identity_key)
+			VALUES ('', '', lower($1))`,
+	} {
+		_, err := database.ExecContext(t.Context(), statement, name)
+		if err != nil {
+			t.Fatalf("%s: %v", statement, err)
 		}
 	}
 }
@@ -197,6 +346,15 @@ func TestConnections_Node(t *testing.T) {
 
 	if !slices.Equal(got, want) {
 		t.Errorf("Node = %+v, want %+v", got, want)
+	}
+
+	connected, err := store.Connected(
+		ctx, []string{identityLower, "CS003", "CS404"},
+	)
+	check(t, err)
+
+	if !maps.Equal(connected, map[string]bool{identityLower: true}) {
+		t.Errorf("Connected = %v, want only %s", connected, identityLower)
 	}
 }
 
@@ -383,11 +541,18 @@ func TestSessions_Delete(t *testing.T) {
 func TestStations_ClosedDatabase(t *testing.T) {
 	t.Parallel()
 
+	ctx := t.Context()
 	store := postgres.NewStations(closedDatabase(t))
 
-	_, err := store.Station(t.Context(), identity)
+	_, err := store.Station(ctx, identity)
 	wantFault(t, err)
-	wantFault(t, store.Save(t.Context(), station(identity, noProfile)))
+
+	_, err = store.Stations(ctx, "", len(identity))
+	wantFault(t, err)
+	wantFault(t, store.Create(ctx, registry.New(identity)))
+	wantFault(t, store.Update(ctx, identity,
+		func(station registry.Station) registry.Station { return station }))
+	wantFault(t, store.Delete(ctx, identity))
 }
 
 func TestConnections_ClosedDatabase(t *testing.T) {
@@ -401,6 +566,9 @@ func TestConnections_ClosedDatabase(t *testing.T) {
 	wantFault(t, err)
 
 	_, err = store.Node(ctx, gatewayOne)
+	wantFault(t, err)
+
+	_, err = store.Connected(ctx, []string{identity})
 	wantFault(t, err)
 
 	_, err = store.Close(ctx, open)

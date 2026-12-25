@@ -42,16 +42,21 @@ const answers = 2
 func ExampleServer() {
 	broker := memory.NewBroker()
 	server := &link.Server{
-		Queue:        broker.Core(),
-		Registry:     &registry.Memory{},
-		Routes:       &link.MemoryRoutes{},
-		Engines:      map[string]link.Engine{},
-		Now:          nil,
-		AdmitUnknown: true,
+		Queue:    broker.Core(),
+		Registry: &registry.Memory{},
+		Routes:   &link.MemoryRoutes{},
+		Engines:  map[string]link.Engine{},
+		Now:      nil,
 	}
 	server.Engines["ocpp1.6"] = echoEngine{server: server}
 
 	ctx := context.Background()
+
+	// The registry holds the stations that may connect.
+	err := server.Registry.Create(ctx, registry.New("CS001"))
+	if err != nil {
+		fmt.Println(err)
+	}
 
 	// A station asks to connect through the gateway node "gateway-a",
 	// then sends a frame on that connection.

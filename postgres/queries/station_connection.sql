@@ -9,6 +9,17 @@ FROM station_connection
 WHERE gateway_id = sqlc.arg(gateway_id) AND open
 ORDER BY identity_key;
 
+-- ListConnected returns the identities of the list whose station has an open
+-- connection. identities is a JSON array of text.
+-- name: ListConnected :many
+SELECT name.value::text AS identity
+FROM json_array_elements_text(sqlc.arg(identities)::json) AS name
+WHERE EXISTS (
+    SELECT 1
+    FROM station_connection
+    WHERE open AND identity_key = lower(name.value)
+);
+
 -- name: OpenConnection :exec
 INSERT INTO station_connection (
     identity_key, identity, connection_id, gateway_id, subprotocol, open

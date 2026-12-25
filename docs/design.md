@@ -277,7 +277,7 @@ version prefix.
 
 | Table                     | What it holds                                                          |
 | ------------------------- | ---------------------------------------------------------------------- |
-| `station`                 | The station registry                                                   |
+| `station`                 | The station registry, with password hashes and security profiles       |
 | `station_connection`      | The last connection of each station: socket, gateway node, subprotocol |
 | `station_session`         | The OCPP-J session: CALLs in flight and the outbox                     |
 | `station_message_id`      | The message IDs taken on each connection                               |
@@ -287,6 +287,24 @@ version prefix.
 | `transaction`             | The transactions: start, answer and stop                               |
 | `transaction_meter_value` | The meter values of each transaction                                   |
 | `event`                   | The outbox: the events of the Events API, in order                     |
+
+### Station credentials
+
+The core keeps the password of a station only as a salted PBKDF2 hash. A new
+password is in clear text in two places, each for a short time:
+
+- `queue_message`, in the Connect message of the station and in the
+  ChangeConfiguration.req that carries it, until the message is handled.
+- `station_session`, in the same ChangeConfiguration.req, until the station
+  answers or its connection ends.
+
+A new password or profile that was sent to the station is an open change. Until
+the station answers, both passwords are right, because the answer can get lost.
+A change of the profile ends when the station connects with the new profile: it
+goes back to the old one when it cannot (Security Whitepaper, A05.FR.08).
+
+DeleteStation removes everything the core keeps about a station, also its
+transactions and its events (Proposal).
 
 ## Settings
 

@@ -4,13 +4,18 @@
 SELECT pg_advisory_xact_lock(sqlc.arg(lock_key)::bigint);
 
 -- name: AddEvent :exec
-INSERT INTO event (subprotocol, payload)
-VALUES (sqlc.arg(subprotocol), sqlc.arg(payload));
+INSERT INTO event (identity_key, subprotocol, payload)
+VALUES (
+    lower(sqlc.arg(identity)::text), sqlc.arg(subprotocol), sqlc.arg(payload)
+);
 
 -- name: AddEventOnce :exec
-INSERT INTO event (subprotocol, source, payload)
+INSERT INTO event (identity_key, subprotocol, source, payload)
 VALUES (
-    sqlc.arg(subprotocol), sqlc.arg(source)::text, sqlc.arg(payload)
+    lower(sqlc.arg(identity)::text),
+    sqlc.arg(subprotocol),
+    sqlc.arg(source)::text,
+    sqlc.arg(payload)
 )
 ON CONFLICT (source) DO NOTHING;
 

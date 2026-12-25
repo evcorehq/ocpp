@@ -4,10 +4,13 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +25,7 @@ import (
 	"github.com/evcorehq/ocpp16/memstore"
 	"github.com/evcorehq/ocpp16/session"
 	"github.com/evcorehq/ocpp16j"
+	adminpb "github.com/evcorehq/ocppapi/admin"
 	"github.com/evcorehq/ocppapi/gateway"
 	commandpb "github.com/evcorehq/ocppapi/ocpp16/command"
 	eventspb "github.com/evcorehq/ocppapi/ocpp16/events"
@@ -41,6 +45,8 @@ const (
 	loopback    = "127.0.0.1:0"
 	waitTimeout = 5 * time.Second
 	shortWait   = 50 * time.Millisecond
+	noProfile   = 0
+	basicAuth   = 1
 	oneAnswer   = 1
 	noMessage   = 0
 	stopRounds  = 20
@@ -61,6 +67,7 @@ const (
 type fixture struct {
 	gateway *memory.Gateway
 	command commandpb.CommandServiceClient
+	admin   adminpb.AdministrationServiceClient
 	address string
 }
 
@@ -140,8 +147,29 @@ func newFixture(t *testing.T) fixture {
 	return fixture{
 		gateway: node,
 		command: commandpb.NewCommandServiceClient(conn),
+		admin:   adminpb.NewAdministrationServiceClient(conn),
 		address: listener.Addr().String(),
 	}
+}
+
+// create adds the station on the given security profile, and returns the
+// password that the core made for it.
+func (fix fixture) create(t *testing.T, profile int32) string {
+	t.Helper()
+
+	created, err := fix.admin.CreateStation(
+		context.Background(),
+		&adminpb.CreateStationRequest{
+			StationId:        stationID,
+			SecurityProfile:  profile,
+			AuthorizationKey: nil,
+		},
+	)
+	if err != nil {
+		t.Fatalf("CreateStation: %v", err)
+	}
+
+	return created.GetAuthorizationKey()
 }
 
 func envelope() *gateway.GatewayMessage {
@@ -173,7 +201,23 @@ func (fix fixture) publish(t *testing.T, msg *gateway.GatewayMessage) {
 	}
 }
 
+// connect creates the station without security and opens its connection.
 func (fix fixture) connect(t *testing.T) {
+	t.Helper()
+	fix.create(t, noProfile)
+
+	got := fix.dial(t, "")
+	if got.GetAccepted().GetSubprotocol() != ocpp16 {
+		t.Fatalf("ConnectResult %v, want accepted with %s", got, ocpp16)
+	}
+}
+
+// dial asks for a connection with an Authorization header, and returns the
+// answer of the core.
+func (fix fixture) dial(
+	t *testing.T,
+	authorization string,
+) *gateway.ConnectResult {
 	t.Helper()
 
 	msg := envelope()
@@ -183,15 +227,12 @@ func (fix fixture) connect(t *testing.T) {
 			Subprotocols:       []string{ocpp16},
 			Tls:                false,
 			ClientCertificates: nil,
-			Authorization:      "",
+			Authorization:      authorization,
 		},
 	}
 	fix.publish(t, msg)
 
-	got := fix.receive(t)
-	if got.GetConnectResult().GetAccepted().GetSubprotocol() != ocpp16 {
-		t.Fatalf("ConnectResult %v, want accepted with %s", got, ocpp16)
-	}
+	return fix.receive(t).GetConnectResult()
 }
 
 func (fix fixture) frame(t *testing.T, data string) {
@@ -359,6 +400,150 @@ func TestCore_CommandToOfflineStation(t *testing.T) {
 	}
 }
 
+// basic returns the Authorization header of the station with the password
+// that the hexadecimal key stands for.
+func basic(t *testing.T, key string) string {
+	t.Helper()
+
+	password, err := hex.DecodeString(key)
+	if err != nil {
+		t.Fatalf("key: %v", err)
+	}
+
+	return "Basic " + base64.StdEncoding.EncodeToString(
+		append([]byte(stationID+":"), password...),
+	)
+}
+
+func wantRefused(t *testing.T, got *gateway.ConnectResult, want int) {
+	t.Helper()
+
+	if int(got.GetRefused().GetHttpStatus()) != want {
+		t.Errorf("ConnectResult %v, want refused with %d", got, want)
+	}
+}
+
+// changePassword sends the station another AuthorizationKey. The station
+// answers with the given status.
+func (fix fixture) changePassword(t *testing.T, key, answer string) {
+	t.Helper()
+
+	results := make(chan error, oneAnswer)
+
+	go func() {
+		_, err := fix.command.ChangeConfiguration(
+			context.Background(),
+			&commandpb.ChangeConfigurationRequest{
+				StationId: stationID, Key: "AuthorizationKey", Value: key,
+			},
+		)
+		results <- err
+	}()
+
+	parsed, err := ocpp16j.Parse([]byte(fix.sent(t)))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+
+	call, ok := parsed.(ocpp16j.Call)
+	if !ok {
+		t.Fatalf("sent %v, want a CALL", parsed)
+	}
+
+	fix.frame(t, `[3,"`+call.UniqueId().String()+`",{"status":"`+
+		answer+`"}]`)
+
+	err = <-results
+	if err != nil {
+		t.Fatalf("ChangeConfiguration: %v", err)
+	}
+}
+
+// A station that nobody created is refused, and a station on security
+// profile 1 needs its password (Security Whitepaper, A00.FR.207).
+func TestCore_ChecksCredentials(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	wantRefused(t, fix.dial(t, ""), http.StatusNotFound)
+
+	key := fix.create(t, basicAuth)
+	wantRefused(t, fix.dial(t, ""), http.StatusUnauthorized)
+
+	got := fix.dial(t, basic(t, key))
+	if got.GetAccepted() == nil {
+		t.Errorf("ConnectResult %v, want accepted", got)
+	}
+}
+
+// The station that accepts a new AuthorizationKey connects with it, and no
+// longer with the old one (Security Whitepaper, A01.FR.03). One that rejects
+// it keeps the old one (A01.FR.04).
+func TestCore_ChangesPassword(t *testing.T) {
+	t.Parallel()
+
+	const (
+		refusedKey = "30313233343536373839414243444546"
+		newKey     = "46454443424139383736353433323130"
+	)
+
+	fix := newFixture(t)
+	oldKey := fix.create(t, basicAuth)
+	fix.dial(t, basic(t, oldKey))
+
+	fix.changePassword(t, refusedKey, "Rejected")
+	fix.changePassword(t, newKey, "Accepted")
+
+	wantRefused(t, fix.dial(t, basic(t, oldKey)), http.StatusUnauthorized)
+	wantRefused(t, fix.dial(t, basic(t, refusedKey)), http.StatusUnauthorized)
+
+	got := fix.dial(t, basic(t, newKey))
+	if got.GetAccepted() == nil {
+		t.Errorf("ConnectResult %v, want accepted with the new key", got)
+	}
+}
+
+// A password that the spec does not allow is not sent to the station.
+func TestCore_RefusesInvalidPassword(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.connect(t)
+
+	_, err := fix.command.ChangeConfiguration(
+		context.Background(),
+		&commandpb.ChangeConfigurationRequest{
+			StationId: stationID, Key: "AuthorizationKey", Value: "short",
+		},
+	)
+	if status.Code(err) != codes.InvalidArgument {
+		t.Errorf("ChangeConfiguration: %v, want InvalidArgument", err)
+	}
+}
+
+// A station that is deleted loses its connection and cannot come back.
+func TestCore_DeletesStation(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.connect(t)
+
+	_, err := fix.admin.DeleteStation(
+		context.Background(),
+		&adminpb.DeleteStationRequest{StationId: stationID},
+	)
+	if err != nil {
+		t.Fatalf("DeleteStation: %v", err)
+	}
+
+	got := fix.receive(t)
+	if got.GetClose() == nil {
+		t.Errorf("got %v, want a Close", got)
+	}
+
+	wantRefused(t, fix.dial(t, ""), http.StatusNotFound)
+}
+
 // The health check of a running core passes.
 func TestHealthcheck_Serving(t *testing.T) {
 	t.Parallel()
@@ -421,14 +606,15 @@ func TestCaller16_Errors(t *testing.T) {
 	t.Parallel()
 
 	runner := session.New(session.Config{
-		Store:   new(ocppcore.MemoryStore),
-		Sender:  discardSender{},
-		Handle:  nil,
-		Lock:    nil,
-		Timeout: shortWait,
-		Now:     nil,
+		Store:    new(ocppcore.MemoryStore),
+		Sender:   discardSender{},
+		Handle:   nil,
+		Answered: nil,
+		Lock:     nil,
+		Timeout:  shortWait,
+		Now:      nil,
 	})
-	caller := caller16{runner: runner}
+	caller := caller16{sender: runner}
 
 	uniqueId, err := ocpp16j.NewUniqueId("reset-1")
 	if err != nil {

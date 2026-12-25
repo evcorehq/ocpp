@@ -8,9 +8,11 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp-gateway/queue"
+	"github.com/evcorehq/ocpp/admin"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocpp16/chargepoint"
+	"github.com/evcorehq/ocpp16/credentials"
 	"github.com/evcorehq/ocpp16/decider"
 	"github.com/evcorehq/ocpp16/dispatch"
 	domain "github.com/evcorehq/ocpp16/events"
@@ -18,6 +20,7 @@ import (
 	"github.com/evcorehq/ocpp16/grpc/events"
 	"github.com/evcorehq/ocpp16/session"
 	"github.com/evcorehq/ocpp16j"
+	adminpb "github.com/evcorehq/ocppapi/admin"
 	commandpb "github.com/evcorehq/ocppapi/ocpp16/command"
 	eventspb "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppcore"
@@ -48,8 +51,10 @@ const wrapRunner = "%w: %w"
 // core is the composed core program: the core side of the gateway
 // contract, the OCPP 1.6 engine behind it, and the API services.
 type core struct {
-	link   *link.Server
-	runner *session.Runner
+	link *link.Server
+	// caller sends the commands of OCPP 1.6.
+	caller *credentials.Caller
+	admin  *admin.Server
 	events events.Log
 	health *health.Server
 	// stopped is closed when serve ends, and ends the event streams.
@@ -94,21 +99,23 @@ type coreConfig struct {
 // newCore composes the core on the stores of config.
 func newCore(config coreConfig) *core {
 	server := &link.Server{
-		Queue:        config.Queue,
-		Registry:     config.Stations,
-		Routes:       config.Routes,
-		Engines:      nil,
-		Now:          nil,
-		AdmitUnknown: true,
+		Queue:    config.Queue,
+		Registry: config.Stations,
+		Routes:   config.Routes,
+		Engines:  nil,
+		Now:      nil,
 	}
 
+	changes := credentials16{stations: config.Stations}
+
 	runner := session.New(session.Config{
-		Store:   config.Sessions,
-		Sender:  linkSender{server: server},
-		Handle:  handle16(config.Store16, config.Decider),
-		Lock:    config.Queue.LockStation,
-		Timeout: ocppcore.ResponseTimeout,
-		Now:     nil,
+		Store:    config.Sessions,
+		Sender:   linkSender{server: server},
+		Handle:   handle16(config.Store16, config.Decider),
+		Answered: credentials.Answered(changes),
+		Lock:     config.Queue.LockStation,
+		Timeout:  ocppcore.ResponseTimeout,
+		Now:      nil,
 	})
 
 	server.Engines = map[string]link.Engine{
@@ -120,8 +127,11 @@ func newCore(config coreConfig) *core {
 	}
 
 	return &core{
-		link:    server,
-		runner:  runner,
+		link:   server,
+		caller: credentials.NewCaller(runner, changes),
+		admin: admin.NewServer(config.Stations, adminLink{
+			Routes: config.Routes, server: server,
+		}),
 		events:  config.Events16,
 		health:  health.NewServer(),
 		stopped: make(chan struct{}),
@@ -129,11 +139,13 @@ func newCore(config coreConfig) *core {
 	}
 }
 
-// register adds the API services of the core to server: the OCPP 1.6
-// Command and Events services and the gRPC health service.
+// register adds the API services of the core to server: the Administration
+// service, the OCPP 1.6 Command and Events services and the gRPC health
+// service.
 func (c *core) register(server *grpc.Server) {
+	adminpb.RegisterAdministrationServiceServer(server, c.admin)
 	commandpb.RegisterCommandServiceServer(
-		server, command.NewServer(caller16{runner: c.runner}),
+		server, command.NewServer(caller16{sender: c.caller}),
 	)
 	eventspb.RegisterEventsServiceServer(server, events.NewServer(
 		openLog{Log: c.events, stopped: c.stopped},
@@ -246,7 +258,7 @@ func (e engine16) Open(ctx context.Context, conn link.Conn) error {
 }
 
 // Frame passes a frame to the session. A frame that is not OCPP-J is
-// logged and dropped: its CALLERROR needs an addition to ocpp16j first.
+// logged and dropped, after the session answered it when it could.
 func (e engine16) Frame(
 	ctx context.Context,
 	conn link.Conn,
@@ -363,12 +375,13 @@ func (s linkSender) Send(
 // caller16 is the Caller of the Command service: it sends each command
 // through the station's session.
 type caller16 struct {
-	runner *session.Runner
+	sender credentials.Sender
 }
 
 // Call maps the errors of the session to the ones of the Command
 // service: no open connection gives command.ErrNotConnected (Unavailable),
-// no answer in time gives command.ErrNoAnswer (DeadlineExceeded). The
+// no answer in time gives command.ErrNoAnswer (DeadlineExceeded), a value
+// that breaks the spec gives command.ErrInvalidCall (InvalidArgument). The
 // error of ctx passes as it is.
 //
 //nolint:ireturn // The answer is a CallResult or a CallError.
@@ -377,11 +390,13 @@ func (c caller16) Call(
 	chargePoint chargepoint.Identity,
 	call ocpp16j.Call,
 ) (ocpp16j.Message, error) {
-	answer, err := c.runner.Call(ctx, chargePoint, call)
+	answer, err := c.sender.Call(ctx, chargePoint, call)
 
 	switch {
 	case errors.Is(err, session.ErrOffline):
 		return nil, fmt.Errorf(wrapRunner, command.ErrNotConnected, err)
+	case errors.Is(err, credentials.ErrInvalidValue):
+		return nil, fmt.Errorf(wrapRunner, command.ErrInvalidCall, err)
 	case errors.Is(err, session.ErrNoAnswer):
 		return nil, fmt.Errorf(wrapRunner, command.ErrNoAnswer, err)
 	case err != nil:

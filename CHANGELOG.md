@@ -10,6 +10,12 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
+- The core refuses a station that is not in the registry: create it first,
+  with the Administration API. `link.Server.AdmitUnknown` is gone.
+- `registry.Store` has `Stations`, `Create`, `Update` and `Delete` in place of
+  `Save`, and `registry.Station` holds the password hash and the open changes
+  of the password and the profile. `link.Routes` has the new method
+  `Connected`.
 - golang-migrate runs the migrations (ADR 0031). Package `migrate` and
   `migrations.Source` are gone; `migrations.Up` stays. The version is now in
   the tables `migration_ocpp` and `migration_queue`, not in
@@ -19,6 +25,19 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Serve the Administration API: new package `admin`. It creates, lists and
+  deletes stations and sets their password and security profile. Migration
+  `0005_station_credentials` stores them, the password as a salted hash.
+- Check the password and the security profile of each connection, for security
+  profiles 0, 1 and 2 (OCPP 1.6 Security Whitepaper, A00). Profile 3 is
+  refused for now.
+- A ChangeConfiguration.req of `AuthorizationKey` or `SecurityProfile` changes
+  the credentials in the registry when the station accepts it (A01, A05).
+- The Command service sends DeleteCertificate, GetInstalledCertificateIds,
+  GetLog, InstallCertificate and SignedUpdateFirmware, and the Events API
+  carries the security messages of the stations.
+- A CALL that breaks OCPP-J gets a CALLERROR when its message ID can be read.
+- `link.Server.Remove` closes the connection of a station and deletes it.
 - The Command service sends CancelReservation, GetDiagnostics,
   GetLocalListVersion, ReserveNow, SendLocalList, TriggerMessage and
   UpdateFirmware. The core answers DiagnosticsStatusNotification and
