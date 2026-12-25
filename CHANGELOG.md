@@ -30,6 +30,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Certificate renewal of OCPP 1.6 (Security Whitepaper, use cases A02 and
+  A03). The Command service, REST and MCP send CertificateSigned and
+  ExtendedTriggerMessage. SignCertificate goes to the CSMS through the Decider
+  API; without an answer the engine sends Rejected. The engine signs nothing.
 - The Command service, REST and MCP send the operations of the Smart Charging
   profile: ClearChargingProfile, GetCompositeSchedule and SetChargingProfile.
   The engine checks the rules of the Central System and stores no charging

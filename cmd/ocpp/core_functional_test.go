@@ -306,6 +306,22 @@ func TestCore_AnswersBootNotification(t *testing.T) {
 	}
 }
 
+// Without a CSMS nobody can get a certificate signed, so the core answers
+// Rejected to a SignCertificate.req (OCPP 1.6 Security Whitepaper,
+// A02.FR.12).
+func TestCore_RejectsSignCertificate(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.connect(t)
+	fix.frame(t, `[2,"sign-1","SignCertificate",{"csr":"PEM"}]`)
+
+	want := `[3,"sign-1",{"status":"Rejected"}]`
+	if got := fix.sent(t); got != want {
+		t.Errorf("sent %s, want %s", got, want)
+	}
+}
+
 // A frame that is not OCPP-J is dropped; the next CALL still gets its
 // answer.
 // The Data API gives what the station reported.
