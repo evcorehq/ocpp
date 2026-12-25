@@ -380,7 +380,7 @@ program reads its settings from these environment variables.
 | Trusted CA certificates for stations | `OCPP_STATION_CA_FILE`        | Gateway | No       | Turns on security profile 3 (client certificates). The file may hold more than one CA, for migrations.                      |
 | Gateway node id                      | `OCPP_GATEWAY_ID`             | Gateway | No       | The name of this gateway node on the queue, sent as `gateway_id` in every gateway contract message. Default: the host name. |
 | Log level                            | `OCPP_LOG_LEVEL`              | Both    | No       | Operations only.                                                                                                            |
-| Telemetry endpoint                   | `OCPP_TELEMETRY_ENDPOINT`     | Both    | No       | Operations only.                                                                                                            |
+| Telemetry endpoint                   | `OCPP_TELEMETRY_ENDPOINT`     | Both    | No       | OTLP/HTTP collector for traces, metrics and logs, for example `http://localhost:4318`. Empty: nothing is sent.              |
 
 `OCPP_GATEWAY_ID` comes from the gateway program (ocpp-gateway#2).
 [ADR 0028](adr/0028-gateway-node-id-setting.md) adds it to the closed list of
@@ -395,6 +395,18 @@ it waits for a station's reply, the Decider deadline and the websocket ping.
 The default listener addresses are `:8080` for the API (core) and `:9000` for
 stations (gateway), so both programs can run on one host.
 
+## Traces, metrics and logs
+
+Both programs track everything they do with OpenTelemetry
+([ADR 0037](adr/0037-opentelemetry.md)).
+
+- Each message is one trace, from the station's socket through the queue, the
+  core and its queries, to the Decider of the CSMS.
+- A command of the CSMS continues the trace of the CSMS. The station's answer is
+  a trace of its own, linked to the command.
+- Each log line of a message carries its trace id.
+- Telemetry never holds a payload, an idTag, a password or a query argument.
+
 ## Technical stack
 
 | Choice       | Rule                                                                                 | ADR                                                    |
@@ -408,7 +420,7 @@ stations (gateway), so both programs can run on one host.
 
 Allowed modules outside the standard library: github.com/coder/websocket in
 ocppj-ws; gRPC and protobuf; grpc-gateway; pgx behind database/sql;
-golang-migrate; a NATS or
+golang-migrate; OpenTelemetry ([ADR 0037](adr/0037-opentelemetry.md)); a NATS or
 Kafka client only inside its own queue adapter package; testcontainers-go in
 test files only, through evcorehq/testkit
 ([ADR 0029](adr/0029-testcontainers-for-integration-tests.md)). Logging is
