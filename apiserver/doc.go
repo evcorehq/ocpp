@@ -12,6 +12,9 @@
 // server of REST and MCP. These two call the gRPC server over a connection
 // inside the process, so an operation gives the same answer in every form.
 //
-// The server refuses a request that a web page of another site sends,
-// because the API has no client authentication (Proposal).
+// Each request sends the token of the API as "Authorization: Bearer <token>"
+// (docs/adr/0034). Only the gRPC health service needs none. The server also
+// refuses a request that a web page of another site sends.
+//
+// [TLSConfig] is the configuration of a listener with TLS.
 package apiserver

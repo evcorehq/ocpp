@@ -11,7 +11,12 @@ import (
 	"github.com/evcorehq/ocpp/settings"
 )
 
-const databaseURL = "OCPP_DATABASE_URL"
+const (
+	databaseURL = "OCPP_DATABASE_URL"
+	//nolint:gosec // only the name of the setting
+	tokenSetting = "OCPP_API_TOKEN"
+	testToken    = "0123456789abcdef0123456789abcdef"
+)
 
 func env(values map[string]string) func(string) (string, bool) {
 	return func(key string) (string, bool) {
@@ -34,7 +39,8 @@ func TestRun_BadDatabaseURL(t *testing.T) {
 	t.Parallel()
 
 	err := run(context.Background(), env(map[string]string{
-		databaseURL: "not a url",
+		databaseURL:  "not a url",
+		tokenSetting: testToken,
 	}), io.Discard)
 	if err == nil {
 		t.Error("run: no error with a bad database URL")
@@ -48,7 +54,8 @@ func TestRun_DatabaseAway(t *testing.T) {
 	cancel()
 
 	err := run(ctx, env(map[string]string{
-		databaseURL: "postgres://ocpp@127.0.0.1:1/ocpp",
+		databaseURL:  "postgres://ocpp@127.0.0.1:1/ocpp",
+		tokenSetting: testToken,
 	}), io.Discard)
 	if err == nil {
 		t.Error("run: no error with no database")

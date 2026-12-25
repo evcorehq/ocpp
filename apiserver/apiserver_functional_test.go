@@ -5,12 +5,16 @@ package apiserver_test
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +26,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -35,6 +43,16 @@ const (
 	waitTime  = 5 * time.Second
 	shortTime = 50 * time.Millisecond
 	oneResult = 1
+	noIndex   = 0
+	// token is the token of the API.
+	token = "0123456789abcdef0123456789abcdef"
+	// bearer starts an Authorization header.
+	bearer = "Bearer "
+	// authorization is the header with the token.
+	authorization = "Authorization"
+	stationPath   = "/v1/stations/"
+	mcpPath       = "/mcp"
+	openAPIPath   = "/openapi.json"
 	// newEvent is the event that the stream sends.
 	newEvent = "event-1"
 )
@@ -78,20 +96,68 @@ func (stream) Subscribe(
 	return err //nolint:wrapcheck // a service returns a status as it is.
 }
 
-// start serves the two services and returns the address.
-func start(t *testing.T) string {
-	t.Helper()
-
-	server := grpc.NewServer()
+// register adds the two services and the health service.
+func register(server *grpc.Server) {
 	admin.RegisterAdministrationServiceServer(server, new(station))
 	events.RegisterEventsServiceServer(server, new(stream))
+	healthpb.RegisterHealthServer(server, health.NewServer())
+}
 
-	served, err := apiserver.New(
-		t.Context(), server, slog.New(slog.DiscardHandler),
+// dial returns a gRPC connection to address that sends token.
+func dial(
+	t *testing.T, address, token string,
+	security credentials.TransportCredentials,
+) *grpc.ClientConn {
+	t.Helper()
+
+	conn, err := grpc.NewClient(
+		address,
+		grpc.WithTransportCredentials(security),
+		grpc.WithUnaryInterceptor(func(
+			ctx context.Context, method string, request, reply any,
+			conn *grpc.ClientConn, invoke grpc.UnaryInvoker,
+			options ...grpc.CallOption,
+		) error {
+			return invoke(
+				withToken(ctx, token), method, request, reply, conn, options...,
+			)
+		}),
 	)
 	check(t, err)
 
+	t.Cleanup(func() { _ = conn.Close() })
+
+	return conn
+}
+
+// withToken adds token to the metadata of a call.
+func withToken(ctx context.Context, token string) context.Context {
+	if token == "" {
+		return ctx
+	}
+
+	return metadata.AppendToOutgoingContext(
+		ctx, authorization, bearer+token,
+	)
+}
+
+// start serves the services and returns the address.
+func start(t *testing.T) string {
+	t.Helper()
+
 	source, err := new(net.ListenConfig).Listen(t.Context(), network, loopback)
+	check(t, err)
+
+	return startOn(t, source)
+}
+
+// startOn serves the services on source and returns the address.
+func startOn(t *testing.T, source net.Listener) string {
+	t.Helper()
+
+	served, err := apiserver.New(
+		t.Context(), token, slog.New(slog.DiscardHandler), register,
+	)
 	check(t, err)
 
 	result := make(chan error, oneResult)
@@ -120,9 +186,23 @@ func check(t *testing.T, err error) {
 	}
 }
 
-// request sends an HTTP request and returns the status and the body.
+// request sends an HTTP request with the token and returns the status and the
+// body.
 func request(
 	t *testing.T, method, url, body string, header http.Header,
+) (int, string) {
+	t.Helper()
+
+	all := http.Header{authorization: {bearer + token}}
+	maps.Copy(all, header)
+
+	return send(t, new(http.Client), method, url, body, all)
+}
+
+// send sends an HTTP request and returns the status and the body.
+func send(
+	t *testing.T, client *http.Client, method, url, body string,
+	header http.Header,
 ) (int, string) {
 	t.Helper()
 
@@ -133,7 +213,7 @@ func request(
 
 	sent.Header = header
 
-	answer, err := new(http.Client).Do(sent)
+	answer, err := client.Do(sent)
 	check(t, err)
 
 	defer answer.Body.Close() //nolint:errcheck // a test read it all.
@@ -150,12 +230,7 @@ func TestServer_GRPCAndREST(t *testing.T) {
 
 	address := start(t)
 
-	conn, err := grpc.NewClient(
-		address, grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
-	check(t, err)
-
-	defer conn.Close() //nolint:errcheck // the test ends.
+	conn := dial(t, address, token, insecure.NewCredentials())
 
 	answer, err := admin.NewAdministrationServiceClient(conn).GetStation(
 		t.Context(), &admin.GetStationRequest{StationId: stationID},
@@ -167,7 +242,7 @@ func TestServer_GRPCAndREST(t *testing.T) {
 	}
 
 	code, body := request(
-		t, http.MethodGet, scheme+address+"/v1/stations/"+stationID, "", nil,
+		t, http.MethodGet, scheme+address+stationPath+stationID, "", nil,
 	)
 	if code != http.StatusOK ||
 		!strings.Contains(body, `"stationId":"CP001"`) {
@@ -175,10 +250,131 @@ func TestServer_GRPCAndREST(t *testing.T) {
 	}
 
 	code, body = request(
-		t, http.MethodGet, scheme+address+"/v1/stations/other", "", nil,
+		t, http.MethodGet, scheme+address+stationPath+"other", "", nil,
 	)
 	if code != http.StatusNotFound || !strings.Contains(body, "no such") {
 		t.Errorf("REST, unknown station: %d %s", code, body)
+	}
+}
+
+// wrongTokens are the tokens that the API refuses.
+func wrongTokens() []string {
+	return []string{"", "wrong", token + "0", strings.ToUpper(token)}
+}
+
+// A gRPC call needs the token, also a call that opens a stream.
+func TestServer_GRPCNeedsToken(t *testing.T) {
+	t.Parallel()
+
+	address := start(t)
+
+	for _, wrong := range wrongTokens() {
+		conn := dial(t, address, wrong, insecure.NewCredentials())
+
+		_, err := admin.NewAdministrationServiceClient(conn).GetStation(
+			t.Context(), &admin.GetStationRequest{StationId: stationID},
+		)
+		if status.Code(err) != codes.Unauthenticated {
+			t.Errorf("GetStation with %q: %v", wrong, err)
+		}
+
+		open, err := events.NewEventsServiceClient(conn).Subscribe(
+			withToken(t.Context(), wrong), new(events.SubscribeRequest),
+		)
+		check(t, err)
+
+		_, err = open.Recv()
+		if status.Code(err) != codes.Unauthenticated {
+			t.Errorf("Subscribe with %q: %v", wrong, err)
+		}
+	}
+}
+
+// REST and MCP need the token, for every path.
+func TestServer_HTTPNeedsToken(t *testing.T) {
+	t.Parallel()
+
+	address := start(t)
+
+	paths := []string{stationPath + stationID, mcpPath, openAPIPath, "/other"}
+	headers := make([]string, noIndex, len(paths)+len(wrongTokens()))
+	headers = append(headers, "", token, "Basic "+token)
+
+	for _, wrong := range wrongTokens() {
+		headers = append(headers, bearer+wrong)
+	}
+
+	for _, path := range paths {
+		for _, header := range headers {
+			code, _ := send(
+				t, new(http.Client), http.MethodGet, scheme+address+path, "",
+				http.Header{authorization: {header}},
+			)
+			if code != http.StatusUnauthorized {
+				t.Errorf("%s with %q: status %d", path, header, code)
+			}
+		}
+	}
+}
+
+// A health check knows no token.
+func TestServer_HealthNeedsNoToken(t *testing.T) {
+	t.Parallel()
+
+	conn := dial(t, start(t), "", insecure.NewCredentials())
+
+	answer, err := healthpb.NewHealthClient(conn).Check(
+		t.Context(), new(healthpb.HealthCheckRequest),
+	)
+	check(t, err)
+
+	if answer.GetStatus() != healthpb.HealthCheckResponse_SERVING {
+		t.Errorf("status = %s", answer.GetStatus())
+	}
+}
+
+// With TLS, one address still answers gRPC and REST. An HTTP client that
+// also offers HTTP/2 gets HTTP/1.1.
+func TestServer_TLS(t *testing.T) {
+	t.Parallel()
+
+	// httptest has a certificate for example.com, and a client for it.
+	web := httptest.NewTLSServer(http.NotFoundHandler())
+	t.Cleanup(web.Close)
+
+	certificate := &web.TLS.Certificates[noIndex]
+
+	plain, err := new(net.ListenConfig).Listen(t.Context(), network, loopback)
+	check(t, err)
+
+	address := startOn(t, tls.NewListener(
+		plain, apiserver.TLSConfig(*certificate),
+	))
+
+	roots := x509.NewCertPool()
+	roots.AddCert(web.Certificate())
+
+	conn := dial(t, address, token, credentials.NewClientTLSFromCert(roots, ""))
+
+	_, err = admin.NewAdministrationServiceClient(conn).GetStation(
+		t.Context(), &admin.GetStationRequest{StationId: stationID},
+	)
+	check(t, err)
+
+	transport := new(http.Transport)
+	transport.ForceAttemptHTTP2 = true
+	transport.TLSClientConfig = new(tls.Config)
+	transport.TLSClientConfig.RootCAs = roots
+
+	client := new(http.Client)
+	client.Transport = transport
+
+	code, body := send(
+		t, client, http.MethodGet, "https://"+address+stationPath+stationID,
+		"", http.Header{authorization: {bearer + token}},
+	)
+	if code != http.StatusOK {
+		t.Errorf("REST: %d %s", code, body)
 	}
 }
 
@@ -186,7 +382,7 @@ func TestServer_OpenAPI(t *testing.T) {
 	t.Parallel()
 
 	code, body := request(
-		t, http.MethodGet, scheme+start(t)+"/openapi.json", "", nil,
+		t, http.MethodGet, scheme+start(t)+openAPIPath, "", nil,
 	)
 	if code != http.StatusOK || body != string(openapi.Document()) {
 		t.Errorf("OpenAPI document: %d, %d bytes", code, len(body))
@@ -202,6 +398,8 @@ func TestServer_StreamsEvents(t *testing.T) {
 		scheme+start(t)+"/v1/ocpp16/events", http.NoBody,
 	)
 	check(t, err)
+
+	sent.Header.Set(authorization, bearer+token)
 
 	answer, err := new(http.Client).Do(sent)
 	check(t, err)
@@ -260,12 +458,25 @@ func words(t *testing.T, result *mcp.CallToolResult) string {
 	return ""
 }
 
+// tokenTransport sends the token with each request.
+type tokenTransport struct{}
+
+func (tokenTransport) RoundTrip(sent *http.Request) (*http.Response, error) {
+	sent = sent.Clone(sent.Context())
+	sent.Header.Set(authorization, bearer+token)
+
+	//nolint:wrapcheck // a RoundTripper returns the error as it is.
+	return http.DefaultTransport.RoundTrip(sent)
+}
+
 // connect returns an MCP session with a new server.
 func connect(t *testing.T) *mcp.ClientSession {
 	t.Helper()
 
 	transport := new(mcp.StreamableClientTransport)
-	transport.Endpoint = scheme + start(t) + "/mcp"
+	transport.Endpoint = scheme + start(t) + mcpPath
+	transport.HTTPClient = new(http.Client)
+	transport.HTTPClient.Transport = tokenTransport{}
 
 	about := new(mcp.Implementation)
 	about.Name = "test"
@@ -327,7 +538,7 @@ func TestServer_OlderMCPVersion(t *testing.T) {
 		`{"name":"GetStation","arguments":{"stationId":"CP001"}}}`
 
 	code, body := request(
-		t, http.MethodPost, scheme+start(t)+"/mcp", call, http.Header{
+		t, http.MethodPost, scheme+start(t)+mcpPath, call, http.Header{
 			"Accept":               {jsonType + ", text/event-stream"},
 			"Content-Type":         {jsonType},
 			"Mcp-Protocol-Version": {"2025-06-18"},
@@ -349,7 +560,7 @@ func TestServer_ConnectionWithoutProtocol(t *testing.T) {
 	check(t, conn.Close())
 
 	code, _ := request(
-		t, http.MethodGet, scheme+address+"/openapi.json", "", nil,
+		t, http.MethodGet, scheme+address+openAPIPath, "", nil,
 	)
 	if code != http.StatusOK {
 		t.Errorf("status = %d, want %d", code, http.StatusOK)
@@ -360,11 +571,8 @@ func TestServer_ConnectionWithoutProtocol(t *testing.T) {
 func TestServer_ShutdownCutsStreams(t *testing.T) {
 	t.Parallel()
 
-	server := grpc.NewServer()
-	events.RegisterEventsServiceServer(server, new(stream))
-
 	served, err := apiserver.New(
-		t.Context(), server, slog.New(slog.DiscardHandler),
+		t.Context(), token, slog.New(slog.DiscardHandler), register,
 	)
 	check(t, err)
 
@@ -375,16 +583,10 @@ func TestServer_ShutdownCutsStreams(t *testing.T) {
 
 	go func() { result <- served.Serve(t.Context(), source) }()
 
-	conn, err := grpc.NewClient(
-		source.Addr().String(),
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
-	check(t, err)
-
-	defer conn.Close() //nolint:errcheck // the test ends.
+	conn := dial(t, source.Addr().String(), token, insecure.NewCredentials())
 
 	open, err := events.NewEventsServiceClient(conn).Subscribe(
-		t.Context(), new(events.SubscribeRequest),
+		withToken(t.Context(), token), new(events.SubscribeRequest),
 	)
 	check(t, err)
 
@@ -434,7 +636,7 @@ func TestServer_BrokenListener(t *testing.T) {
 	const wantCalls = 2
 
 	served, err := apiserver.New(
-		t.Context(), grpc.NewServer(), slog.New(slog.DiscardHandler),
+		t.Context(), token, slog.New(slog.DiscardHandler), register,
 	)
 	check(t, err)
 

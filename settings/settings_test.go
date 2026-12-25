@@ -5,10 +5,16 @@ package settings
 import (
 	"errors"
 	"log/slog"
+	"strings"
 	"testing"
 )
 
-const databaseURL = "postgres://db/ocpp"
+const (
+	databaseURL = "postgres://db/ocpp"
+	apiToken    = "0123456789abcdef0123456789abcdef"
+	certFile    = "api.pem"
+	keyFile     = "api-key.pem"
+)
 
 func lookupFrom(values map[string]string) func(string) (string, bool) {
 	return func(key string) (string, bool) {
@@ -28,6 +34,9 @@ func TestLoad_AllSettings(t *testing.T) {
 		envDeciderAddress:    "csms:7000",
 		envLogLevel:          "debug",
 		envTelemetryEndpoint: "http://otel:4318",
+		envAPIToken:          apiToken,
+		envAPITLSCertFile:    certFile,
+		envAPITLSKeyFile:     keyFile,
 	}))
 	if err != nil {
 		t.Fatalf("Load: unexpected error %v", err)
@@ -39,6 +48,9 @@ func TestLoad_AllSettings(t *testing.T) {
 		APIListenAddress:  ":9090",
 		DeciderAddress:    "csms:7000",
 		TelemetryEndpoint: "http://otel:4318",
+		APIToken:          apiToken,
+		APITLSCertFile:    certFile,
+		APITLSKeyFile:     keyFile,
 		LogLevel:          slog.LevelDebug,
 	}
 	if got != want {
@@ -51,6 +63,7 @@ func TestLoad_Defaults(t *testing.T) {
 
 	got, err := Load(lookupFrom(map[string]string{
 		envDatabaseURL: " " + databaseURL + " ",
+		envAPIToken:    apiToken,
 	}))
 	if err != nil {
 		t.Fatalf("Load: unexpected error %v", err)
@@ -62,6 +75,9 @@ func TestLoad_Defaults(t *testing.T) {
 		APIListenAddress:  DefaultAPIListenAddress,
 		DeciderAddress:    "",
 		TelemetryEndpoint: "",
+		APIToken:          apiToken,
+		APITLSCertFile:    "",
+		APITLSKeyFile:     "",
 		LogLevel:          slog.LevelInfo,
 	}
 	if got != want {
@@ -83,9 +99,57 @@ func TestLoad_InvalidLogLevel(t *testing.T) {
 
 	_, err := Load(lookupFrom(map[string]string{
 		envDatabaseURL: databaseURL,
+		envAPIToken:    apiToken,
 		envLogLevel:    "verbose",
 	}))
 	if !errors.Is(err, ErrInvalid) {
 		t.Errorf("Load: error %v, want ErrInvalid", err)
+	}
+}
+
+func TestLoad_MissingAPIToken(t *testing.T) {
+	t.Parallel()
+
+	_, err := Load(lookupFrom(map[string]string{envDatabaseURL: databaseURL}))
+	if !errors.Is(err, ErrMissing) {
+		t.Errorf("Load: error %v, want ErrMissing", err)
+	}
+}
+
+// A token that is easy to guess, or that a header cannot carry, is refused.
+// The error does not show it.
+func TestLoad_InvalidAPIToken(t *testing.T) {
+	t.Parallel()
+
+	for _, token := range []string{
+		"0123456789abcdef0123456789abcde",
+		"0123456789abcdef 0123456789abcdef",
+		apiToken + "\u00e9",
+	} {
+		_, err := Load(lookupFrom(map[string]string{
+			envDatabaseURL: databaseURL, envAPIToken: token,
+		}))
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("Load with %q: error %v, want ErrInvalid", token, err)
+
+			continue
+		}
+
+		if strings.Contains(err.Error(), token) {
+			t.Errorf("the error shows the token: %v", err)
+		}
+	}
+}
+
+func TestLoad_TLSFilesTogether(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{envAPITLSCertFile, envAPITLSKeyFile} {
+		_, err := Load(lookupFrom(map[string]string{
+			envDatabaseURL: databaseURL, envAPIToken: apiToken, name: certFile,
+		}))
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("Load with only %s: error %v, want ErrInvalid", name, err)
+		}
 	}
 }
