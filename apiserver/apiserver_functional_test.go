@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/evcorehq/ocpp/internal/apiserver"
+	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocppapi/admin"
 	"github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppapi/openapi"

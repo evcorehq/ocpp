@@ -19,7 +19,7 @@ and the older ones start with one. An agent may speak any of them.
   the official SDK, serves MCP. It speaks all five versions.
 - The endpoint is `/mcp`, over the Streamable HTTP transport, without sessions.
   So any core instance can answer any request.
-- Only `internal/apiserver` imports the SDK. The tools come from package `mcp`
+- Only `apiserver` imports the SDK. The tools come from package `mcp`
   of ocppapi, which generates them from the protos.
 
 ## Consequences

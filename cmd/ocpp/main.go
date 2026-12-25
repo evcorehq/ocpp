@@ -32,7 +32,7 @@ import (
 	"time"
 
 	queuepostgres "github.com/evcorehq/ocpp-gateway/queue/postgres"
-	"github.com/evcorehq/ocpp/internal/apiserver"
+	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/internal/migrate"
 	"github.com/evcorehq/ocpp/migrations"
 	"github.com/evcorehq/ocpp/postgres"
