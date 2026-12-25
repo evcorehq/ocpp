@@ -10,6 +10,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
+- The generated package `postgres/gen` follows the tables of migration 0008:
+  the parameters and rows of a transaction, a connector status and a meter
+  value changed. Use the stores of `postgres`, not the generated code.
 - The APIs need a token (ADR 0034). `OCPP_API_TOKEN` is required, and each
   request sends it as `Authorization: Bearer <token>`, in gRPC, REST and MCP.
   `apiserver.New` takes the token and a function that registers the services,
