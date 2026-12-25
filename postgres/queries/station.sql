@@ -73,7 +73,8 @@ WHERE identity_key = lower(sqlc.arg(identity)::text)
     AND deleted_at IS NULL;
 
 -- MoveStationData removes the live connection of a station, and gives its
--- history the pseudonym.
+-- history the pseudonym. The device model describes the station and is no
+-- history, and its values can name the station and its owner, so it goes.
 -- name: MoveStationData :exec
 WITH
 name AS (SELECT lower(sqlc.arg(identity)::text) AS identity_key),
@@ -87,6 +88,10 @@ session AS (
 ),
 message_id AS (
     DELETE FROM station_message_id
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
+device_model AS (
+    DELETE FROM device_variable
     WHERE identity_key = (SELECT identity_key FROM name)
 ),
 state AS (

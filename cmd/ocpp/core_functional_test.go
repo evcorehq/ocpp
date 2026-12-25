@@ -74,6 +74,12 @@ type fixture struct {
 	admin   adminpb.AdministrationServiceClient
 	data    datapb.DataServiceClient
 	address string
+	// conn is the gRPC connection to the core.
+	conn *grpc.ClientConn
+	// offered lists the subprotocols that the station offers, and version is
+	// the one it expects to get.
+	offered []string
+	version string
 }
 
 // memoryStore16 keeps the OCPP 1.6 state and events in memory.
@@ -103,9 +109,8 @@ func newMemoryCore(end queue.Core) *core {
 		Stations: new(registry.Memory),
 		Routes:   new(link.MemoryRoutes),
 		Sessions: new(ocppcore.MemoryStore),
-		Store16:  store,
-		Events16: store,
-		Decider:  nil,
+		OCPP16:   config16{Store: store, Events: store, Decider: nil},
+		OCPP201:  memoryConfig201(),
 		Logger:   slog.New(slog.DiscardHandler),
 	})
 }
@@ -155,6 +160,9 @@ func newFixture(t *testing.T) fixture {
 		admin:   adminpb.NewAdministrationServiceClient(conn),
 		data:    datapb.NewDataServiceClient(conn),
 		address: listener.Addr().String(),
+		conn:    conn,
+		offered: []string{ocpp16},
+		version: ocpp16,
 	}
 }
 
@@ -179,12 +187,12 @@ func (fix fixture) create(t *testing.T, profile int32) string {
 	return created.GetAuthorizationKey()
 }
 
-func envelope() *gateway.GatewayMessage {
+func (fix fixture) envelope() *gateway.GatewayMessage {
 	return &gateway.GatewayMessage{
 		StationId:    stationID,
 		ConnectionId: connID,
 		GatewayId:    gatewayID,
-		Subprotocol:  ocpp16,
+		Subprotocol:  fix.version,
 		Body:         nil,
 	}
 }
@@ -214,8 +222,8 @@ func (fix fixture) connect(t *testing.T) {
 	fix.create(t, noProfile)
 
 	got := fix.dial(t, "")
-	if got.GetAccepted().GetSubprotocol() != ocpp16 {
-		t.Fatalf("ConnectResult %v, want accepted with %s", got, ocpp16)
+	if got.GetAccepted().GetSubprotocol() != fix.version {
+		t.Fatalf("ConnectResult %v, want accepted with %s", got, fix.version)
 	}
 }
 
@@ -227,11 +235,11 @@ func (fix fixture) dial(
 ) *gateway.ConnectResult {
 	t.Helper()
 
-	msg := envelope()
+	msg := fix.envelope()
 	msg.Subprotocol = ""
 	msg.Body = &gateway.GatewayMessage_Connect{
 		Connect: &gateway.Connect{ //nolint:exhaustruct_v5 // deprecated field
-			Subprotocols:       []string{ocpp16},
+			Subprotocols:       fix.offered,
 			Tls:                false,
 			ClientCertificates: nil,
 			Authorization:      authorization,
@@ -245,7 +253,7 @@ func (fix fixture) dial(
 func (fix fixture) frame(t *testing.T, data string) {
 	t.Helper()
 
-	msg := envelope()
+	msg := fix.envelope()
 	msg.Body = &gateway.GatewayMessage_Frame{
 		Frame: &gateway.Frame{Data: []byte(data), ReceivedAt: nil},
 	}
@@ -322,8 +330,6 @@ func TestCore_RejectsSignCertificate(t *testing.T) {
 	}
 }
 
-// A frame that is not OCPP-J is dropped; the next CALL still gets its
-// answer.
 // The Data API gives what the station reported.
 func TestCore_ServesData(t *testing.T) {
 	t.Parallel()
@@ -348,6 +354,8 @@ func TestCore_ServesData(t *testing.T) {
 	}
 }
 
+// A frame that is not OCPP-J is dropped; the next CALL still gets its
+// answer.
 func TestCore_DropsMalformedFrame(t *testing.T) {
 	t.Parallel()
 

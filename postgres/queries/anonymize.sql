@@ -12,7 +12,7 @@ SET boot_request = sqlc.arg(request)
 WHERE identity_key = sqlc.arg(identity_key);
 
 -- name: ListStatusRequests :many
-SELECT subprotocol, connector_id, request
+SELECT subprotocol, evse_id, connector_id, request
 FROM connector_status
 WHERE identity_key = sqlc.arg(identity_key);
 
@@ -21,22 +21,24 @@ UPDATE connector_status
 SET request = sqlc.arg(request)
 WHERE identity_key = sqlc.arg(identity_key)
     AND subprotocol = sqlc.arg(subprotocol)
+    AND evse_id = sqlc.arg(evse_id)
     AND connector_id = sqlc.arg(connector_id);
 
 -- A signed reading can hold the identity of the driver and of the meter.
--- The other readings hold no personal data, so the next two queries leave
--- them out.
+-- A customData can hold anything. The other readings hold no personal data, so
+-- the queries of meter values leave them out.
 -- name: ListSignedConnectorMeterValues :many
-SELECT subprotocol, connector_id, request
+SELECT subprotocol, evse_id, connector_id, request
 FROM connector_meter_value
 WHERE identity_key = sqlc.arg(identity_key)
-    AND request::text LIKE '%SignedData%';
+    AND request::text ~ 'SignedData|signedMeterValue|customData';
 
 -- name: SetConnectorMeterValue :exec
 UPDATE connector_meter_value
 SET request = sqlc.arg(request)
 WHERE identity_key = sqlc.arg(identity_key)
     AND subprotocol = sqlc.arg(subprotocol)
+    AND evse_id = sqlc.arg(evse_id)
     AND connector_id = sqlc.arg(connector_id);
 
 -- name: ListSignedTransactionMeterValues :many
@@ -71,6 +73,22 @@ SET start_request = sqlc.arg(start_request),
 WHERE identity_key = sqlc.arg(identity_key)
     AND subprotocol = sqlc.arg(subprotocol)
     AND transaction_id = sqlc.arg(transaction_id);
+
+-- name: ListTransactionEvents :many
+SELECT transaction_position, seq_no, transaction_event.request
+FROM transaction_event
+JOIN transaction ON transaction.position = transaction_position
+WHERE identity_key = sqlc.arg(identity_key)
+    AND (transaction_position, seq_no)
+        > (sqlc.arg(after_position)::bigint, sqlc.arg(after_seq_no)::integer)
+ORDER BY transaction_position, seq_no
+LIMIT sqlc.arg(max_count);
+
+-- name: SetTransactionEvent :exec
+UPDATE transaction_event
+SET request = sqlc.arg(request)
+WHERE transaction_position = sqlc.arg(transaction_position)
+    AND seq_no = sqlc.arg(seq_no);
 
 -- name: ListStationEvents :many
 SELECT event_id, payload

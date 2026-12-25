@@ -236,6 +236,10 @@ message_id AS (
     DELETE FROM station_message_id
     WHERE identity_key = (SELECT identity_key FROM name)
 ),
+device_model AS (
+    DELETE FROM device_variable
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
 state AS (
     UPDATE station_state
     SET identity_key = $1::text,
@@ -271,7 +275,8 @@ type MoveStationDataParams struct {
 }
 
 // MoveStationData removes the live connection of a station, and gives its
-// history the pseudonym.
+// history the pseudonym. The device model describes the station and is no
+// history, and its values can name the station and its owner, so it goes.
 func (q *Queries) MoveStationData(ctx context.Context, arg MoveStationDataParams) error {
 	_, err := q.db.ExecContext(ctx, moveStationData, arg.Pseudonym, arg.Identity)
 	return err

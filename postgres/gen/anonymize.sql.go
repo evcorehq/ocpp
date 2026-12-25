@@ -43,21 +43,22 @@ func (q *Queries) ListBootRequests(ctx context.Context, identityKey string) ([]j
 }
 
 const listSignedConnectorMeterValues = `-- name: ListSignedConnectorMeterValues :many
-SELECT subprotocol, connector_id, request
+SELECT subprotocol, evse_id, connector_id, request
 FROM connector_meter_value
 WHERE identity_key = $1
-    AND request::text LIKE '%SignedData%'
+    AND request::text ~ 'SignedData|signedMeterValue|customData'
 `
 
 type ListSignedConnectorMeterValuesRow struct {
 	Subprotocol string
+	EvseID      int32
 	ConnectorID int32
 	Request     json.RawMessage
 }
 
 // A signed reading can hold the identity of the driver and of the meter.
-// The other readings hold no personal data, so the next two queries leave
-// them out.
+// A customData can hold anything. The other readings hold no personal data, so
+// the queries of meter values leave them out.
 func (q *Queries) ListSignedConnectorMeterValues(ctx context.Context, identityKey string) ([]ListSignedConnectorMeterValuesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listSignedConnectorMeterValues, identityKey)
 	if err != nil {
@@ -67,7 +68,12 @@ func (q *Queries) ListSignedConnectorMeterValues(ctx context.Context, identityKe
 	var items []ListSignedConnectorMeterValuesRow
 	for rows.Next() {
 		var i ListSignedConnectorMeterValuesRow
-		if err := rows.Scan(&i.Subprotocol, &i.ConnectorID, &i.Request); err != nil {
+		if err := rows.Scan(
+			&i.Subprotocol,
+			&i.EvseID,
+			&i.ConnectorID,
+			&i.Request,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -174,13 +180,14 @@ func (q *Queries) ListStationEvents(ctx context.Context, arg ListStationEventsPa
 }
 
 const listStatusRequests = `-- name: ListStatusRequests :many
-SELECT subprotocol, connector_id, request
+SELECT subprotocol, evse_id, connector_id, request
 FROM connector_status
 WHERE identity_key = $1
 `
 
 type ListStatusRequestsRow struct {
 	Subprotocol string
+	EvseID      int32
 	ConnectorID int32
 	Request     json.RawMessage
 }
@@ -194,7 +201,58 @@ func (q *Queries) ListStatusRequests(ctx context.Context, identityKey string) ([
 	var items []ListStatusRequestsRow
 	for rows.Next() {
 		var i ListStatusRequestsRow
-		if err := rows.Scan(&i.Subprotocol, &i.ConnectorID, &i.Request); err != nil {
+		if err := rows.Scan(
+			&i.Subprotocol,
+			&i.EvseID,
+			&i.ConnectorID,
+			&i.Request,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTransactionEvents = `-- name: ListTransactionEvents :many
+SELECT transaction_position, seq_no, transaction_event.request
+FROM transaction_event
+JOIN transaction ON transaction.position = transaction_position
+WHERE identity_key = $1
+    AND (transaction_position, seq_no)
+        > ($2::bigint, $3::integer)
+ORDER BY transaction_position, seq_no
+LIMIT $4
+`
+
+type ListTransactionEventsParams struct {
+	IdentityKey   string
+	AfterPosition int64
+	AfterSeqNo    int32
+	MaxCount      int32
+}
+
+func (q *Queries) ListTransactionEvents(ctx context.Context, arg ListTransactionEventsParams) ([]TransactionEvent, error) {
+	rows, err := q.db.QueryContext(ctx, listTransactionEvents,
+		arg.IdentityKey,
+		arg.AfterPosition,
+		arg.AfterSeqNo,
+		arg.MaxCount,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TransactionEvent
+	for rows.Next() {
+		var i TransactionEvent
+		if err := rows.Scan(&i.TransactionPosition, &i.SeqNo, &i.Request); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -289,13 +347,15 @@ UPDATE connector_meter_value
 SET request = $1
 WHERE identity_key = $2
     AND subprotocol = $3
-    AND connector_id = $4
+    AND evse_id = $4
+    AND connector_id = $5
 `
 
 type SetConnectorMeterValueParams struct {
 	Request     json.RawMessage
 	IdentityKey string
 	Subprotocol string
+	EvseID      int32
 	ConnectorID int32
 }
 
@@ -304,6 +364,7 @@ func (q *Queries) SetConnectorMeterValue(ctx context.Context, arg SetConnectorMe
 		arg.Request,
 		arg.IdentityKey,
 		arg.Subprotocol,
+		arg.EvseID,
 		arg.ConnectorID,
 	)
 	return err
@@ -328,13 +389,15 @@ UPDATE connector_status
 SET request = $1
 WHERE identity_key = $2
     AND subprotocol = $3
-    AND connector_id = $4
+    AND evse_id = $4
+    AND connector_id = $5
 `
 
 type SetStatusRequestParams struct {
 	Request     json.RawMessage
 	IdentityKey string
 	Subprotocol string
+	EvseID      int32
 	ConnectorID int32
 }
 
@@ -343,8 +406,27 @@ func (q *Queries) SetStatusRequest(ctx context.Context, arg SetStatusRequestPara
 		arg.Request,
 		arg.IdentityKey,
 		arg.Subprotocol,
+		arg.EvseID,
 		arg.ConnectorID,
 	)
+	return err
+}
+
+const setTransactionEvent = `-- name: SetTransactionEvent :exec
+UPDATE transaction_event
+SET request = $1
+WHERE transaction_position = $2
+    AND seq_no = $3
+`
+
+type SetTransactionEventParams struct {
+	Request             json.RawMessage
+	TransactionPosition int64
+	SeqNo               int32
+}
+
+func (q *Queries) SetTransactionEvent(ctx context.Context, arg SetTransactionEventParams) error {
+	_, err := q.db.ExecContext(ctx, setTransactionEvent, arg.Request, arg.TransactionPosition, arg.SeqNo)
 	return err
 }
 

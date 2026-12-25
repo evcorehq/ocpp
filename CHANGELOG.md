@@ -30,6 +30,13 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- OCPP 2.0.1. The core picks the engine of a station by its subprotocol, and
+  serves the OCPP 2.0.1 Command, Data and Events services in gRPC, REST and
+  MCP. The Decider of the CSMS answers for both versions at one address.
+  `postgres.Store201` and `postgres.EventLog201` keep the state and the events
+  in the tables of the shared data model (ADR 0027). Migration 0008 adds the
+  device model and the events of a transaction. `DeleteStation` takes the
+  personal data out of them, and removes the device model.
 - Certificate renewal of OCPP 1.6 (Security Whitepaper, use cases A02 and
   A03). The Command service, REST and MCP send CertificateSigned and
   ExtendedTriggerMessage. SignCertificate goes to the CSMS through the Decider

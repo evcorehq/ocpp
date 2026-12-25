@@ -73,9 +73,9 @@ The database keeps its data in a volume. `docker compose down -v` deletes it.
 The core program reads its settings from environment variables. The required
 ones are the database URL and the API token. On start it runs its migrations
 and those of the queue. Then it takes the gateway contract from the queue,
-runs the OCPP 1.6 engine, and serves the Administration API, the OCPP 1.6
-Command, Data and Events services and the gRPC health service on `:8080`. It
-opens no websocket: the gateway does.
+runs the engines of OCPP 1.6 and OCPP 2.0.1, and serves the Administration
+API, the Command, Data and Events services of each version and the gRPC health
+service on `:8080`. It opens no websocket: the gateway does.
 
 ```sh
 go install github.com/evcorehq/ocpp/cmd/ocpp@latest
@@ -96,10 +96,11 @@ has no shell, so its `HEALTHCHECK` runs it.
 
 The core keeps all its state in PostgreSQL: the station registry, the
 connection and the OCPP-J session of each station, what each station reported,
-and the transactions. So a core that restarts still knows its stations, can
-send them a command at once, and can stop a transaction that another core
-started. A CSMS that follows the Events API goes on after the last event it
-handled, and one that wants the last known state reads it from the Data API.
+its transactions and, in OCPP 2.0.1, its device model. So a core that restarts
+still knows its stations, can send them a command at once, and can stop a
+transaction that another core started. A CSMS that follows the Events API goes
+on after the last event it handled, and one that wants the last known state
+reads it from the Data API.
 
 A station must exist before it can connect. The CSMS creates it with
 `CreateStation` of the
@@ -138,6 +139,19 @@ curl -H "$auth" -X POST localhost:8080/v1/stations/CP001/ocpp16/Reset \
     -d '{"type":"RESET_TYPE_SOFT"}'
 ```
 
+A station of OCPP 2.0.1 has the same paths under `ocpp201`:
+
+```sh
+curl -H "$auth" localhost:8080/v1/stations/CS001/ocpp201
+curl -H "$auth" -X POST localhost:8080/v1/stations/CS001/ocpp201/Reset \
+    -d '{"type":"RESET_ENUM_TYPE_ON_IDLE"}'
+```
+
+The station offers its versions as websocket subprotocols, and the core takes
+the first one that it serves. An OCPP 2.0.1 identity has at most 48 characters
+and no colon (OCPP 2.0.1 Part 4 section 3.1.1): the core logs a station that
+breaks this rule and drops its frames.
+
 Set `OCPP_API_TLS_CERT_FILE` and `OCPP_API_TLS_KEY_FILE` to serve the API with
 TLS. Without them the token crosses the network in clear text, so the core logs
 a warning: keep `:8080` on this host or on a private network
@@ -149,12 +163,12 @@ a warning: keep `:8080` on this host or on a private network
 
 | Package | What it holds |
 | --- | --- |
-| [`cmd/ocpp`](cmd/ocpp) | The core program: reads the settings, runs the migrations, composes the gateway link, the OCPP 1.6 engine and the API services (Administration, Command, Data and Events) |
+| [`cmd/ocpp`](cmd/ocpp) | The core program: reads the settings, runs the migrations, composes the gateway link, the engines of OCPP 1.6 and OCPP 2.0.1 and the API services (Administration, Command, Data and Events) |
 | [`admin`](admin) | The Administration API: the stations that may connect, their password and their security profile |
 | [`apiserver`](apiserver) | Serves the services of a gRPC server on one address as gRPC, REST and MCP |
 | [`settings`](settings) | The core settings, read from `OCPP_*` environment variables |
 | [`migrations`](migrations) | The SQL migrations of the shared data model of every OCPP version, and `Up`, which applies them |
-| [`postgres`](postgres) | The store ports of the core on PostgreSQL: the station registry, the connections and the OCPP-J sessions |
+| [`postgres`](postgres) | The store ports of the core on PostgreSQL: the station registry, the connections, the OCPP-J sessions, and the state and events of OCPP 1.6 and OCPP 2.0.1 |
 | [`registry`](registry) | The station registry: the stations with their password hash and security profile, the check of a connection request, the `Store` port and an in-memory store |
 | [`link`](link) | The core side of the gateway contract: answers Connect after the check of the registry, picks the version engine by subprotocol, passes frames, lets the newest connection win, ends the connections of a gone gateway node |
 
@@ -169,6 +183,7 @@ modules:
 | [github.com/golang-migrate/migrate/v4](https://github.com/golang-migrate/migrate) | Runs the SQL migrations on start ([ADR 0031](docs/adr/0031-golang-migrate.md)). The standard library has no migration tool; this one replaced 400 lines of our own, and its command line tool repairs a failed migration. It adds one more module, `jackc/pgerrcode`. Only `internal/migrate` imports it. |
 | [github.com/evcorehq/ocppapi](https://github.com/evcorehq/ocppapi) | The gateway contract and the API protos, with their generated Go code (ADR 0011, ADR 0014). It brings in [google.golang.org/protobuf](https://pkg.go.dev/google.golang.org/protobuf). |
 | [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: `session`, `credentials`, `dispatch`, `memstore` and the gRPC adapters `grpc/command`, `grpc/data`, `grpc/events` and `grpc/decider`, with [ocpp16j](https://github.com/evcorehq/ocpp16j) for the CALL type of the Command adapter. Only `cmd/ocpp` imports them. |
+| [github.com/evcorehq/ocpp201](https://github.com/evcorehq/ocpp201) | The OCPP 2.0.1 engine: the same packages as `ocpp16` for OCPP 2.0.1, with [ocpp201j](https://github.com/evcorehq/ocpp201j) for the CALL type and the identity of the station. |
 | [github.com/evcorehq/ocppcore](https://github.com/evcorehq/ocppcore) | The OCPP-J session and its store port, which `postgres` implements. |
 | [github.com/evcorehq/ocppsecurity](https://github.com/evcorehq/ocppsecurity) | The passwords, their salted hash and the security profiles of the OCPP 1.6 Security Whitepaper. |
 | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | The API server, the Decider client and the health service (ADR 0014). |

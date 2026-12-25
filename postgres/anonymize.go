@@ -9,9 +9,11 @@ import (
 	"strings"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
-	"github.com/evcorehq/ocpp16/session"
-	pb "github.com/evcorehq/ocppapi/ocpp16/events"
+	session16 "github.com/evcorehq/ocpp16/session"
+	session201 "github.com/evcorehq/ocpp201/session"
+	events16 "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppapi/ocpp16/types"
+	events201 "github.com/evcorehq/ocppapi/ocpp201/events"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -27,6 +29,9 @@ const (
 	// anonymizeBatch is how many rows anonymize reads at once.
 	anonymizeBatch = 500
 
+	// beforeFirstSeqNo is lower than each seqNo.
+	beforeFirstSeqNo = -1
+
 	// signedData is the ValueFormat of a signed reading (OCPP 1.6 section
 	// 7.42). It can hold the identity of the driver and of the meter.
 	signedData = "SignedData"
@@ -39,9 +44,9 @@ func newPseudonym() string {
 }
 
 // anonymizer takes the personal data out of the history of one station. An
-// idTag gets the same pseudonym in every row, so the transactions of one
-// driver still belong together. The pseudonyms are random, and nothing keeps
-// their list.
+// idTag, or an idToken of OCPP 2.0.1, gets the same pseudonym in every row, so
+// the transactions of one driver still belong together. The pseudonyms are
+// random, and nothing keeps their list.
 type anonymizer struct {
 	queries *gen.Queries
 	station string
@@ -49,8 +54,7 @@ type anonymizer struct {
 }
 
 // anonymize takes the personal data out of the history that carries the
-// pseudonym. It knows the messages of OCPP 1.6, the only version with a
-// history so far.
+// pseudonym. It knows the messages of OCPP 1.6 and OCPP 2.0.1.
 func anonymize(
 	ctx context.Context,
 	queries *gen.Queries,
@@ -62,7 +66,8 @@ func anonymize(
 
 	for _, step := range []func(context.Context) error{
 		work.boot, work.statuses, work.connectorValues,
-		work.transactions, work.transactionValues, work.events,
+		work.transactions, work.transactionValues, work.transactionEvents,
+		work.events16, work.events201,
 	} {
 		err := step(ctx)
 		if err != nil {
@@ -111,7 +116,8 @@ func (a anonymizer) statuses(ctx context.Context) error {
 
 		err = a.queries.SetStatusRequest(ctx, gen.SetStatusRequestParams{
 			Request: request, IdentityKey: a.station,
-			Subprotocol: row.Subprotocol, ConnectorID: row.ConnectorID,
+			Subprotocol: row.Subprotocol, EvseID: row.EvseID,
+			ConnectorID: row.ConnectorID,
 		})
 		if err != nil {
 			return fmt.Errorf("set status: %w", err)
@@ -136,7 +142,8 @@ func (a anonymizer) connectorValues(ctx context.Context) error {
 		err = a.queries.SetConnectorMeterValue(
 			ctx, gen.SetConnectorMeterValueParams{
 				Request: request, IdentityKey: a.station,
-				Subprotocol: row.Subprotocol, ConnectorID: row.ConnectorID,
+				Subprotocol: row.Subprotocol, EvseID: row.EvseID,
+				ConnectorID: row.ConnectorID,
 			},
 		)
 		if err != nil {
@@ -246,15 +253,86 @@ func (a anonymizer) transactionValues(ctx context.Context) error {
 	return nil
 }
 
+// transactionEvents cleans the Updated events of OCPP 2.0.1.
+func (a anonymizer) transactionEvents(ctx context.Context) error {
+	next := gen.ListTransactionEventsParams{
+		IdentityKey: a.station, AfterPosition: newestTransaction,
+		AfterSeqNo: beforeFirstSeqNo, MaxCount: anonymizeBatch,
+	}
+
+	for {
+		rows, err := a.queries.ListTransactionEvents(ctx, next)
+		if err != nil {
+			return fmt.Errorf("list transaction events: %w", err)
+		}
+
+		if len(rows) == noRows {
+			return nil
+		}
+
+		err = a.transactionEventBatch(ctx, rows, &next)
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// transactionEventBatch makes the rows anonymous, and sets next to go on
+// after them.
+func (a anonymizer) transactionEventBatch(
+	ctx context.Context,
+	rows []gen.TransactionEvent,
+	next *gen.ListTransactionEventsParams,
+) error {
+	for _, row := range rows {
+		request, err := a.message(row.Request)
+		if err != nil {
+			return err
+		}
+
+		err = a.queries.SetTransactionEvent(ctx, gen.SetTransactionEventParams{
+			Request:             request,
+			TransactionPosition: row.TransactionPosition,
+			SeqNo:               row.SeqNo,
+		})
+		if err != nil {
+			return fmt.Errorf("set transaction event: %w", err)
+		}
+
+		next.AfterPosition = row.TransactionPosition
+		next.AfterSeqNo = row.SeqNo
+	}
+
+	return nil
+}
+
 // eventPayload is one item of the query SetEventPayloads.
 type eventPayload struct {
 	Payload []byte `json:"payload"`
 	Id      int64  `json:"id"`
 }
 
-func (a anonymizer) events(ctx context.Context) error {
+func (a anonymizer) events16(ctx context.Context) error {
+	return a.events(ctx, session16.Subprotocol, func() proto.Message {
+		return new(events16.Event)
+	})
+}
+
+func (a anonymizer) events201(ctx context.Context) error {
+	return a.events(ctx, session201.Subprotocol, func() proto.Message {
+		return new(events201.Event)
+	})
+}
+
+// events cleans the events of one OCPP version. newEvent returns an empty
+// Event message of its Events API.
+func (a anonymizer) events(
+	ctx context.Context,
+	subprotocol string,
+	newEvent func() proto.Message,
+) error {
 	next := gen.ListStationEventsParams{
-		IdentityKey: a.station, Subprotocol: session.Subprotocol,
+		IdentityKey: a.station, Subprotocol: subprotocol,
 		AfterID: oldestEvent, MaxCount: anonymizeBatch,
 	}
 
@@ -268,7 +346,7 @@ func (a anonymizer) events(ctx context.Context) error {
 			return nil
 		}
 
-		err = a.eventBatch(ctx, rows, &next)
+		err = a.eventBatch(ctx, rows, newEvent, &next)
 		if err != nil {
 			return err
 		}
@@ -279,12 +357,13 @@ func (a anonymizer) events(ctx context.Context) error {
 func (a anonymizer) eventBatch(
 	ctx context.Context,
 	rows []gen.ListStationEventsRow,
+	newEvent func() proto.Message,
 	next *gen.ListStationEventsParams,
 ) error {
 	changed := make([]eventPayload, len(rows))
 
 	for index, row := range rows {
-		payload, err := a.event(row.Payload)
+		payload, err := a.event(row.Payload, newEvent())
 		if err != nil {
 			return err
 		}
@@ -306,8 +385,8 @@ func (a anonymizer) eventBatch(
 	return nil
 }
 
-// idTag returns the pseudonym of an idTag. It ignores the case, as a
-// CiString does.
+// idTag returns the pseudonym of an idTag or an idToken. It ignores the case,
+// as a CiString and an identifierString do.
 func (a anonymizer) idTag(idTag string) string {
 	key := strings.ToLower(idTag)
 
@@ -320,8 +399,7 @@ func (a anonymizer) idTag(idTag string) string {
 	return pseudonym
 }
 
-// message returns the JSON form of an OCPP 1.6 message without its personal
-// data.
+// message returns the JSON form of a message without its personal data.
 func (a anonymizer) message(payload json.RawMessage) (json.RawMessage, error) {
 	var value any
 
@@ -365,27 +443,51 @@ func (a anonymizer) clean(value any) {
 
 func (a anonymizer) cleanField(message map[string]any, name string, field any) {
 	switch name {
-	case "idTag", "parentIdTag":
-		message[name] = a.idTag(fmt.Sprint(field))
+	case "idTag", "parentIdTag", "idToken", "additionalIdToken":
+		a.cleanToken(message, name, field)
 	case "chargeBoxSerialNumber", "chargePointSerialNumber", "iccid", "imsi",
-		"meterSerialNumber", "info", "vendorErrorCode":
+		"meterSerialNumber", "info", "vendorErrorCode",
+		// OCPP 2.0.1
+		"serialNumber", "signedMeterValue", "customData":
 		delete(message, name)
 	default:
 		a.clean(field)
 	}
 }
 
-// event returns the stored form of an event without its personal data.
-func (a anonymizer) event(payload []byte) ([]byte, error) {
-	event := new(pb.Event)
+// cleanToken gives a token its pseudonym. In OCPP 2.0.1 an idToken is an
+// object that holds the token under the same name.
+func (a anonymizer) cleanToken(
+	message map[string]any,
+	name string,
+	field any,
+) {
+	token, ok := field.(string)
+	if !ok {
+		a.clean(field)
 
+		return
+	}
+
+	message[name] = a.idTag(token)
+}
+
+// event returns the stored form of an event without its personal data.
+func (a anonymizer) event(
+	payload []byte,
+	event proto.Message,
+) ([]byte, error) {
 	err := proto.Unmarshal(payload, event)
 	if err != nil {
 		return nil, fmt.Errorf("decode event: %w", err)
 	}
 
-	a.cleanProto(event.ProtoReflect())
-	event.StationId = a.station
+	message := event.ProtoReflect()
+	a.cleanProto(message)
+	message.Set(
+		message.Descriptor().Fields().ByName("station_id"),
+		protoreflect.ValueOfString(a.station),
+	)
 
 	changed, err := proto.Marshal(event)
 	if err != nil {
@@ -425,10 +527,13 @@ func (a anonymizer) cleanText(
 	text string,
 ) {
 	switch field.Name() {
-	case "id_tag", "parent_id_tag":
+	case "id_tag", "parent_id_tag", "id_token", "additional_id_token":
 		message.Set(field, protoreflect.ValueOfString(a.idTag(text)))
 	case "subprotocol", "charge_point_model", "charge_point_vendor",
-		"firmware_version", "meter_type", "vendor_id", "message_id", "type":
+		"firmware_version", "meter_type", "vendor_id", "message_id", "type",
+		// OCPP 2.0.1
+		"model", "vendor_name", "transaction_id", "name", "instance", "unit",
+		"reason_code", "tech_code":
 	case "value":
 		if isSigned(message) {
 			message.Clear(field)

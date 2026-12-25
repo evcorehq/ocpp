@@ -3,9 +3,10 @@
 // It reads its settings from environment variables (package settings;
 // docs/design.md lists them all) and runs the database migrations: its own
 // and those of the queue (ADR 0030 section 7). Then it takes the gateway
-// contract from the queue, runs the OCPP 1.6 engine behind it, and serves
-// the Administration service, the OCPP 1.6 Command, Data and Events
-// services and the gRPC health service on the API address. The same address
+// contract from the queue, runs the engines of OCPP 1.6 and OCPP 2.0.1
+// behind it, and serves the Administration service, the Command, Data and
+// Events services of each version and the gRPC health service on the API
+// address. The same address
 // serves these APIs as REST and as MCP tools (package apiserver). It opens
 // no websocket. It stops on SIGINT or SIGTERM.
 //
@@ -40,8 +41,11 @@ import (
 	"github.com/evcorehq/ocpp/migrations"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp/settings"
-	"github.com/evcorehq/ocpp16/decider"
-	deciderclient "github.com/evcorehq/ocpp16/grpc/decider"
+	decider16 "github.com/evcorehq/ocpp16/decider"
+	client16 "github.com/evcorehq/ocpp16/grpc/decider"
+	decider201 "github.com/evcorehq/ocpp201/decider"
+	client201 "github.com/evcorehq/ocpp201/grpc/decider"
+	deciderpb201 "github.com/evcorehq/ocppapi/ocpp201/decider"
 	_ "github.com/jackc/pgx/v5/stdlib" // PostgreSQL driver (ADR 0020)
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -120,20 +124,20 @@ func run(
 		return err
 	}
 
-	decide, closeDecider, err := dialDecider(config.DeciderAddress)
+	csms, closeDecider, err := dialDecider(config.DeciderAddress)
 	if err != nil {
 		return err
 	}
 	defer closeDecider() //nolint:errcheck // the process ends after this
 
-	return serve(ctx, newDatabaseCore(database, decide, logger), config, logger)
+	return serve(ctx, newDatabaseCore(database, csms, logger), config, logger)
 }
 
 // newDatabaseCore composes the core on the queue and the stores of
 // database, which holds the tables of migrateAll.
 func newDatabaseCore(
 	database *sql.DB,
-	decide decider.Decider,
+	csms deciders,
 	logger *slog.Logger,
 ) *core {
 	return newCore(coreConfig{
@@ -141,10 +145,17 @@ func newDatabaseCore(
 		Stations: postgres.NewStations(database),
 		Routes:   postgres.NewConnections(database),
 		Sessions: postgres.NewSessions(database),
-		Store16:  postgres.NewStore16(database),
-		Events16: postgres.NewEventLog16(database),
-		Decider:  decide,
-		Logger:   logger,
+		OCPP16: config16{
+			Store:   postgres.NewStore16(database),
+			Events:  postgres.NewEventLog16(database),
+			Decider: csms.ocpp16,
+		},
+		OCPP201: config201{
+			Store:   postgres.NewStore201(database),
+			Events:  postgres.NewEventLog201(database),
+			Decider: csms.ocpp201,
+		},
+		Logger: logger,
 	})
 }
 
@@ -163,17 +174,25 @@ func migrateAll(ctx context.Context, database *sql.DB) error {
 	)
 }
 
-// dialDecider returns the Decider client of the CSMS at address, or no
+// deciders holds the Decider of the CSMS for each OCPP version. The zero value
+// has none.
+type deciders struct {
+	ocpp16  decider16.Decider
+	ocpp201 decider201.Decider
+}
+
+// dialDecider returns the Decider clients of the CSMS at address, or no
 // Decider when address is empty: then every business answer is the
-// fallback of the spec (ADR 0017).
+// fallback of the spec (ADR 0017). The CSMS serves the Decider services of
+// all versions at one address.
 //
 // Proposal: the link to the Decider has no TLS in M1; the link
 // certificate setting comes in M2.
-//
-//nolint:ireturn // the Decider port, or none.
-func dialDecider(address string) (decider.Decider, func() error, error) {
+func dialDecider(address string) (deciders, func() error, error) {
 	if address == "" {
-		return nil, func() error { return nil }, nil
+		none := deciders{ocpp16: nil, ocpp201: nil}
+
+		return none, func() error { return nil }, nil
 	}
 
 	conn, err := grpc.NewClient(
@@ -181,10 +200,15 @@ func dialDecider(address string) (decider.Decider, func() error, error) {
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 	)
 	if err != nil {
-		return nil, nil, fmt.Errorf("decider: %w", err)
+		return deciders{}, nil, fmt.Errorf("decider: %w", err)
 	}
 
-	return deciderclient.NewClient(conn, time.Now), conn.Close, nil
+	return deciders{
+		ocpp16: client16.NewClient(conn, time.Now),
+		ocpp201: client201.NewClient(
+			deciderpb201.NewDeciderServiceClient(conn),
+		),
+	}, conn.Close, nil
 }
 
 // serve runs the API server and the core until ctx ends.

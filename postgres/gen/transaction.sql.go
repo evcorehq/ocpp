@@ -64,11 +64,13 @@ func (q *Queries) CountTransactionMeterValues(ctx context.Context, arg CountTran
 }
 
 const getTransaction = `-- name: GetTransaction :one
-SELECT identity, start_request, start_response, stop_request
+SELECT
+    position, identity, transaction_id, start_request, start_response,
+    stop_request
 FROM transaction
 WHERE identity_key = lower($1::text)
     AND subprotocol = $2
-    AND transaction_id = $3
+    AND lower(transaction_id) = lower($3::text)
 `
 
 type GetTransactionParams struct {
@@ -78,7 +80,9 @@ type GetTransactionParams struct {
 }
 
 type GetTransactionRow struct {
+	Position      int64
 	Identity      string
+	TransactionID string
 	StartRequest  json.RawMessage
 	StartResponse json.RawMessage
 	StopRequest   json.RawMessage
@@ -88,12 +92,79 @@ func (q *Queries) GetTransaction(ctx context.Context, arg GetTransactionParams) 
 	row := q.db.QueryRowContext(ctx, getTransaction, arg.Identity, arg.Subprotocol, arg.TransactionID)
 	var i GetTransactionRow
 	err := row.Scan(
+		&i.Position,
 		&i.Identity,
+		&i.TransactionID,
 		&i.StartRequest,
 		&i.StartResponse,
 		&i.StopRequest,
 	)
 	return i, err
+}
+
+const listNewestTransactions = `-- name: ListNewestTransactions :many
+SELECT
+    position, identity, transaction_id, start_request, stop_request
+FROM transaction
+WHERE identity_key = lower($1::text)
+    AND subprotocol = $2
+    AND (
+        $3::bigint = 0
+        OR position < $3::bigint
+    )
+ORDER BY position DESC
+LIMIT $4
+`
+
+type ListNewestTransactionsParams struct {
+	Identity    string
+	Subprotocol string
+	Before      int64
+	MaxCount    int32
+}
+
+type ListNewestTransactionsRow struct {
+	Position      int64
+	Identity      string
+	TransactionID string
+	StartRequest  json.RawMessage
+	StopRequest   json.RawMessage
+}
+
+// The transaction that the CSMS heard of last comes first. A before of 0 sets
+// no bound.
+func (q *Queries) ListNewestTransactions(ctx context.Context, arg ListNewestTransactionsParams) ([]ListNewestTransactionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNewestTransactions,
+		arg.Identity,
+		arg.Subprotocol,
+		arg.Before,
+		arg.MaxCount,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNewestTransactionsRow
+	for rows.Next() {
+		var i ListNewestTransactionsRow
+		if err := rows.Scan(
+			&i.Position,
+			&i.Identity,
+			&i.TransactionID,
+			&i.StartRequest,
+			&i.StopRequest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listTransactionMeterValues = `-- name: ListTransactionMeterValues :many
@@ -135,7 +206,9 @@ func (q *Queries) ListTransactionMeterValues(ctx context.Context, arg ListTransa
 }
 
 const listTransactions = `-- name: ListTransactions :many
-SELECT identity, start_request, start_response, stop_request
+SELECT
+    position, identity, transaction_id, start_request, start_response,
+    stop_request
 FROM transaction
 WHERE identity_key = lower($1::text)
     AND subprotocol = $2
@@ -156,7 +229,9 @@ type ListTransactionsParams struct {
 }
 
 type ListTransactionsRow struct {
+	Position      int64
 	Identity      string
+	TransactionID string
 	StartRequest  json.RawMessage
 	StartResponse json.RawMessage
 	StopRequest   json.RawMessage
@@ -180,7 +255,9 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 	for rows.Next() {
 		var i ListTransactionsRow
 		if err := rows.Scan(
+			&i.Position,
 			&i.Identity,
+			&i.TransactionID,
 			&i.StartRequest,
 			&i.StartResponse,
 			&i.StopRequest,
@@ -188,6 +265,36 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUpdatedEvents = `-- name: ListUpdatedEvents :many
+SELECT request
+FROM transaction_event
+WHERE transaction_position = $1
+ORDER BY seq_no
+`
+
+func (q *Queries) ListUpdatedEvents(ctx context.Context, transactionPosition int64) ([]json.RawMessage, error) {
+	rows, err := q.db.QueryContext(ctx, listUpdatedEvents, transactionPosition)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []json.RawMessage
+	for rows.Next() {
+		var request json.RawMessage
+		if err := rows.Scan(&request); err != nil {
+			return nil, err
+		}
+		items = append(items, request)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -223,7 +330,7 @@ VALUES (
     $5,
     $6
 )
-ON CONFLICT (identity_key, subprotocol, transaction_id) DO UPDATE
+ON CONFLICT (identity_key, subprotocol, lower(transaction_id)) DO UPDATE
 SET stop_request = excluded.stop_request
 `
 
@@ -246,5 +353,75 @@ func (q *Queries) PutTransaction(ctx context.Context, arg PutTransactionParams) 
 		arg.StartResponse,
 		arg.StopRequest,
 	)
+	return err
+}
+
+const putTransactionEvents = `-- name: PutTransactionEvents :one
+INSERT INTO transaction AS kept (
+    identity_key, identity, subprotocol, transaction_id,
+    start_request, start_response, stop_request
+)
+VALUES (
+    lower($1::text),
+    $1,
+    $2,
+    $3,
+    $4,
+    'null',
+    $5
+)
+ON CONFLICT (identity_key, subprotocol, lower(transaction_id)) DO UPDATE
+SET start_request = CASE excluded.start_request::text
+        WHEN 'null' THEN kept.start_request
+        ELSE excluded.start_request
+    END,
+    stop_request = CASE excluded.stop_request::text
+        WHEN 'null' THEN kept.stop_request
+        ELSE excluded.stop_request
+    END
+RETURNING position
+`
+
+type PutTransactionEventsParams struct {
+	Identity      string
+	Subprotocol   string
+	TransactionID string
+	StartRequest  json.RawMessage
+	StopRequest   json.RawMessage
+}
+
+// PutTransactionEvents creates the transaction or adds to it: a JSON null
+// leaves the request that is stored. The first transactionId stays.
+func (q *Queries) PutTransactionEvents(ctx context.Context, arg PutTransactionEventsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, putTransactionEvents,
+		arg.Identity,
+		arg.Subprotocol,
+		arg.TransactionID,
+		arg.StartRequest,
+		arg.StopRequest,
+	)
+	var position int64
+	err := row.Scan(&position)
+	return position, err
+}
+
+const putUpdatedEvent = `-- name: PutUpdatedEvent :exec
+INSERT INTO transaction_event (transaction_position, seq_no, request)
+VALUES (
+    $1, $2, $3
+)
+ON CONFLICT (transaction_position, seq_no) DO UPDATE
+SET request = excluded.request
+`
+
+type PutUpdatedEventParams struct {
+	TransactionPosition int64
+	SeqNo               int32
+	Request             json.RawMessage
+}
+
+// A repeated event replaces the one with the same seqNo.
+func (q *Queries) PutUpdatedEvent(ctx context.Context, arg PutUpdatedEventParams) error {
+	_, err := q.db.ExecContext(ctx, putUpdatedEvent, arg.TransactionPosition, arg.SeqNo, arg.Request)
 	return err
 }

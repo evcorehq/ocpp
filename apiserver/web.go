@@ -7,9 +7,12 @@ import (
 	"net/http"
 
 	"github.com/evcorehq/ocppapi/admin"
-	"github.com/evcorehq/ocppapi/ocpp16/command"
-	"github.com/evcorehq/ocppapi/ocpp16/data"
-	"github.com/evcorehq/ocppapi/ocpp16/events"
+	command16 "github.com/evcorehq/ocppapi/ocpp16/command"
+	data16 "github.com/evcorehq/ocppapi/ocpp16/data"
+	events16 "github.com/evcorehq/ocppapi/ocpp16/events"
+	command201 "github.com/evcorehq/ocppapi/ocpp201/command"
+	data201 "github.com/evcorehq/ocppapi/ocpp201/data"
+	events201 "github.com/evcorehq/ocppapi/ocpp201/events"
 	"github.com/evcorehq/ocppapi/openapi"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc"
@@ -56,9 +59,12 @@ func newREST(
 		context.Context, *runtime.ServeMux, *grpc.ClientConn,
 	) error{
 		admin.RegisterAdministrationServiceHandler,
-		command.RegisterCommandServiceHandler,
-		data.RegisterDataServiceHandler,
-		events.RegisterEventsServiceHandler,
+		command16.RegisterCommandServiceHandler,
+		data16.RegisterDataServiceHandler,
+		events16.RegisterEventsServiceHandler,
+		command201.RegisterCommandServiceHandler,
+		data201.RegisterDataServiceHandler,
+		events201.RegisterEventsServiceHandler,
 	} {
 		err := register(ctx, mux, conn)
 		if err != nil {

@@ -502,8 +502,17 @@ func TestServer_ListsTools(t *testing.T) {
 		readOnly[tool.Name] = tool.Annotations.ReadOnlyHint
 	}
 
-	if !readOnly["GetStation"] || readOnly["ocpp16_Reset"] {
-		t.Errorf("read-only tools: %v", readOnly)
+	for name, want := range map[string]bool{
+		"GetStation":                 true,
+		"ocpp16_Reset":               false,
+		"ocpp201_Reset":              false,
+		"ocpp201_GetChargingStation": true,
+	} {
+		got, listed := readOnly[name]
+		if !listed || got != want {
+			t.Errorf("tool %s: listed %t, read-only %t; want read-only %t",
+				name, listed, got, want)
+		}
 	}
 }
 
