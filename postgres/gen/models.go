@@ -41,6 +41,7 @@ type Station struct {
 	AuthorizationKeyHash string
 	KeyChanges           json.RawMessage
 	ProfileChanges       json.RawMessage
+	DeletedAt            sql.NullTime
 }
 
 type StationConnection struct {

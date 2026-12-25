@@ -316,8 +316,9 @@ the station answers, both passwords are right, because the answer can get lost.
 A change of the profile ends when the station connects with the new profile: it
 goes back to the old one when it cannot (Security Whitepaper, A05.FR.08).
 
-DeleteStation removes everything the core keeps about a station, also its
-transactions and its events (Proposal).
+DeleteStation is a soft delete
+([ADR 0033](adr/0033-soft-delete-of-stations.md)): the history of the station
+stays, under a random pseudonym and without its personal data.
 
 ## Settings
 

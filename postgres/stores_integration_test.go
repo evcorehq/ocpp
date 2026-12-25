@@ -8,7 +8,6 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -184,73 +183,6 @@ func TestStations_RefusesBrokenRows(t *testing.T) {
 		_, err = store.Station(t.Context(), identity)
 		if err == nil {
 			t.Errorf("Station with %s: no error", change)
-		}
-	}
-}
-
-// Delete leaves no row of the station in any table, and touches no other
-// station.
-func TestStations_DeleteRemovesEverything(t *testing.T) {
-	t.Parallel()
-
-	ctx := t.Context()
-	database := testdb.Pool(t)
-	store := postgres.NewStations(database)
-
-	for _, name := range []string{identity, otherStation} {
-		check(t, store.Create(ctx, registry.New(name)))
-		fill(t, database, name)
-	}
-
-	check(t, store.Delete(ctx, identity))
-
-	for _, table := range stationTables() {
-		var left string
-
-		check(t, database.QueryRowContext(ctx,
-			"SELECT string_agg(identity_key, ',') FROM "+table,
-		).Scan(&left))
-
-		if left != strings.ToLower(otherStation) {
-			t.Errorf("%s holds rows of %q, want only %s",
-				table, left, otherStation)
-		}
-	}
-}
-
-// stationTables lists the tables that hold rows of a station.
-func stationTables() []string {
-	return []string{
-		"station", "station_connection", "station_session",
-		"station_message_id", "station_state", "connector_status",
-		"connector_meter_value", "transaction", "transaction_meter_value",
-		"event",
-	}
-}
-
-// fill adds a row of the station to every table but station.
-func fill(t *testing.T, database *sql.DB, name string) {
-	t.Helper()
-
-	for _, statement := range []string{
-		`INSERT INTO station_connection
-			VALUES (lower($1), $1, 'c', 'g', '', true)`,
-		`INSERT INTO station_session
-			VALUES (lower($1), $1, 'c', '', now(), 0, 'null', '[]', '[]')`,
-		`INSERT INTO station_message_id VALUES (lower($1), 'c', 1, 'm')`,
-		`INSERT INTO station_state VALUES (lower($1), $1, '', '', 'null')`,
-		`INSERT INTO connector_status VALUES (lower($1), '', 1, '{}', now())`,
-		`INSERT INTO connector_meter_value VALUES (lower($1), '', 1, '{}')`,
-		`INSERT INTO transaction
-			VALUES (lower($1), $1, '', '1', '{}', '{}', 'null')`,
-		`INSERT INTO transaction_meter_value
-			VALUES (lower($1), '', '1', 0, '{}')`,
-		`INSERT INTO event (subprotocol, payload, identity_key)
-			VALUES ('', '', lower($1))`,
-	} {
-		_, err := database.ExecContext(t.Context(), statement, name)
-		if err != nil {
-			t.Fatalf("%s: %v", statement, err)
 		}
 	}
 }

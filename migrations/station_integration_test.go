@@ -12,7 +12,7 @@ import (
 )
 
 // lastVersion is the version of the last migration.
-const lastVersion = 5
+const lastVersion = 6
 
 // checkViolation is the PostgreSQL error code of a CHECK constraint
 // violation.

@@ -31,8 +31,8 @@ const (
 // event, which [Store16] writes. Build it with [NewEventLog16]. It is safe
 // for concurrent use.
 //
-// Proposal: the engine keeps every event. How long it keeps them is a
-// setting that the closed list (docs/adr/0022) does not have yet.
+// The engine keeps every event for ever. The events of a deleted station stay
+// too, without its personal data (docs/adr/0033).
 type EventLog16 struct {
 	database *sql.DB
 }

@@ -148,11 +148,17 @@ func setStation(
 	return nil
 }
 
-// Delete implements [registry.Store]. It removes the station from every
-// table: its connection, session, state, transactions and events.
+// Delete implements [registry.Store]. It is a soft delete (docs/adr/0033):
+// the history of the station stays, under a random pseudonym and without its
+// personal data. The connection, the session and the password go. Nothing
+// links the pseudonym to the identity, so this cannot be undone.
 func (s *Stations) Delete(ctx context.Context, identity string) error {
 	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
-		deleted, err := queries.DeleteStation(ctx, identity)
+		pseudonym := newPseudonym()
+
+		deleted, err := queries.DeleteStation(ctx, gen.DeleteStationParams{
+			Pseudonym: pseudonym, Identity: identity,
+		})
 		if err != nil {
 			return fmt.Errorf("postgres: delete station: %w", err)
 		}
@@ -163,12 +169,14 @@ func (s *Stations) Delete(ctx context.Context, identity string) error {
 			)
 		}
 
-		err = queries.DeleteStationData(ctx, identity)
+		err = queries.MoveStationData(ctx, gen.MoveStationDataParams{
+			Identity: identity, Pseudonym: pseudonym,
+		})
 		if err != nil {
-			return fmt.Errorf("postgres: delete station data: %w", err)
+			return fmt.Errorf("postgres: move station data: %w", err)
 		}
 
-		return nil
+		return anonymize(ctx, queries, pseudonym)
 	})
 }
 

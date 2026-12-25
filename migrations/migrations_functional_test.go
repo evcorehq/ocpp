@@ -20,6 +20,7 @@ func TestFiles_AreTheReleasedOnes(t *testing.T) {
 		"0003_station_state.up.sql",
 		"0004_event.up.sql",
 		"0005_station_credentials.up.sql",
+		"0006_station_deleted.up.sql",
 	}
 
 	got, err := fs.Glob(files, "*")

@@ -52,62 +52,30 @@ func (q *Queries) AddStation(ctx context.Context, arg AddStationParams) (int64, 
 }
 
 const deleteStation = `-- name: DeleteStation :execrows
-DELETE FROM station
-WHERE identity_key = lower($1::text)
+UPDATE station
+SET identity_key = $1::text,
+    identity = $1::text,
+    authorization_key_hash = '',
+    key_changes = '[]',
+    profile_changes = '[]',
+    deleted_at = now()
+WHERE identity_key = lower($2::text)
+    AND deleted_at IS NULL
 `
 
-func (q *Queries) DeleteStation(ctx context.Context, identity string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteStation, identity)
+type DeleteStationParams struct {
+	Pseudonym string
+	Identity  string
+}
+
+// DeleteStation marks the station as deleted. The row takes the pseudonym,
+// so the identity is free for a new station.
+func (q *Queries) DeleteStation(ctx context.Context, arg DeleteStationParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteStation, arg.Pseudonym, arg.Identity)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-const deleteStationData = `-- name: DeleteStationData :exec
-WITH
-name AS (SELECT lower($1::text) AS identity_key),
-connection AS (
-    DELETE FROM station_connection
-    WHERE identity_key = (SELECT identity_key FROM name)
-),
-session AS (
-    DELETE FROM station_session
-    WHERE identity_key = (SELECT identity_key FROM name)
-),
-message_id AS (
-    DELETE FROM station_message_id
-    WHERE identity_key = (SELECT identity_key FROM name)
-),
-state AS (
-    DELETE FROM station_state
-    WHERE identity_key = (SELECT identity_key FROM name)
-),
-status AS (
-    DELETE FROM connector_status
-    WHERE identity_key = (SELECT identity_key FROM name)
-),
-meter_value AS (
-    DELETE FROM connector_meter_value
-    WHERE identity_key = (SELECT identity_key FROM name)
-),
-transaction_value AS (
-    DELETE FROM transaction_meter_value
-    WHERE identity_key = (SELECT identity_key FROM name)
-),
-charging AS (
-    DELETE FROM transaction
-    WHERE identity_key = (SELECT identity_key FROM name)
-)
-DELETE FROM event
-WHERE identity_key = (SELECT identity_key FROM name)
-`
-
-// DeleteStationData removes everything that the engine keeps about a station
-// next to its row in station.
-func (q *Queries) DeleteStationData(ctx context.Context, identity string) error {
-	_, err := q.db.ExecContext(ctx, deleteStationData, identity)
-	return err
 }
 
 const getStation = `-- name: GetStation :one
@@ -116,6 +84,7 @@ SELECT
     key_changes, profile_changes
 FROM station
 WHERE identity_key = lower($1::text)
+    AND deleted_at IS NULL
 `
 
 type GetStationRow struct {
@@ -147,6 +116,7 @@ SELECT
     key_changes, profile_changes
 FROM station
 WHERE identity_key > lower($1::text)
+    AND deleted_at IS NULL
 ORDER BY identity_key
 LIMIT $2
 `
@@ -201,6 +171,7 @@ SELECT
     key_changes, profile_changes
 FROM station
 WHERE identity_key = lower($1::text)
+    AND deleted_at IS NULL
 FOR UPDATE
 `
 
@@ -227,6 +198,62 @@ func (q *Queries) LockStation(ctx context.Context, identity string) (LockStation
 		&i.ProfileChanges,
 	)
 	return i, err
+}
+
+const moveStationData = `-- name: MoveStationData :exec
+WITH
+name AS (SELECT lower($2::text) AS identity_key),
+connection AS (
+    DELETE FROM station_connection
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
+session AS (
+    DELETE FROM station_session
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
+message_id AS (
+    DELETE FROM station_message_id
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
+state AS (
+    UPDATE station_state
+    SET identity_key = $1::text,
+        identity = $1::text
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
+status AS (
+    UPDATE connector_status SET identity_key = $1::text
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
+meter_value AS (
+    UPDATE connector_meter_value SET identity_key = $1::text
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
+transaction_value AS (
+    UPDATE transaction_meter_value
+    SET identity_key = $1::text
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
+charging AS (
+    UPDATE transaction
+    SET identity_key = $1::text,
+        identity = $1::text
+    WHERE identity_key = (SELECT identity_key FROM name)
+)
+UPDATE event SET identity_key = $1::text
+WHERE identity_key = (SELECT identity_key FROM name)
+`
+
+type MoveStationDataParams struct {
+	Pseudonym string
+	Identity  string
+}
+
+// MoveStationData removes the live connection of a station, and gives its
+// history the pseudonym.
+func (q *Queries) MoveStationData(ctx context.Context, arg MoveStationDataParams) error {
+	_, err := q.db.ExecContext(ctx, moveStationData, arg.Pseudonym, arg.Identity)
+	return err
 }
 
 const setStation = `-- name: SetStation :exec

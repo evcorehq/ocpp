@@ -60,7 +60,8 @@ type Store interface {
 		identity string,
 		change func(Station) Station,
 	) error
-	// Delete removes the station and everything that the store keeps about
-	// it, or returns an error that wraps ErrUnknownStation.
+	// Delete removes the station from the registry, or returns an error that
+	// wraps ErrUnknownStation. A store that keeps the history of the station
+	// takes the identity and the personal data out of it (docs/adr/0033).
 	Delete(ctx context.Context, identity string) error
 }
