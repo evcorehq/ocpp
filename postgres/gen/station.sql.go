@@ -7,48 +7,255 @@ package gen
 
 import (
 	"context"
+	"encoding/json"
 )
 
+const addStation = `-- name: AddStation :execrows
+INSERT INTO station (
+    identity_key, identity, subprotocol, security_profile,
+    authorization_key_hash, key_changes, profile_changes
+)
+VALUES (
+    lower($1::text),
+    $1,
+    $2,
+    $3,
+    $4,
+    $5,
+    $6
+)
+ON CONFLICT (identity_key) DO NOTHING
+`
+
+type AddStationParams struct {
+	Identity             string
+	Subprotocol          string
+	SecurityProfile      int16
+	AuthorizationKeyHash string
+	KeyChanges           json.RawMessage
+	ProfileChanges       json.RawMessage
+}
+
+func (q *Queries) AddStation(ctx context.Context, arg AddStationParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, addStation,
+		arg.Identity,
+		arg.Subprotocol,
+		arg.SecurityProfile,
+		arg.AuthorizationKeyHash,
+		arg.KeyChanges,
+		arg.ProfileChanges,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteStation = `-- name: DeleteStation :execrows
+DELETE FROM station
+WHERE identity_key = lower($1::text)
+`
+
+func (q *Queries) DeleteStation(ctx context.Context, identity string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteStation, identity)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteStationData = `-- name: DeleteStationData :exec
+WITH
+name AS (SELECT lower($1::text) AS identity_key),
+connection AS (
+    DELETE FROM station_connection
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
+session AS (
+    DELETE FROM station_session
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
+message_id AS (
+    DELETE FROM station_message_id
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
+state AS (
+    DELETE FROM station_state
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
+status AS (
+    DELETE FROM connector_status
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
+meter_value AS (
+    DELETE FROM connector_meter_value
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
+transaction_value AS (
+    DELETE FROM transaction_meter_value
+    WHERE identity_key = (SELECT identity_key FROM name)
+),
+charging AS (
+    DELETE FROM transaction
+    WHERE identity_key = (SELECT identity_key FROM name)
+)
+DELETE FROM event
+WHERE identity_key = (SELECT identity_key FROM name)
+`
+
+// DeleteStationData removes everything that the engine keeps about a station
+// next to its row in station.
+func (q *Queries) DeleteStationData(ctx context.Context, identity string) error {
+	_, err := q.db.ExecContext(ctx, deleteStationData, identity)
+	return err
+}
+
 const getStation = `-- name: GetStation :one
-SELECT identity, subprotocol, security_profile
+SELECT
+    identity, subprotocol, security_profile, authorization_key_hash,
+    key_changes, profile_changes
 FROM station
 WHERE identity_key = lower($1::text)
 `
 
 type GetStationRow struct {
-	Identity        string
-	Subprotocol     string
-	SecurityProfile int16
+	Identity             string
+	Subprotocol          string
+	SecurityProfile      int16
+	AuthorizationKeyHash string
+	KeyChanges           json.RawMessage
+	ProfileChanges       json.RawMessage
 }
 
 func (q *Queries) GetStation(ctx context.Context, identity string) (GetStationRow, error) {
 	row := q.db.QueryRowContext(ctx, getStation, identity)
 	var i GetStationRow
-	err := row.Scan(&i.Identity, &i.Subprotocol, &i.SecurityProfile)
+	err := row.Scan(
+		&i.Identity,
+		&i.Subprotocol,
+		&i.SecurityProfile,
+		&i.AuthorizationKeyHash,
+		&i.KeyChanges,
+		&i.ProfileChanges,
+	)
 	return i, err
 }
 
-const putStation = `-- name: PutStation :exec
-INSERT INTO station (identity_key, identity, subprotocol, security_profile)
-VALUES (
-    lower($1::text),
-    $1,
-    $2,
-    $3
-)
-ON CONFLICT (identity_key) DO UPDATE
-SET identity = excluded.identity,
-    subprotocol = excluded.subprotocol,
-    security_profile = excluded.security_profile
+const listStations = `-- name: ListStations :many
+SELECT
+    identity, subprotocol, security_profile, authorization_key_hash,
+    key_changes, profile_changes
+FROM station
+WHERE identity_key > lower($1::text)
+ORDER BY identity_key
+LIMIT $2
 `
 
-type PutStationParams struct {
-	Identity        string
-	Subprotocol     string
-	SecurityProfile int16
+type ListStationsParams struct {
+	After       string
+	MaxStations int32
 }
 
-func (q *Queries) PutStation(ctx context.Context, arg PutStationParams) error {
-	_, err := q.db.ExecContext(ctx, putStation, arg.Identity, arg.Subprotocol, arg.SecurityProfile)
+type ListStationsRow struct {
+	Identity             string
+	Subprotocol          string
+	SecurityProfile      int16
+	AuthorizationKeyHash string
+	KeyChanges           json.RawMessage
+	ProfileChanges       json.RawMessage
+}
+
+func (q *Queries) ListStations(ctx context.Context, arg ListStationsParams) ([]ListStationsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listStations, arg.After, arg.MaxStations)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStationsRow
+	for rows.Next() {
+		var i ListStationsRow
+		if err := rows.Scan(
+			&i.Identity,
+			&i.Subprotocol,
+			&i.SecurityProfile,
+			&i.AuthorizationKeyHash,
+			&i.KeyChanges,
+			&i.ProfileChanges,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockStation = `-- name: LockStation :one
+SELECT
+    identity, subprotocol, security_profile, authorization_key_hash,
+    key_changes, profile_changes
+FROM station
+WHERE identity_key = lower($1::text)
+FOR UPDATE
+`
+
+type LockStationRow struct {
+	Identity             string
+	Subprotocol          string
+	SecurityProfile      int16
+	AuthorizationKeyHash string
+	KeyChanges           json.RawMessage
+	ProfileChanges       json.RawMessage
+}
+
+// LockStation reads the station and keeps every other change of it waiting
+// until the end of the transaction.
+func (q *Queries) LockStation(ctx context.Context, identity string) (LockStationRow, error) {
+	row := q.db.QueryRowContext(ctx, lockStation, identity)
+	var i LockStationRow
+	err := row.Scan(
+		&i.Identity,
+		&i.Subprotocol,
+		&i.SecurityProfile,
+		&i.AuthorizationKeyHash,
+		&i.KeyChanges,
+		&i.ProfileChanges,
+	)
+	return i, err
+}
+
+const setStation = `-- name: SetStation :exec
+UPDATE station
+SET subprotocol = $1,
+    security_profile = $2,
+    authorization_key_hash = $3,
+    key_changes = $4,
+    profile_changes = $5
+WHERE identity_key = lower($6::text)
+`
+
+type SetStationParams struct {
+	Subprotocol          string
+	SecurityProfile      int16
+	AuthorizationKeyHash string
+	KeyChanges           json.RawMessage
+	ProfileChanges       json.RawMessage
+	Identity             string
+}
+
+func (q *Queries) SetStation(ctx context.Context, arg SetStationParams) error {
+	_, err := q.db.ExecContext(ctx, setStation,
+		arg.Subprotocol,
+		arg.SecurityProfile,
+		arg.AuthorizationKeyHash,
+		arg.KeyChanges,
+		arg.ProfileChanges,
+		arg.Identity,
+	)
 	return err
 }

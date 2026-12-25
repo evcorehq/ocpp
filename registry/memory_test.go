@@ -6,106 +6,133 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
+
+	"github.com/evcorehq/ocppsecurity"
 )
 
 const (
-	ocpp16        = "ocpp1.6"
-	saveFailed    = "Save: unexpected error %v"
 	identity      = "CS001"
+	otherCase     = "cs001"
 	stationsCount = 16
+	pageSize      = 2
 )
 
-// Security profiles, by their number in the spec.
-const (
-	noProfile = iota
-	unsecuredBasicAuth
-	tlsBasicAuth
-	tlsClientCertificate
-)
+func create(t *testing.T, store *Memory, identities ...string) {
+	t.Helper()
 
-func station(subprotocol string, profile int) Station {
-	return Station{
-		Identity:        identity,
-		Subprotocol:     subprotocol,
-		SecurityProfile: profile,
+	for _, each := range identities {
+		err := store.Create(t.Context(), New(each))
+		if err != nil {
+			t.Fatalf("Create %q: %v", each, err)
+		}
 	}
 }
 
-func TestMemory_SaveAndStation(t *testing.T) {
+func TestMemory_Create(t *testing.T) {
 	t.Parallel()
 
 	var store Memory
 
-	ctx := context.Background()
-	want := station(ocpp16, tlsBasicAuth)
+	create(t, &store, identity)
 
-	err := store.Save(ctx, want)
+	got, err := store.Station(t.Context(), otherCase)
+	if err != nil || !got.Equal(New(identity)) {
+		t.Errorf("Station = %+v, %v; want %s", got, err, identity)
+	}
+
+	err = store.Create(t.Context(), New(otherCase))
+	if !errors.Is(err, ErrStationExists) {
+		t.Errorf("second Create: %v, want ErrStationExists", err)
+	}
+}
+
+func TestMemory_Update(t *testing.T) {
+	t.Parallel()
+
+	var store Memory
+
+	create(t, &store, identity)
+
+	err := store.Update(t.Context(), otherCase, func(station Station) Station {
+		return station.SetProfile(ocppsecurity.ProfileBasic)
+	})
 	if err != nil {
-		t.Fatalf(saveFailed, err)
+		t.Fatalf("Update: %v", err)
 	}
 
-	got, err := store.Station(ctx, identity)
-	if err != nil || got != want {
-		t.Errorf("Station = %+v, %v; want %+v, nil", got, err, want)
+	got, err := store.Station(t.Context(), identity)
+	if err != nil || got.SecurityProfile != ocppsecurity.ProfileBasic {
+		t.Errorf("Station = %+v, %v; want profile 1", got, err)
 	}
 }
 
-func TestMemory_SaveReplaces(t *testing.T) {
+func TestMemory_Delete(t *testing.T) {
 	t.Parallel()
 
 	var store Memory
 
-	ctx := context.Background()
-	want := station("ocpp2.1", tlsClientCertificate)
+	create(t, &store, identity)
 
-	first := station(ocpp16, unsecuredBasicAuth)
-
-	for _, saved := range []Station{first, want} {
-		err := store.Save(ctx, saved)
-		if err != nil {
-			t.Fatalf(saveFailed, err)
-		}
+	err := store.Delete(t.Context(), otherCase)
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
 	}
 
-	got, err := store.Station(ctx, identity)
-	if err != nil || got != want {
-		t.Errorf("Station = %+v, %v; want %+v, nil", got, err, want)
+	_, err = store.Station(t.Context(), identity)
+	if !errors.Is(err, ErrUnknownStation) {
+		t.Errorf("Station: %v, want ErrUnknownStation", err)
 	}
 }
 
-func TestMemory_IdentityIgnoresCase(t *testing.T) {
+func names(stations []Station) []string {
+	identities := make([]string, len(stations))
+	for index, station := range stations {
+		identities[index] = station.Identity
+	}
+
+	return identities
+}
+
+func TestMemory_Stations(t *testing.T) {
 	t.Parallel()
 
 	var store Memory
 
-	ctx := context.Background()
-	want := station("ocpp2.0.1", tlsBasicAuth)
-	want.Identity = "cs001"
+	create(t, &store, "b", "C", "a")
 
-	for _, saved := range []Station{station(ocpp16, noProfile), want} {
-		err := store.Save(ctx, saved)
-		if err != nil {
-			t.Fatalf(saveFailed, err)
-		}
+	first, err := store.Stations(t.Context(), "", pageSize)
+	if err != nil || !slices.Equal(names(first), []string{"a", "b"}) {
+		t.Errorf("first page = %+v, %v; want a and b", first, err)
 	}
 
-	got, err := store.Station(ctx, identity)
-	if err != nil || got != want {
-		t.Errorf("Station(%q) = %+v, %v; want %+v, nil",
-			identity, got, err, want)
+	second, err := store.Stations(t.Context(), "B", pageSize)
+	if err != nil || !slices.Equal(names(second), []string{"C"}) {
+		t.Errorf("second page = %+v, %v; want C", second, err)
+	}
+}
+
+// methods calls every method of store for the station CS001, except Create.
+func methods(ctx context.Context, store *Memory) map[string]error {
+	_, stationErr := store.Station(ctx, identity)
+
+	return map[string]error{
+		"Station": stationErr,
+		"Update": store.Update(ctx, identity,
+			func(station Station) Station { return station }),
+		"Delete": store.Delete(ctx, identity),
 	}
 }
 
 func TestMemory_UnknownStation(t *testing.T) {
 	t.Parallel()
 
-	var store Memory
-
-	_, err := store.Station(context.Background(), "CS404")
-	if !errors.Is(err, ErrUnknownStation) {
-		t.Errorf("Station: error %v, want ErrUnknownStation", err)
+	for name, err := range methods(t.Context(), new(Memory)) {
+		if !errors.Is(err, ErrUnknownStation) {
+			t.Errorf("%s: %v, want ErrUnknownStation", name, err)
+		}
 	}
 }
 
@@ -114,35 +141,33 @@ func TestMemory_CanceledContext(t *testing.T) {
 
 	var store Memory
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	err := store.Save(ctx, station("", noProfile))
-	if !errors.Is(err, context.Canceled) {
-		t.Errorf("Save: error %v, want context.Canceled", err)
-	}
+	all := methods(ctx, &store)
+	all["Create"] = store.Create(ctx, New(identity))
+	_, all["Stations"] = store.Stations(ctx, "", pageSize)
 
-	_, err = store.Station(ctx, identity)
-	if !errors.Is(err, context.Canceled) {
-		t.Errorf("Station: error %v, want context.Canceled", err)
+	for name, err := range all {
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("%s: %v, want context.Canceled", name, err)
+		}
 	}
 }
 
-func saveAndRead(t *testing.T, store *Memory, index int) {
+func createAndRead(t *testing.T, store *Memory, index int) {
 	t.Helper()
 
-	ctx := context.Background()
-	saved := station("", noProfile)
-	saved.Identity = fmt.Sprintf("CS%03d", index)
+	name := fmt.Sprintf("CS%03d", index)
 
-	err := store.Save(ctx, saved)
+	err := store.Create(t.Context(), New(name))
 	if err != nil {
-		t.Errorf("Save %s: %v", saved.Identity, err)
+		t.Errorf("Create %s: %v", name, err)
 	}
 
-	_, err = store.Station(ctx, saved.Identity)
+	_, err = store.Station(t.Context(), name)
 	if err != nil {
-		t.Errorf("Station %s: %v", saved.Identity, err)
+		t.Errorf("Station %s: %v", name, err)
 	}
 }
 
@@ -155,7 +180,7 @@ func TestMemory_Concurrent(t *testing.T) {
 	)
 
 	for index := range stationsCount {
-		group.Go(func() { saveAndRead(t, &store, index) })
+		group.Go(func() { createAndRead(t, &store, index) })
 	}
 
 	group.Wait()

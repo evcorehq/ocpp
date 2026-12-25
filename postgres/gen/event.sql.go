@@ -10,36 +10,48 @@ import (
 )
 
 const addEvent = `-- name: AddEvent :exec
-INSERT INTO event (subprotocol, payload)
-VALUES ($1, $2)
+INSERT INTO event (identity_key, subprotocol, payload)
+VALUES (
+    lower($1::text), $2, $3
+)
 `
 
 type AddEventParams struct {
+	Identity    string
 	Subprotocol string
 	Payload     []byte
 }
 
 func (q *Queries) AddEvent(ctx context.Context, arg AddEventParams) error {
-	_, err := q.db.ExecContext(ctx, addEvent, arg.Subprotocol, arg.Payload)
+	_, err := q.db.ExecContext(ctx, addEvent, arg.Identity, arg.Subprotocol, arg.Payload)
 	return err
 }
 
 const addEventOnce = `-- name: AddEventOnce :exec
-INSERT INTO event (subprotocol, source, payload)
+INSERT INTO event (identity_key, subprotocol, source, payload)
 VALUES (
-    $1, $2::text, $3
+    lower($1::text),
+    $2,
+    $3::text,
+    $4
 )
 ON CONFLICT (source) DO NOTHING
 `
 
 type AddEventOnceParams struct {
+	Identity    string
 	Subprotocol string
 	Source      string
 	Payload     []byte
 }
 
 func (q *Queries) AddEventOnce(ctx context.Context, arg AddEventOnceParams) error {
-	_, err := q.db.ExecContext(ctx, addEventOnce, arg.Subprotocol, arg.Source, arg.Payload)
+	_, err := q.db.ExecContext(ctx, addEventOnce,
+		arg.Identity,
+		arg.Subprotocol,
+		arg.Source,
+		arg.Payload,
+	)
 	return err
 }
 

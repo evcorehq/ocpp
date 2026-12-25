@@ -1,0 +1,450 @@
+//go:build !unit && !integration
+
+//nolint:exhaustruct_v5 // a request leaves out the fields it does not set
+package admin_test
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/evcorehq/ocpp/admin"
+	"github.com/evcorehq/ocpp/registry"
+	pb "github.com/evcorehq/ocppapi/admin"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+const (
+	stationID = "CS001"
+	otherCase = "cs001"
+
+	unknownProfile  = 4
+	tooLong         = 256
+	tooManyStations = 1001
+	pageSize        = 2
+	oneStation      = 1
+	secureProfile   = 2
+	noProfile       = 0
+	basicProfile    = 1
+	firstName       = "a"
+
+	givenKey = "30313233343536373839414243444546"
+)
+
+var errBroken = errors.New("broken")
+
+// fakeLink is the gateway link with one connected station.
+type fakeLink struct {
+	stations *registry.Memory
+	online   string
+	failure  error
+}
+
+func (l fakeLink) Connected(
+	_ context.Context,
+	stationIDs []string,
+) (map[string]bool, error) {
+	return map[string]bool{
+		l.online: slices.Contains(stationIDs, l.online),
+	}, l.failure
+}
+
+func (l fakeLink) Remove(ctx context.Context, stationID string) error {
+	return errors.Join(l.failure, l.stations.Delete(ctx, stationID))
+}
+
+func newServer() (*admin.Server, *registry.Memory) {
+	stations := new(registry.Memory)
+
+	return admin.NewServer(stations, fakeLink{
+		stations: stations, online: stationID, failure: nil,
+	}), stations
+}
+
+func wantCode(t *testing.T, err error, want codes.Code) {
+	t.Helper()
+
+	if status.Code(err) != want {
+		t.Errorf("err = %v, want %v", err, want)
+	}
+}
+
+func create(
+	t *testing.T,
+	server *admin.Server,
+	request *pb.CreateStationRequest,
+) *pb.CreateStationResponse {
+	t.Helper()
+
+	response, err := server.CreateStation(t.Context(), request)
+	if err != nil {
+		t.Fatalf("CreateStation: %v", err)
+	}
+
+	return response
+}
+
+// admits reports whether the station may connect with key over plain
+// WebSocket.
+func admits(
+	t *testing.T,
+	stations *registry.Memory,
+	key string,
+) bool {
+	t.Helper()
+
+	password, err := hex.DecodeString(key)
+	if err != nil {
+		t.Fatalf("key %q: %v", key, err)
+	}
+
+	station, err := stations.Station(t.Context(), stationID)
+	if err != nil {
+		t.Fatalf("Station: %v", err)
+	}
+
+	_, err = station.Admit(registry.Request{
+		Identity: stationID,
+		Authorization: "Basic " + base64.StdEncoding.EncodeToString(
+			[]byte(stationID+":"+string(password)),
+		),
+		TLS: false,
+	})
+
+	return err == nil
+}
+
+func TestCreateStation_plain(t *testing.T) {
+	t.Parallel()
+
+	server, _ := newServer()
+
+	got := create(t, server, &pb.CreateStationRequest{StationId: stationID})
+	if got.AuthorizationKey != nil ||
+		got.GetStation().GetStationId() != stationID ||
+		got.GetStation().GetSecurityProfile() != noProfile ||
+		got.GetStation().GetHasAuthorizationKey() {
+		t.Errorf("response = %v, want a station on profile 0", got)
+	}
+
+	_, err := server.CreateStation(t.Context(), &pb.CreateStationRequest{
+		StationId: strings.ToLower(stationID),
+	})
+	wantCode(t, err, codes.AlreadyExists)
+}
+
+// A station on profile 1 or 2 without a given password gets one from the
+// engine.
+func TestCreateStation_makesKey(t *testing.T) {
+	t.Parallel()
+
+	server, stations := newServer()
+
+	got := create(t, server, &pb.CreateStationRequest{
+		StationId: stationID, SecurityProfile: basicProfile,
+	})
+	if !got.GetStation().GetHasAuthorizationKey() ||
+		!admits(t, stations, got.GetAuthorizationKey()) {
+		t.Errorf("response = %v, want a key that works", got)
+	}
+}
+
+func TestCreateStation_givenKey(t *testing.T) {
+	t.Parallel()
+
+	server, stations := newServer()
+	key := givenKey
+
+	got := create(t, server, &pb.CreateStationRequest{
+		StationId:        stationID,
+		SecurityProfile:  basicProfile,
+		AuthorizationKey: &key,
+	})
+	if got.AuthorizationKey != nil || !admits(t, stations, givenKey) {
+		t.Errorf("response = %v, want no key, and the given one works", got)
+	}
+}
+
+func TestCreateStation_invalid(t *testing.T) {
+	t.Parallel()
+
+	short := "00"
+
+	tests := map[string]*pb.CreateStationRequest{
+		"no id":           {},
+		"long id":         {StationId: strings.Repeat("a", tooLong)},
+		"id with slash":   {StationId: "a/b"},
+		"id with control": {StationId: "a\x00b"},
+		"profile": {
+			StationId:       stationID,
+			SecurityProfile: unknownProfile,
+		},
+		"key": {StationId: stationID, AuthorizationKey: &short},
+	}
+
+	for name, request := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			server, _ := newServer()
+
+			_, err := server.CreateStation(t.Context(), request)
+			wantCode(t, err, codes.InvalidArgument)
+		})
+	}
+}
+
+func TestGetStation(t *testing.T) {
+	t.Parallel()
+
+	server, stations := newServer()
+	create(t, server, &pb.CreateStationRequest{StationId: stationID})
+
+	err := stations.Update(t.Context(), stationID,
+		func(station registry.Station) registry.Station {
+			station.Subprotocol = "ocpp1.6"
+
+			return station
+		},
+	)
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	got, err := server.GetStation(
+		t.Context(), &pb.GetStationRequest{StationId: otherCase},
+	)
+	if err != nil || !got.GetStation().GetConnected() ||
+		got.GetStation().GetSubprotocol() != "ocpp1.6" {
+		t.Errorf("GetStation = %v, %v; want it connected", got, err)
+	}
+}
+
+func TestListStations(t *testing.T) {
+	t.Parallel()
+
+	server, _ := newServer()
+
+	for _, name := range []string{"b", "C", firstName} {
+		create(t, server, &pb.CreateStationRequest{StationId: name})
+	}
+
+	first := list(t, server, "")
+	second := list(t, server, first.GetNextPageToken())
+
+	if got := names(first); !slices.Equal(got, []string{firstName, "b"}) {
+		t.Errorf("first page = %q, want a and b", got)
+	}
+
+	if got := names(second); !slices.Equal(got, []string{"C"}) ||
+		second.GetNextPageToken() != "" {
+		t.Errorf("second page = %v, want C, the last one", second)
+	}
+}
+
+func list(
+	t *testing.T,
+	server *admin.Server,
+	token string,
+) *pb.ListStationsResponse {
+	t.Helper()
+
+	page, err := server.ListStations(t.Context(),
+		&pb.ListStationsRequest{PageSize: pageSize, PageToken: token})
+	if err != nil {
+		t.Fatalf("ListStations: %v", err)
+	}
+
+	return page
+}
+
+func names(page *pb.ListStationsResponse) []string {
+	identities := make([]string, len(page.GetStations()))
+	for index, station := range page.GetStations() {
+		identities[index] = station.GetStationId()
+	}
+
+	return identities
+}
+
+// A full last page has no next page.
+func TestListStations_fullPage(t *testing.T) {
+	t.Parallel()
+
+	server, _ := newServer()
+	create(t, server, &pb.CreateStationRequest{StationId: stationID})
+
+	page, err := server.ListStations(
+		t.Context(), &pb.ListStationsRequest{PageSize: oneStation},
+	)
+	if err != nil || page.GetNextPageToken() != "" ||
+		len(page.GetStations()) != oneStation {
+		t.Errorf("page = %v, %v; want one station and no token", page, err)
+	}
+}
+
+func TestListStations_invalid(t *testing.T) {
+	t.Parallel()
+
+	server, _ := newServer()
+
+	for _, request := range []*pb.ListStationsRequest{
+		{PageSize: -oneStation}, {PageSize: tooManyStations}, {PageToken: "?"},
+	} {
+		_, err := server.ListStations(t.Context(), request)
+		wantCode(t, err, codes.InvalidArgument)
+	}
+}
+
+func TestSetSecurityProfile(t *testing.T) {
+	t.Parallel()
+
+	server, _ := newServer()
+	create(t, server, &pb.CreateStationRequest{StationId: stationID})
+
+	got, err := server.SetSecurityProfile(t.Context(),
+		&pb.SetSecurityProfileRequest{
+			StationId: stationID, SecurityProfile: secureProfile,
+		})
+	if err != nil || got.GetStation().GetSecurityProfile() != secureProfile {
+		t.Errorf("SetSecurityProfile = %v, %v; want profile 2", got, err)
+	}
+
+	_, err = server.SetSecurityProfile(t.Context(),
+		&pb.SetSecurityProfileRequest{
+			StationId: stationID, SecurityProfile: -secureProfile,
+		})
+	wantCode(t, err, codes.InvalidArgument)
+}
+
+func TestSetAuthorizationKey(t *testing.T) {
+	t.Parallel()
+
+	server, stations := newServer()
+	first := create(t, server, &pb.CreateStationRequest{
+		StationId: stationID, SecurityProfile: basicProfile,
+	}).GetAuthorizationKey()
+
+	made, err := server.SetAuthorizationKey(t.Context(),
+		&pb.SetAuthorizationKeyRequest{StationId: stationID})
+	if err != nil || !admits(t, stations, made.GetAuthorizationKey()) ||
+		admits(t, stations, first) {
+		t.Errorf("SetAuthorizationKey = %v, %v; want only the new key",
+			made, err)
+	}
+
+	key := givenKey
+
+	given, err := server.SetAuthorizationKey(t.Context(),
+		&pb.SetAuthorizationKeyRequest{
+			StationId: stationID, AuthorizationKey: &key,
+		})
+	if err != nil || given.AuthorizationKey != nil ||
+		!admits(t, stations, givenKey) {
+		t.Errorf("SetAuthorizationKey = %v, %v; want the given key",
+			given, err)
+	}
+}
+
+func TestSetAuthorizationKey_invalid(t *testing.T) {
+	t.Parallel()
+
+	server, _ := newServer()
+	key := "not a key"
+
+	_, err := server.SetAuthorizationKey(t.Context(),
+		&pb.SetAuthorizationKeyRequest{
+			StationId: stationID, AuthorizationKey: &key,
+		})
+	wantCode(t, err, codes.InvalidArgument)
+
+	if strings.Contains(err.Error(), key) {
+		t.Errorf("the error shows the password: %v", err)
+	}
+}
+
+func TestDeleteStation(t *testing.T) {
+	t.Parallel()
+
+	server, _ := newServer()
+	create(t, server, &pb.CreateStationRequest{StationId: stationID})
+
+	_, err := server.DeleteStation(
+		t.Context(), &pb.DeleteStationRequest{StationId: stationID},
+	)
+	if err != nil {
+		t.Errorf("DeleteStation: %v", err)
+	}
+}
+
+// one calls each method that names one station.
+func one(ctx context.Context, server *admin.Server) map[string]error {
+	_, getErr := server.GetStation(
+		ctx, &pb.GetStationRequest{StationId: stationID})
+	_, profileErr := server.SetSecurityProfile(
+		ctx, &pb.SetSecurityProfileRequest{StationId: stationID})
+	_, keyErr := server.SetAuthorizationKey(
+		ctx, &pb.SetAuthorizationKeyRequest{StationId: stationID})
+	_, deleteErr := server.DeleteStation(
+		ctx, &pb.DeleteStationRequest{StationId: stationID})
+
+	return map[string]error{
+		"GetStation":          getErr,
+		"SetSecurityProfile":  profileErr,
+		"SetAuthorizationKey": keyErr,
+		"DeleteStation":       deleteErr,
+	}
+}
+
+func TestServer_unknownStation(t *testing.T) {
+	t.Parallel()
+
+	server, _ := newServer()
+
+	for name, err := range one(t.Context(), server) {
+		if status.Code(err) != codes.NotFound {
+			t.Errorf("%s: %v, want NotFound", name, err)
+		}
+	}
+}
+
+// A fault of the store or of the link is Internal, and a canceled call is
+// Canceled.
+func TestServer_faults(t *testing.T) {
+	t.Parallel()
+
+	server, stations := newServer()
+	create(t, server, &pb.CreateStationRequest{StationId: stationID})
+
+	broken := admin.NewServer(stations, fakeLink{
+		stations: stations, online: "", failure: errBroken,
+	})
+
+	_, err := broken.GetStation(
+		t.Context(), &pb.GetStationRequest{StationId: stationID})
+	wantCode(t, err, codes.Internal)
+
+	_, err = broken.ListStations(t.Context(), &pb.ListStationsRequest{})
+	wantCode(t, err, codes.Internal)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	for name, err := range one(ctx, server) {
+		if status.Code(err) != codes.Canceled {
+			t.Errorf("%s: %v, want Canceled", name, err)
+		}
+	}
+
+	_, err = server.ListStations(ctx, &pb.ListStationsRequest{})
+	wantCode(t, err, codes.Canceled)
+
+	_, err = server.CreateStation(
+		ctx, &pb.CreateStationRequest{StationId: stationID})
+	wantCode(t, err, codes.Canceled)
+}

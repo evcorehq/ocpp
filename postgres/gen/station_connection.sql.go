@@ -7,6 +7,7 @@ package gen
 
 import (
 	"context"
+	"encoding/json"
 )
 
 const closeConnection = `-- name: CloseConnection :execrows
@@ -57,6 +58,41 @@ func (q *Queries) GetConnection(ctx context.Context, identity string) (GetConnec
 		&i.Open,
 	)
 	return i, err
+}
+
+const listConnected = `-- name: ListConnected :many
+SELECT name.value::text AS identity
+FROM json_array_elements_text($1::json) AS name
+WHERE EXISTS (
+    SELECT 1
+    FROM station_connection
+    WHERE open AND identity_key = lower(name.value)
+)
+`
+
+// ListConnected returns the identities of the list whose station has an open
+// connection. identities is a JSON array of text.
+func (q *Queries) ListConnected(ctx context.Context, identities json.RawMessage) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listConnected, identities)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var identity string
+		if err := rows.Scan(&identity); err != nil {
+			return nil, err
+		}
+		items = append(items, identity)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listOpenConnections = `-- name: ListOpenConnections :many

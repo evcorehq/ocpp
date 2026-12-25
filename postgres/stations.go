@@ -3,34 +3,38 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
 	"github.com/evcorehq/ocpp/registry"
+	"github.com/evcorehq/ocppsecurity"
 )
+
+// wrapStation is the format of an error about one station.
+const wrapStation = "postgres: %q: %w"
+
+// noHash is the stored hash of a station without a password.
+const noHash = ""
 
 // Stations is the [registry.Store] on the table station. Build it with
 // [NewStations]. It is safe for concurrent use.
 type Stations struct {
-	queries *gen.Queries
+	database *sql.DB
+	queries  *gen.Queries
 }
 
 var _ registry.Store = (*Stations)(nil)
 
 // errSecurityProfile reports a security profile that the spec does not
-// have: the profiles run from 1 to 3, and 0 means none recorded.
+// have: the profiles run from 0 to 3.
 var errSecurityProfile = errors.New("security profile out of range")
-
-// The range of registry.Station.SecurityProfile.
-const (
-	noSecurityProfile      = 0
-	highestSecurityProfile = 3
-)
 
 // NewStations returns the station registry on database.
 func NewStations(database *sql.DB) *Stations {
-	return &Stations{queries: gen.New(database)}
+	return &Stations{database: database, queries: gen.New(database)}
 }
 
 // Station implements [registry.Store].
@@ -39,41 +43,274 @@ func (s *Stations) Station(
 	identity string,
 ) (registry.Station, error) {
 	row, err := s.queries.GetStation(ctx, identity)
-	if errors.Is(err, sql.ErrNoRows) {
-		return registry.Station{}, fmt.Errorf(
-			"postgres: %q: %w", identity, registry.ErrUnknownStation,
-		)
-	}
-
 	if err != nil {
-		return registry.Station{}, fmt.Errorf("postgres: get station: %w", err)
+		return registry.Station{}, stationError(identity, err)
 	}
 
-	return registry.Station{
-		Identity:        row.Identity,
-		Subprotocol:     row.Subprotocol,
-		SecurityProfile: int(row.SecurityProfile),
-	}, nil
+	return decodeStation(row)
 }
 
-// Save implements [registry.Store].
-func (s *Stations) Save(ctx context.Context, station registry.Station) error {
-	profile := station.SecurityProfile
-	if profile < noSecurityProfile || profile > highestSecurityProfile {
-		return fmt.Errorf(
-			"postgres: %q: %w: %d",
-			station.Identity, errSecurityProfile, profile,
-		)
-	}
-
-	err := s.queries.PutStation(ctx, gen.PutStationParams{
-		Identity:        station.Identity,
-		Subprotocol:     station.Subprotocol,
-		SecurityProfile: int16(profile),
+// Stations implements [registry.Store].
+func (s *Stations) Stations(
+	ctx context.Context,
+	after string,
+	limit int,
+) ([]registry.Station, error) {
+	rows, err := s.queries.ListStations(ctx, gen.ListStationsParams{
+		After: after,
+		//nolint:gosec // min keeps it in range
+		MaxStations: int32(min(limit, math.MaxInt32)),
 	})
 	if err != nil {
-		return fmt.Errorf("postgres: put station: %w", err)
+		return nil, fmt.Errorf("postgres: list stations: %w", err)
+	}
+
+	stations := make([]registry.Station, len(rows))
+	for index, row := range rows {
+		stations[index], err = decodeStation(gen.GetStationRow(row))
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return stations, nil
+}
+
+// Create implements [registry.Store].
+func (s *Stations) Create(
+	ctx context.Context,
+	station registry.Station,
+) error {
+	row, err := encodeStation(station)
+	if err != nil {
+		return err
+	}
+
+	added, err := s.queries.AddStation(ctx, gen.AddStationParams(row))
+	if err != nil {
+		return fmt.Errorf("postgres: add station: %w", err)
+	}
+
+	if added == noRows {
+		return fmt.Errorf(
+			wrapStation, station.Identity, registry.ErrStationExists,
+		)
 	}
 
 	return nil
+}
+
+// Update implements [registry.Store].
+func (s *Stations) Update(
+	ctx context.Context,
+	identity string,
+	change func(registry.Station) registry.Station,
+) error {
+	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+		locked, err := queries.LockStation(ctx, identity)
+		if err != nil {
+			return stationError(identity, err)
+		}
+
+		station, err := decodeStation(gen.GetStationRow(locked))
+		if err != nil {
+			return err
+		}
+
+		return setStation(ctx, queries, identity, change(station))
+	})
+}
+
+// setStation saves station in the row of identity.
+func setStation(
+	ctx context.Context,
+	queries *gen.Queries,
+	identity string,
+	station registry.Station,
+) error {
+	row, err := encodeStation(station)
+	if err != nil {
+		return err
+	}
+
+	err = queries.SetStation(ctx, gen.SetStationParams{
+		Subprotocol:          row.Subprotocol,
+		SecurityProfile:      row.SecurityProfile,
+		AuthorizationKeyHash: row.AuthorizationKeyHash,
+		KeyChanges:           row.KeyChanges,
+		ProfileChanges:       row.ProfileChanges,
+		Identity:             identity,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: set station: %w", err)
+	}
+
+	return nil
+}
+
+// Delete implements [registry.Store]. It removes the station from every
+// table: its connection, session, state, transactions and events.
+func (s *Stations) Delete(ctx context.Context, identity string) error {
+	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+		deleted, err := queries.DeleteStation(ctx, identity)
+		if err != nil {
+			return fmt.Errorf("postgres: delete station: %w", err)
+		}
+
+		if deleted == noRows {
+			return fmt.Errorf(
+				wrapStation, identity, registry.ErrUnknownStation,
+			)
+		}
+
+		err = queries.DeleteStationData(ctx, identity)
+		if err != nil {
+			return fmt.Errorf("postgres: delete station data: %w", err)
+		}
+
+		return nil
+	})
+}
+
+// stationError returns the error of a query for one station.
+func stationError(identity string, err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf(wrapStation, identity, registry.ErrUnknownStation)
+	}
+
+	return fmt.Errorf("postgres: get station: %w", err)
+}
+
+// keyChange is the stored form of a registry.KeyChange.
+type keyChange struct {
+	MessageID string `json:"messageId"`
+	KeyHash   string `json:"keyHash"`
+}
+
+// profileChange is the stored form of a registry.ProfileChange.
+type profileChange struct {
+	MessageID string `json:"messageId"`
+	Profile   int    `json:"profile"`
+}
+
+func encodeStation(station registry.Station) (gen.GetStationRow, error) {
+	if !station.SecurityProfile.IsValid() {
+		return gen.GetStationRow{}, fmt.Errorf(
+			"postgres: %q: %w: %d", station.Identity, errSecurityProfile,
+			station.SecurityProfile,
+		)
+	}
+
+	keys := make([]keyChange, len(station.KeyChanges))
+	for index, change := range station.KeyChanges {
+		keys[index] = keyChange{
+			MessageID: change.MessageID, KeyHash: change.Key.String(),
+		}
+	}
+
+	profiles := make([]profileChange, len(station.ProfileChanges))
+	for index, change := range station.ProfileChanges {
+		profiles[index] = profileChange{
+			MessageID: change.MessageID, Profile: int(change.Profile),
+		}
+	}
+
+	keyChanges, keyErr := json.Marshal(keys)
+	profileChanges, profileErr := json.Marshal(profiles)
+
+	err := errors.Join(keyErr, profileErr)
+	if err != nil {
+		return gen.GetStationRow{}, fmt.Errorf(
+			wrapStation, station.Identity, err,
+		)
+	}
+
+	hash := noHash
+	if station.HasKey() {
+		hash = station.Key.String()
+	}
+
+	return gen.GetStationRow{
+		Identity:    station.Identity,
+		Subprotocol: station.Subprotocol,
+		//nolint:gosec // a valid profile is 0 to 3
+		SecurityProfile:      int16(station.SecurityProfile),
+		AuthorizationKeyHash: hash,
+		KeyChanges:           keyChanges,
+		ProfileChanges:       profileChanges,
+	}, nil
+}
+
+func decodeStation(row gen.GetStationRow) (registry.Station, error) {
+	station := registry.New(row.Identity)
+	station.Subprotocol = row.Subprotocol
+	station.SecurityProfile = ocppsecurity.Profile(row.SecurityProfile)
+
+	var hashErr error
+	if row.AuthorizationKeyHash != noHash {
+		station.Key, hashErr = ocppsecurity.ParseKeyHash(
+			row.AuthorizationKeyHash,
+		)
+	}
+
+	var (
+		keyErr     error
+		profileErr error
+	)
+
+	station.KeyChanges, keyErr = decodeKeyChanges(row.KeyChanges)
+	station.ProfileChanges, profileErr = decodeProfileChanges(
+		row.ProfileChanges,
+	)
+
+	err := errors.Join(hashErr, keyErr, profileErr)
+	if err != nil {
+		return registry.Station{}, fmt.Errorf(wrapStation, row.Identity, err)
+	}
+
+	return station, nil
+}
+
+func decodeKeyChanges(text json.RawMessage) ([]registry.KeyChange, error) {
+	var stored []keyChange
+
+	err := json.Unmarshal(text, &stored)
+	if err != nil {
+		return nil, fmt.Errorf("key changes: %w", err)
+	}
+
+	changes := make([]registry.KeyChange, len(stored))
+	for index, change := range stored {
+		hash, err := ocppsecurity.ParseKeyHash(change.KeyHash)
+		if err != nil {
+			return nil, fmt.Errorf("key changes: %w", err)
+		}
+
+		changes[index] = registry.KeyChange{
+			MessageID: change.MessageID, Key: hash,
+		}
+	}
+
+	return changes, nil
+}
+
+func decodeProfileChanges(
+	text json.RawMessage,
+) ([]registry.ProfileChange, error) {
+	var stored []profileChange
+
+	err := json.Unmarshal(text, &stored)
+	if err != nil {
+		return nil, fmt.Errorf("profile changes: %w", err)
+	}
+
+	changes := make([]registry.ProfileChange, len(stored))
+	for index, change := range stored {
+		changes[index] = registry.ProfileChange{
+			MessageID: change.MessageID,
+			Profile:   ocppsecurity.Profile(change.Profile),
+		}
+	}
+
+	return changes, nil
 }

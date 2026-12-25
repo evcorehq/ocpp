@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/postgres"
+	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	"github.com/evcorehq/ocpp16/decider"
 	"github.com/evcorehq/ocpp16j"
@@ -36,8 +38,6 @@ const (
 	goingAway = 1001
 	// anyPort is any free port of this host.
 	anyPort = "127.0.0.1:0"
-
-	migrateFailed = "migrateAll: %v"
 )
 
 // callWait bounds the wait for an answer that never comes.
@@ -53,10 +53,7 @@ func TestCore_RestartKeepsConnection(t *testing.T) {
 	database := testdb.Pool(t)
 	logger := slog.New(slog.DiscardHandler)
 
-	err := migrateAll(ctx, database)
-	if err != nil {
-		t.Fatalf(migrateFailed, err)
-	}
+	prepare(t, database)
 
 	before := newDatabaseCore(database, nil, logger)
 
@@ -75,9 +72,26 @@ func TestCore_RestartKeepsConnection(t *testing.T) {
 	waitCtx, cancel := context.WithTimeout(ctx, callWait)
 	defer cancel()
 
-	_, err = after.runner.Call(waitCtx, restartStation, resetCall(t))
+	_, err = after.caller.Call(waitCtx, restartStation, resetCall(t))
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Call: %v, want a CALL that waits for its answer", err)
+	}
+}
+
+// prepare makes the tables of the core, and the station.
+func prepare(t *testing.T, database *sql.DB) {
+	t.Helper()
+
+	err := migrateAll(t.Context(), database)
+	if err != nil {
+		t.Fatalf("migrateAll: %v", err)
+	}
+
+	err = postgres.NewStations(database).Create(
+		t.Context(), registry.New(restartStation),
+	)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
 	}
 }
 
@@ -174,10 +188,7 @@ func TestCore_RestartKeepsTransaction(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	csms := acceptStart{Decider: nil}
 
-	err := migrateAll(ctx, database)
-	if err != nil {
-		t.Fatalf(migrateFailed, err)
-	}
+	prepare(t, database)
 
 	before := newDatabaseCore(database, csms, logger)
 	connect(t, before)
@@ -295,10 +306,7 @@ func TestCore_RestartKeepsEvents(t *testing.T) {
 	database := testdb.Pool(t)
 	logger := slog.New(slog.DiscardHandler)
 
-	err := migrateAll(t.Context(), database)
-	if err != nil {
-		t.Fatalf(migrateFailed, err)
-	}
+	prepare(t, database)
 
 	before := newDatabaseCore(database, nil, logger)
 	stream, stop := subscribe(t, before, "")
@@ -316,6 +324,7 @@ func TestCore_RestartKeepsEvents(t *testing.T) {
 	stop()
 
 	// The stop ends the stream, so the CSMS subscribes again.
+	_, err := stream.Recv()
 	for err == nil {
 		_, err = stream.Recv()
 	}

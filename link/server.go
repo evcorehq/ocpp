@@ -39,9 +39,17 @@ const reasonNodeGone = "gateway node gone"
 // (OCPP-J 1.6 section 3.2).
 const statusNotFound = 404
 
-// noSecurityProfile is the security profile of a station that has not
-// connected yet.
-const noSecurityProfile = 0
+// statusUnauthorized refuses a station whose request does not match its
+// password or its security profile (OCPP 1.6 Security Whitepaper,
+// A00.FR.002 and A00.FR.207).
+const statusUnauthorized = 401
+
+// noStatus is the HTTP status of a station that may connect.
+const noStatus = 0
+
+// reasonRemoved is the close reason of a station that the Administration API
+// removed.
+const reasonRemoved = "station removed"
 
 // wrapLink wraps the error of a port.
 const wrapLink = "link: %w"
@@ -69,7 +77,10 @@ type Server struct {
 	// Queue is the core end of the queue port that carries the gateway
 	// contract.
 	Queue queue.Core
-	// Registry holds the stations the engine knows.
+	// Registry holds the stations that may connect. The server refuses any
+	// other station with HTTP 404 (OCPP-J 1.6 section 3.2), and a station
+	// that does not match its security profile or its password with HTTP
+	// 401.
 	Registry registry.Store
 	// Routes keeps the open connection of each station.
 	Routes Routes
@@ -79,13 +90,6 @@ type Server struct {
 	// Now returns the current time. The server uses it as the time of
 	// receipt of a frame that carries none. Nil means time.Now.
 	Now func() time.Time
-	// AdmitUnknown makes the server accept a station that the registry
-	// does not know, and add it to the registry. When false, the server
-	// refuses such a station with HTTP 404 (OCPP-J 1.6 section 3.2).
-	//
-	// Proposal: the M1 core sets it, because the Administration API that
-	// adds stations comes in M2.
-	AdmitUnknown bool
 }
 
 // Run takes the gateway messages from the queue and handles each one with
@@ -146,7 +150,7 @@ func (s *Server) Handle(
 
 	switch body := msg.GetBody().(type) {
 	case *gateway.GatewayMessage_Connect:
-		return s.connect(ctx, conn, body.Connect.GetSubprotocols())
+		return s.connect(ctx, conn, body.Connect)
 	case *gateway.GatewayMessage_Frame:
 		return s.frame(ctx, conn, s.toFrame(body.Frame))
 	case *gateway.GatewayMessage_Closed:
@@ -200,6 +204,39 @@ func (s *Server) Route(ctx context.Context, stationID string) (Conn, error) {
 	}
 
 	return link.Conn, nil
+}
+
+// Remove closes the connection of the station and deletes the station from
+// the registry, with everything that the store of the registry keeps about
+// it. It returns an error that wraps [registry.ErrUnknownStation] when there
+// is no such station.
+func (s *Server) Remove(ctx context.Context, stationID string) (err error) {
+	unlock, err := s.Queue.LockStation(ctx, stationID)
+	if err != nil {
+		return fmt.Errorf("link: lock: %w", err)
+	}
+
+	defer func() { err = errors.Join(err, unlock(ctx)) }()
+
+	conn, err := s.Route(ctx, stationID)
+
+	switch {
+	case errors.Is(err, ErrOffline):
+	case err != nil:
+		return err
+	default:
+		err = s.shut(ctx, conn, reasonRemoved)
+		if err != nil {
+			return err
+		}
+	}
+
+	err = s.Registry.Delete(ctx, stationID)
+	if err != nil {
+		return fmt.Errorf(wrapLink, err)
+	}
+
+	return nil
 }
 
 // CheckNodes applies the gateway node heartbeats (docs/adr/0030 section
@@ -316,21 +353,22 @@ func (s *Server) settle(ctx context.Context, delivery queue.Delivery) error {
 func (s *Server) connect(
 	ctx context.Context,
 	conn Conn,
-	offered []string,
+	request *gateway.Connect,
 ) error {
-	known, err := s.admit(ctx, conn.StationID)
+	conn.Subprotocol = s.pick(request.GetSubprotocols())
+
+	status, err := s.admit(ctx, conn, request)
 	if err != nil {
 		return err
 	}
 
-	if !known {
-		return s.publish(ctx, conn, refused(statusNotFound))
+	if status != noStatus {
+		return s.publish(ctx, conn, refused(status))
 	}
 
 	// With no served subprotocol the answer is Accepted with an empty
 	// one: the gateway completes the handshake without the header and
 	// closes at once (OCPP-J 1.6 section 3.2, docs/adr/0030 section 1).
-	conn.Subprotocol = s.pick(offered)
 	if conn.Subprotocol == "" {
 		return s.publish(ctx, conn, accepted(""))
 	}
@@ -428,10 +466,25 @@ func (s *Server) closed(
 	case errors.Is(err, ErrOffline):
 		// No record, for example after a core restart with the in-memory
 		// store. The engine may still hold the session.
-		return s.closeEngine(ctx, conn, closure)
+		return s.closeUnrecorded(ctx, conn, closure)
 	default:
 		return fmt.Errorf(wrapLink, err)
 	}
+}
+
+// closeUnrecorded ends the session of a connection without a record. The
+// engine keeps nothing about a station that was removed.
+func (s *Server) closeUnrecorded(
+	ctx context.Context,
+	conn Conn,
+	closure Closure,
+) error {
+	known, err := s.knows(ctx, conn.StationID)
+	if err != nil || !known {
+		return err
+	}
+
+	return s.closeEngine(ctx, conn, closure)
 }
 
 // takeOver results.
@@ -489,32 +542,56 @@ func (s *Server) leave(
 	last, err := s.Routes.Link(ctx, conn.StationID)
 
 	switch {
-	case errors.Is(err, ErrOffline):
+	case errors.Is(err, ErrOffline) && connect:
 		return tookOver, nil
+	case errors.Is(err, ErrOffline):
+		return s.leaveNone(ctx, conn)
 	case err != nil:
 		return superseded, fmt.Errorf(wrapLink, err)
 	case sameConnection(last.Conn, conn) && last.Open:
 		return alreadyOpen, nil
 	case sameConnection(last.Conn, conn) || !connect:
 		return superseded, nil
-	case last.Open:
-		return tookOver, s.replace(ctx, last.Conn)
 	default:
-		return tookOver, nil
+		return tookOver, s.replace(ctx, last)
 	}
 }
 
-// replace closes old, the open connection of a station that connected
-// again: the newest connection wins (docs/adr/0013).
-func (s *Server) replace(ctx context.Context, old Conn) error {
-	err := s.publish(ctx, old, closeBody(closeNormal, reasonReplaced))
+// leaveNone is leave for a Frame or Closed of a station without any record. A
+// Frame can come from a station that was removed: then its socket must close.
+func (s *Server) leaveNone(ctx context.Context, conn Conn) (int, error) {
+	known, err := s.knows(ctx, conn.StationID)
+	if err != nil {
+		return superseded, err
+	}
+
+	if !known {
+		return superseded, s.publish(
+			ctx, conn, closeBody(closeNormal, reasonRemoved),
+		)
+	}
+
+	return tookOver, nil
+}
+
+// replace closes old, the last connection of a station that connected again,
+// when it is still open: the newest connection wins (docs/adr/0013).
+func (s *Server) replace(ctx context.Context, old Link) error {
+	if !old.Open {
+		return nil
+	}
+
+	return s.shut(ctx, old.Conn, reasonReplaced)
+}
+
+// shut closes the socket of conn and ends its session.
+func (s *Server) shut(ctx context.Context, conn Conn, reason string) error {
+	err := s.publish(ctx, conn, closeBody(closeNormal, reason))
 	if err != nil {
 		return err
 	}
 
-	return s.end(ctx, old, Closure{
-		Code: closeNormal, Reason: reasonReplaced,
-	})
+	return s.end(ctx, conn, Closure{Code: closeNormal, Reason: reason})
 }
 
 // end ends the session of conn in the engine and marks conn closed. The
@@ -561,27 +638,87 @@ func (s *Server) closeEngine(
 	return nil
 }
 
-// admit reports whether the station may connect. It adds an unknown
-// station to the registry when AdmitUnknown is set.
-func (s *Server) admit(ctx context.Context, stationID string) (bool, error) {
+// admit checks the connection request of a station against the registry. It
+// returns noStatus when the station may connect, and else the HTTP status
+// that refuses it. It records what the connection shows: the subprotocol,
+// and the new password or profile that the station uses now.
+func (s *Server) admit(
+	ctx context.Context,
+	conn Conn,
+	connect *gateway.Connect,
+) (uint32, error) {
+	request := registry.Request{
+		Identity:      conn.StationID,
+		Authorization: connect.GetAuthorization(),
+		TLS:           connect.GetTls(),
+	}
+
+	station, err := s.Registry.Station(ctx, conn.StationID)
+	if errors.Is(err, registry.ErrUnknownStation) {
+		return statusNotFound, nil
+	}
+
+	if err != nil {
+		return noStatus, fmt.Errorf(wrapLink, err)
+	}
+
+	admitted, err := station.Admit(request)
+	if err != nil {
+		return statusUnauthorized, nil //nolint:nilerr // a refusal, no fault
+	}
+
+	admitted = connectedWith(admitted, conn.Subprotocol)
+	if admitted.Equal(station) {
+		return noStatus, nil
+	}
+
+	return noStatus, s.recordAdmission(ctx, conn, request)
+}
+
+// recordAdmission checks request again on the station as it is now, so it
+// never undoes a change that came in between.
+func (s *Server) recordAdmission(
+	ctx context.Context,
+	conn Conn,
+	request registry.Request,
+) error {
+	err := s.Registry.Update(ctx, conn.StationID,
+		func(station registry.Station) registry.Station {
+			admitted, err := station.Admit(request)
+			if err != nil {
+				return station
+			}
+
+			return connectedWith(admitted, conn.Subprotocol)
+		},
+	)
+	if err != nil {
+		return fmt.Errorf(wrapLink, err)
+	}
+
+	return nil
+}
+
+// connectedWith returns the station after a connection with subprotocol. An
+// empty one means that the core serves none that the station offered.
+func connectedWith(
+	station registry.Station,
+	subprotocol string,
+) registry.Station {
+	if subprotocol != "" {
+		station.Subprotocol = subprotocol
+	}
+
+	return station
+}
+
+// knows reports whether the registry has the station.
+func (s *Server) knows(ctx context.Context, stationID string) (bool, error) {
 	_, err := s.Registry.Station(ctx, stationID)
-	if err == nil {
-		return true, nil
-	}
-
-	if !errors.Is(err, registry.ErrUnknownStation) {
-		return false, fmt.Errorf(wrapLink, err)
-	}
-
-	if !s.AdmitUnknown {
+	if errors.Is(err, registry.ErrUnknownStation) {
 		return false, nil
 	}
 
-	err = s.Registry.Save(ctx, registry.Station{
-		Identity:        stationID,
-		Subprotocol:     "",
-		SecurityProfile: noSecurityProfile,
-	})
 	if err != nil {
 		return false, fmt.Errorf(wrapLink, err)
 	}

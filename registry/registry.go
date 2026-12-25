@@ -12,12 +12,13 @@
 // The registry stores no idTag and no business data: those stay with the
 // CSMS (docs/adr/0002, docs/adr/0016).
 //
+// A station connects only when [Station.Admit] lets it: it must use its
+// security profile and its password (OCPP 1.6 Security Whitepaper, section
+// 2). The registry keeps a salted hash of the password, never the password
+// (A01.FR.08).
+//
 // [Memory] is the store in memory. Package postgres holds the store of the
 // core program.
-//
-// Proposal: the fields of [Station] and the methods of [Store] are a
-// skeleton. The credentials and the facts that the security profiles need
-// come with the Administration API.
 package registry
 
 import (
@@ -25,37 +26,41 @@ import (
 	"errors"
 )
 
-// ErrUnknownStation reports that the registry has no station with the
-// given identity.
-var ErrUnknownStation = errors.New("unknown station")
+// Errors of the registry.
+var (
+	// ErrUnknownStation reports that the registry has no station with the
+	// given identity.
+	ErrUnknownStation = errors.New("unknown station")
+	// ErrStationExists reports that the registry already has a station with
+	// the given identity.
+	ErrStationExists = errors.New("station exists")
+	// ErrRefused reports a connection request that does not match the
+	// security profile or the password of the station.
+	ErrRefused = errors.New("connection refused")
+)
 
-// Station is one station that the engine knows.
-type Station struct {
-	// Identity is the station identity from the websocket URL path
-	// (OCPP-J section 3.1.1), as the station sent it.
-	//
-	// The registry compares identities without regard to case: "CS001"
-	// and "cs001" are one station. In OCPP 2.0.1 and 2.1 the identity is
-	// an identifierString, which is case-insensitive (Part 2, primitive
-	// datatypes). OCPP 1.6 states no case rule, so 1.6 follows the same
-	// rule: one registry serves every version, and a station keeps its
-	// identity when it moves from 1.6 to 2.x.
-	Identity string
-	// Subprotocol is the websocket subprotocol of the station's last
-	// connection, for example "ocpp1.6", "ocpp2.0.1" or "ocpp2.1". It
-	// picks the version engine. Empty: the station has not connected yet.
-	Subprotocol string
-	// SecurityProfile is the highest security profile the station has
-	// used (1, 2 or 3). 0: none recorded yet.
-	SecurityProfile int
-}
-
-// Store keeps the registry. An implementation is safe for concurrent use.
+// Store keeps the registry. Every method compares identities without regard
+// to case. An implementation is safe for concurrent use.
 type Store interface {
-	// Station returns the station with the given identity, compared
-	// without regard to case, or an error that wraps ErrUnknownStation.
+	// Station returns the station with the given identity, or an error that
+	// wraps ErrUnknownStation.
 	Station(ctx context.Context, identity string) (Station, error)
-	// Save adds the station, or replaces the station with the same
-	// identity, compared without regard to case.
-	Save(ctx context.Context, station Station) error
+	// Stations returns up to limit stations, ordered by identity, that come
+	// after the identity after. Empty after means from the start.
+	Stations(ctx context.Context, after string, limit int) ([]Station, error)
+	// Create adds the station, or returns an error that wraps
+	// ErrStationExists.
+	Create(ctx context.Context, station Station) error
+	// Update stores what change returns for the station with the given
+	// identity. No other Update of that station runs in between. It returns
+	// an error that wraps ErrUnknownStation when there is no such station.
+	// change must not alter Station.Identity.
+	Update(
+		ctx context.Context,
+		identity string,
+		change func(Station) Station,
+	) error
+	// Delete removes the station and everything that the store keeps about
+	// it, or returns an error that wraps ErrUnknownStation.
+	Delete(ctx context.Context, identity string) error
 }

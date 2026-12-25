@@ -3,8 +3,16 @@ package registry
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
+)
+
+// Error formats of the package.
+const (
+	wrapRegistry = "registry: %w"
+	wrapStation  = "registry: %q: %w"
 )
 
 // key returns the registry key of an identity: the identity in lower
@@ -33,7 +41,7 @@ func (m *Memory) Station(
 ) (Station, error) {
 	err := ctx.Err()
 	if err != nil {
-		return Station{}, fmt.Errorf("registry: %w", err)
+		return Station{}, fmt.Errorf(wrapRegistry, err)
 	}
 
 	m.mu.RLock()
@@ -41,30 +49,105 @@ func (m *Memory) Station(
 
 	station, ok := m.stations[key(identity)]
 	if !ok {
-		return Station{}, fmt.Errorf(
-			"registry: %q: %w", identity, ErrUnknownStation,
-		)
+		return Station{}, fmt.Errorf(wrapStation, identity, ErrUnknownStation)
 	}
 
 	return station, nil
 }
 
-// Save adds the station, or replaces the station with the same identity,
-// compared without regard to case.
-func (m *Memory) Save(ctx context.Context, station Station) error {
+// Stations returns up to limit stations, ordered by identity in lower case,
+// that come after the identity after.
+func (m *Memory) Stations(
+	ctx context.Context,
+	after string,
+	limit int,
+) ([]Station, error) {
 	err := ctx.Err()
 	if err != nil {
-		return fmt.Errorf("registry: %w", err)
+		return nil, fmt.Errorf(wrapRegistry, err)
+	}
+
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	var found []Station
+
+	for _, next := range slices.Sorted(maps.Keys(m.stations)) {
+		if len(found) >= limit {
+			break
+		}
+
+		if next > key(after) {
+			found = append(found, m.stations[next])
+		}
+	}
+
+	return found, nil
+}
+
+// Create adds the station, or returns an error that wraps ErrStationExists.
+func (m *Memory) Create(ctx context.Context, station Station) error {
+	return m.change(ctx, func() error {
+		_, ok := m.stations[key(station.Identity)]
+		if ok {
+			return fmt.Errorf(
+				wrapStation, station.Identity, ErrStationExists,
+			)
+		}
+
+		if m.stations == nil {
+			m.stations = make(map[string]Station)
+		}
+
+		m.stations[key(station.Identity)] = station
+
+		return nil
+	})
+}
+
+// Update stores what change returns for the station with the given identity,
+// or returns an error that wraps ErrUnknownStation.
+func (m *Memory) Update(
+	ctx context.Context,
+	identity string,
+	change func(Station) Station,
+) error {
+	return m.change(ctx, func() error {
+		station, ok := m.stations[key(identity)]
+		if !ok {
+			return fmt.Errorf(wrapStation, identity, ErrUnknownStation)
+		}
+
+		m.stations[key(identity)] = change(station)
+
+		return nil
+	})
+}
+
+// Delete removes the station, or returns an error that wraps
+// ErrUnknownStation.
+func (m *Memory) Delete(ctx context.Context, identity string) error {
+	return m.change(ctx, func() error {
+		_, ok := m.stations[key(identity)]
+		if !ok {
+			return fmt.Errorf(wrapStation, identity, ErrUnknownStation)
+		}
+
+		delete(m.stations, key(identity))
+
+		return nil
+	})
+}
+
+// change runs work while it holds the store, unless ctx has ended.
+func (m *Memory) change(ctx context.Context, work func() error) error {
+	err := ctx.Err()
+	if err != nil {
+		return fmt.Errorf(wrapRegistry, err)
 	}
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if m.stations == nil {
-		m.stations = make(map[string]Station)
-	}
-
-	m.stations[key(station.Identity)] = station
-
-	return nil
+	return work()
 }

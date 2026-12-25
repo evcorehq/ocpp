@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -74,6 +75,29 @@ func (c *Connections) Node(
 	}
 
 	return conns, nil
+}
+
+// Connected implements [link.Routes].
+func (c *Connections) Connected(
+	ctx context.Context,
+	stationIDs []string,
+) (map[string]bool, error) {
+	list, err := json.Marshal(stationIDs)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: station ids: %w", err)
+	}
+
+	open, err := c.queries.ListConnected(ctx, list)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list connected: %w", err)
+	}
+
+	connected := make(map[string]bool, len(open))
+	for _, stationID := range open {
+		connected[stationID] = true
+	}
+
+	return connected, nil
 }
 
 // Open implements [link.Routes].

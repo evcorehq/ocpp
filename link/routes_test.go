@@ -5,6 +5,8 @@ package link
 import (
 	"context"
 	"errors"
+	"maps"
+	"strings"
 	"testing"
 )
 
@@ -137,6 +139,11 @@ func TestMemoryRoutes_CanceledContext(t *testing.T) {
 		t.Errorf("Node: %v", err)
 	}
 
+	_, err = routes.Connected(ctx, nil)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Connected: %v", err)
+	}
+
 	err = routes.Open(ctx, routeConnOf(routeConn))
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("Open: %v", err)
@@ -145,5 +152,25 @@ func TestMemoryRoutes_CanceledContext(t *testing.T) {
 	_, err = routes.Close(ctx, routeConnOf(routeConn))
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("Close: %v", err)
+	}
+}
+
+func TestMemoryRoutes_Connected(t *testing.T) {
+	t.Parallel()
+
+	var routes MemoryRoutes
+
+	conn := routeConnOf(routeConn)
+
+	err := routes.Open(t.Context(), conn)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+
+	asked := strings.ToLower(conn.StationID)
+
+	got, err := routes.Connected(t.Context(), []string{asked, "CS404"})
+	if err != nil || !maps.Equal(got, map[string]bool{asked: true}) {
+		t.Errorf("Connected = %v, %v; want %s only", got, err, asked)
 	}
 }

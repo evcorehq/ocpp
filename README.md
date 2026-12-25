@@ -50,8 +50,9 @@ alone, by any project.
 The core program reads its settings from environment variables. The only
 required one is the database URL. On start it runs its migrations and
 those of the queue. Then it takes the gateway contract from the queue, runs
-the OCPP 1.6 engine, and serves the OCPP 1.6 Command service and the gRPC
-health service on `:8080`. It opens no websocket: the gateway does.
+the OCPP 1.6 engine, and serves the Administration API, the OCPP 1.6 Command
+and Events services and the gRPC health service on `:8080`. It opens no
+websocket: the gateway does.
 
 ```sh
 go install github.com/evcorehq/ocpp/cmd/ocpp@latest
@@ -75,18 +76,33 @@ send them a command at once, and can stop a transaction that another core
 started. A CSMS that follows the Events API goes on after the last event it
 handled.
 
+A station must exist before it can connect. The CSMS creates it with
+`CreateStation` of the
+[Administration API](https://pkg.go.dev/github.com/evcorehq/ocppapi/admin), on
+security profile 0, 1 or 2.
+
+For profiles 1 and 2 the answer holds the password of the station, once: the
+core keeps only a salted hash. The gateway refuses an unknown station with
+HTTP 404, and a wrong password or another security profile with 401. A
+ChangeConfiguration.req of `AuthorizationKey` or `SecurityProfile` changes the
+password or the profile when the station accepts it (OCPP 1.6 Security
+Whitepaper, A01 and A05).
+
+The API has no client authentication: keep `:8080` on a private network.
+
 [docs/design.md](docs/design.md#settings) lists every setting.
 
 ## Packages
 
 | Package | What it holds |
 | --- | --- |
-| [`cmd/ocpp`](cmd/ocpp) | The core program: reads the settings, runs the migrations, composes the gateway link, the OCPP 1.6 engine and the API services (Command and Events) |
+| [`cmd/ocpp`](cmd/ocpp) | The core program: reads the settings, runs the migrations, composes the gateway link, the OCPP 1.6 engine and the API services (Administration, Command and Events) |
+| [`admin`](admin) | The Administration API: the stations that may connect, their password and their security profile |
 | [`settings`](settings) | The core settings, read from `OCPP_*` environment variables |
 | [`migrations`](migrations) | The SQL migrations of the shared data model of every OCPP version, and `Up`, which applies them |
 | [`postgres`](postgres) | The store ports of the core on PostgreSQL: the station registry, the connections and the OCPP-J sessions |
-| [`registry`](registry) | The station registry: the `Store` port and an in-memory store |
-| [`link`](link) | The core side of the gateway contract: answers Connect, picks the version engine by subprotocol, passes frames, lets the newest connection win, ends the connections of a gone gateway node |
+| [`registry`](registry) | The station registry: the stations with their password hash and security profile, the check of a connection request, the `Store` port and an in-memory store |
+| [`link`](link) | The core side of the gateway contract: answers Connect after the check of the registry, picks the version engine by subprotocol, passes frames, lets the newest connection win, ends the connections of a gone gateway node |
 
 ## Dependencies
 
@@ -98,8 +114,9 @@ modules:
 | [github.com/jackc/pgx/v5](https://github.com/jackc/pgx) | The PostgreSQL driver, used only through `database/sql` (ADR 0020). Only `cmd/ocpp` and tests import it. |
 | [github.com/golang-migrate/migrate/v4](https://github.com/golang-migrate/migrate) | Runs the SQL migrations on start ([ADR 0031](docs/adr/0031-golang-migrate.md)). The standard library has no migration tool; this one replaced 400 lines of our own, and its command line tool repairs a failed migration. It adds one more module, `jackc/pgerrcode`. Only `internal/migrate` imports it. |
 | [github.com/evcorehq/ocppapi](https://github.com/evcorehq/ocppapi) | The gateway contract and the API protos, with their generated Go code (ADR 0011, ADR 0014). It brings in [google.golang.org/protobuf](https://pkg.go.dev/google.golang.org/protobuf). |
-| [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: `session`, `dispatch`, `memstore` and the gRPC adapters `grpc/command` and `grpc/decider`, with [ocpp16j](https://github.com/evcorehq/ocpp16j) for the CALL type of the Command adapter. Only `cmd/ocpp` imports them. |
+| [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: `session`, `credentials`, `dispatch`, `memstore` and the gRPC adapters `grpc/command` and `grpc/decider`, with [ocpp16j](https://github.com/evcorehq/ocpp16j) for the CALL type of the Command adapter. Only `cmd/ocpp` imports them. |
 | [github.com/evcorehq/ocppcore](https://github.com/evcorehq/ocppcore) | The OCPP-J session and its store port, which `postgres` implements. |
+| [github.com/evcorehq/ocppsecurity](https://github.com/evcorehq/ocppsecurity) | The passwords, their salted hash and the security profiles of the OCPP 1.6 Security Whitepaper. |
 | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | The API server, the Decider client and the health service (ADR 0014). |
 | [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | Only its packages `queue`, `queue/memory` and `queue/postgres`: the queue port that the core and the gateway share (ADR 0030 section 7, Proposal). The core imports nothing else of the gateway. |
 | [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |

@@ -67,6 +67,30 @@ func (m *MemoryRoutes) Node(
 	return conns, nil
 }
 
+// Connected returns which of the stations have an open connection.
+func (m *MemoryRoutes) Connected(
+	ctx context.Context,
+	stationIDs []string,
+) (map[string]bool, error) {
+	err := ctx.Err()
+	if err != nil {
+		return nil, fmt.Errorf(wrapRoutes, err)
+	}
+
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	connected := make(map[string]bool)
+
+	for _, stationID := range stationIDs {
+		if m.links[routeKey(stationID)].Open {
+			connected[stationID] = true
+		}
+	}
+
+	return connected, nil
+}
+
 // Open stores conn as the open connection of its station, in place of any
 // other.
 func (m *MemoryRoutes) Open(ctx context.Context, conn Conn) error {

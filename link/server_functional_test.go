@@ -14,16 +14,22 @@ import (
 	"github.com/evcorehq/ocpp-gateway/queue/memory"
 	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppsecurity"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
-	ocpp16   = "ocpp1.6"
-	ocpp201  = "ocpp2.0.1"
-	station  = "CS001"
-	gatewayA = "gateway-a"
-	gatewayB = "gateway-b"
+	ocpp16  = "ocpp1.6"
+	ocpp201 = "ocpp2.0.1"
+	station = "CS001"
+	secured = "CS009"
+	// otherOpen is a second station with a connection.
+	otherOpen = "CS002"
+	// elsewhere is a station on the other gateway node.
+	elsewhere = "CS003"
+	gatewayA  = "gateway-a"
+	gatewayB  = "gateway-b"
 	// Connection ids and a boot id: UUIDs of version 7, in time order
 	// (docs/adr/0030 section 1).
 	firstConn = "019b4000-0000-7000-8000-000000000001"
@@ -171,23 +177,27 @@ func newFixture(t *testing.T) fixture {
 		registry: &registry.Memory{},
 	}
 
-	err := fix.registry.Save(context.Background(), registry.Station{
-		Identity: station, Subprotocol: "", SecurityProfile: noSecurityProfile,
-	})
-	if err != nil {
-		t.Fatalf("registry: %v", err)
-	}
+	fix.add(t, registry.New(station))
 
 	fix.server = &Server{
-		Queue:        fix.queue,
-		Registry:     fix.registry,
-		Routes:       new(MemoryRoutes),
-		Engines:      map[string]Engine{ocpp16: fix.engine},
-		Now:          nil,
-		AdmitUnknown: false,
+		Queue:    fix.queue,
+		Registry: fix.registry,
+		Routes:   new(MemoryRoutes),
+		Engines:  map[string]Engine{ocpp16: fix.engine},
+		Now:      nil,
 	}
 
 	return fix
+}
+
+// add puts a station in the registry.
+func (fix fixture) add(t *testing.T, added registry.Station) {
+	t.Helper()
+
+	err := fix.registry.Create(context.Background(), added)
+	if err != nil {
+		t.Fatalf("registry: %v", err)
+	}
 }
 
 func envelope(stationID, connID, gatewayID string) *gateway.GatewayMessage {
@@ -379,18 +389,134 @@ func TestHandle_ConnectRefusesUnknownStation(t *testing.T) {
 	fix.wantMethods(t)
 }
 
-func TestHandle_ConnectAdmitsUnknownStation(t *testing.T) {
+// protected is a station on security profile 2 with the password
+// "0123456789ABCDEF", and its Authorization header.
+func protected(t *testing.T) (registry.Station, string) {
+	t.Helper()
+
+	key, err := ocppsecurity.ParseAuthorizationKey(
+		"30313233343536373839414243444546",
+	)
+	if err != nil {
+		t.Fatalf("ParseAuthorizationKey: %v", err)
+	}
+
+	hash, err := key.Hash()
+	if err != nil {
+		t.Fatalf("Hash: %v", err)
+	}
+
+	return registry.New(secured).
+			SetProfile(ocppsecurity.ProfileTLSBasic).SetKey(hash),
+		"Basic Q1MwMDk6MDEyMzQ1Njc4OUFCQ0RFRg=="
+}
+
+func secureConnect(header string, secure bool) *gateway.GatewayMessage {
+	msg := connectMsg(secured, firstConn, gatewayA, ocpp16)
+	msg.GetConnect().Authorization = header
+	msg.GetConnect().Tls = secure
+
+	return msg
+}
+
+// Security Whitepaper A00.FR.002 and A00.FR.207: the CSMS rejects a station
+// with a wrong password or another security profile.
+func TestHandle_ConnectChecksCredentials(t *testing.T) {
+	t.Parallel()
+
+	added, header := protected(t)
+
+	tests := map[string]struct {
+		connect *gateway.GatewayMessage
+		status  uint32
+	}{
+		"right":       {secureConnect(header, true), noStatus},
+		"no password": {secureConnect("", true), statusUnauthorized},
+		"no TLS":      {secureConnect(header, false), statusUnauthorized},
+		"wrong password": {
+			secureConnect(header+"AAAA", true),
+			statusUnauthorized,
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fix := newFixture(t)
+			fix.add(t, added)
+			fix.handle(t, test.connect)
+
+			result := fix.next(t, gatewayA).GetConnectResult()
+			if result.GetRefused().GetHttpStatus() != test.status {
+				t.Errorf("got %v, want status %d", result, test.status)
+			}
+		})
+	}
+}
+
+// A connection records its subprotocol and the new profile that the station
+// uses (Security Whitepaper, use case A05).
+func TestHandle_ConnectRecordsStation(t *testing.T) {
+	t.Parallel()
+
+	added, header := protected(t)
+	fix := newFixture(t)
+	fix.add(t, added.SetProfile(ocppsecurity.ProfileBasic).
+		ProposeProfile("change-1", ocppsecurity.ProfileTLSBasic))
+	fix.handle(t, secureConnect(header, true))
+
+	got, err := fix.registry.Station(context.Background(), secured)
+
+	want := added
+	want.Subprotocol = ocpp16
+
+	if err != nil || !got.Equal(want) {
+		t.Errorf("station = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+// Remove closes the socket, ends the session and deletes the station. What
+// its old socket still sends reaches no engine.
+func TestRemove(t *testing.T) {
 	t.Parallel()
 
 	fix := newFixture(t)
-	fix.server.AdmitUnknown = true
-	fix.handle(t, connectMsg("CS999", firstConn, gatewayA, ocpp16))
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+	fix.next(t, gatewayA)
 
-	wantAccepted(t, fix.next(t, gatewayA), ocpp16)
-
-	_, err := fix.registry.Station(context.Background(), "cs999")
+	err := fix.server.Remove(context.Background(), station)
 	if err != nil {
-		t.Errorf("registry: %v, want the station added", err)
+		t.Fatalf("Remove: %v", err)
+	}
+
+	wantClose(t, fix.next(t, gatewayA), firstConn)
+
+	_, err = fix.registry.Station(context.Background(), station)
+	if !errors.Is(err, registry.ErrUnknownStation) {
+		t.Errorf("Station: %v, want ErrUnknownStation", err)
+	}
+
+	fix.server.Routes = new(MemoryRoutes) // the store deletes its record
+	fix.handle(t, frameMsg(station, firstConn, gatewayA))
+	wantClose(t, fix.next(t, gatewayA), firstConn)
+	fix.handle(t, closedMsg(firstConn, gatewayA))
+	fix.wantMethods(t, opened+firstConn, closed+firstConn)
+}
+
+func TestRemove_offline(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+
+	err := fix.server.Remove(context.Background(), station)
+	if err != nil {
+		t.Errorf("Remove: %v", err)
+	}
+
+	err = fix.server.Remove(context.Background(), station)
+	if !errors.Is(err, registry.ErrUnknownStation) {
+		t.Errorf("second Remove: %v, want ErrUnknownStation", err)
 	}
 }
 
@@ -725,10 +851,11 @@ func TestCheckNodes(t *testing.T) {
 	t.Parallel()
 
 	fix := newFixture(t)
-	fix.server.AdmitUnknown = true
+	fix.add(t, registry.New(otherOpen))
+	fix.add(t, registry.New(elsewhere))
 	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
-	fix.handle(t, connectMsg("CS002", newerConn, gatewayA, ocpp16))
-	fix.handle(t, connectMsg("CS003", firstConn, gatewayB, ocpp16))
+	fix.handle(t, connectMsg(otherOpen, newerConn, gatewayA, ocpp16))
+	fix.handle(t, connectMsg(elsewhere, firstConn, gatewayB, ocpp16))
 
 	beat(t, fix, gatewayA, bootID)
 
@@ -738,7 +865,7 @@ func TestCheckNodes(t *testing.T) {
 	}
 
 	for stationID, online := range map[string]bool{
-		station: false, "CS002": true, "CS003": true,
+		station: false, otherOpen: true, elsewhere: true,
 	} {
 		_, err = fix.server.Route(context.Background(), stationID)
 		if errors.Is(err, ErrOffline) == online {
@@ -913,7 +1040,6 @@ func TestHandle_CanceledContext(t *testing.T) {
 		closedMsg(firstConn, gatewayA),
 	} {
 		fix := newFixture(t)
-		fix.server.AdmitUnknown = true
 
 		err := fix.server.Handle(ctx, msg)
 		if !errors.Is(err, context.Canceled) {
