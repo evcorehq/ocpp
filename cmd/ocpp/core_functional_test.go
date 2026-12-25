@@ -37,6 +37,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -398,6 +399,36 @@ func TestCore_CommandReachesStation(t *testing.T) {
 	if got.err != nil ||
 		got.answer.GetStatus() != commandpb.ResetStatus_RESET_STATUS_ACCEPTED {
 		t.Errorf("Reset: %v, %v; want Accepted", got.answer, got.err)
+	}
+}
+
+// The Command service refuses a charging profile that breaks a rule of the
+// Central System: a TxProfile needs a transaction on a connector (OCPP 1.6
+// section 5.16). It answers before it looks for the station.
+func TestCore_RefusesChargingProfile(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+
+	const profile = `{"stationId":"CP001","csChargingProfiles":{` +
+		`"chargingProfilePurpose":"CHARGING_PROFILE_PURPOSE_TYPE_TX_PROFILE",` +
+		`"chargingProfileKind":"CHARGING_PROFILE_KIND_TYPE_RELATIVE",` +
+		`"chargingSchedule":{"chargingRateUnit":"CHARGING_RATE_UNIT_TYPE_A",` +
+		`"chargingSchedulePeriod":[{"limit":"16"}]}}}`
+
+	request := new(commandpb.SetChargingProfileRequest)
+
+	err := protojson.Unmarshal([]byte(profile), request)
+	if err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
+	defer cancel()
+
+	_, err = fix.command.SetChargingProfile(ctx, request)
+	if status.Code(err) != codes.InvalidArgument {
+		t.Errorf("SetChargingProfile: %v, want InvalidArgument", err)
 	}
 }
 
