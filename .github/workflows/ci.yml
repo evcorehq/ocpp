@@ -387,7 +387,7 @@ jobs:
     env:
       COMPOSE_FILE: compose.yaml:compose.demo.yaml
       # Not a secret: this engine lives only as long as the job.
-      OCPP_API_TOKEN: 00000000000000000000000000000000
+      OCPP_API_TOKEN: token-of-the-compose-file-ci-job
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
