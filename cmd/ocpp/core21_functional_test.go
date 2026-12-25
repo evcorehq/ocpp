@@ -6,13 +6,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/evcorehq/ocpp21/chargingstation"
 	domain "github.com/evcorehq/ocpp21/events"
 	"github.com/evcorehq/ocpp21/grpc/command"
 	"github.com/evcorehq/ocpp21/memstore"
 	"github.com/evcorehq/ocpp21/session"
+	"github.com/evcorehq/ocpp21/store"
 	"github.com/evcorehq/ocpp21j"
 	commandpb "github.com/evcorehq/ocppapi/ocpp21/command"
 	datapb "github.com/evcorehq/ocppapi/ocpp21/data"
@@ -25,6 +30,8 @@ import (
 
 const ocpp21 = "ocpp2.1"
 
+var errStoreClosed = errors.New("store closed")
+
 // Frames of the Charging Station, in the layout of OCPP-J 2.1 section 4.2,
 // with the payloads of OCPP 2.1 part 2, section 1.
 const (
@@ -32,6 +39,9 @@ const (
 		`"chargingStation":{"model":"SingleSocket","vendorName":"VendorX"}}]`
 	heartbeatCall21 = `[2,"hb-1","Heartbeat",{}]`
 	nextHeartbeat21 = `[2,"hb-2","Heartbeat",{}]`
+	noFields21      = `{}`
+	streamData21    = `{"id":1,"pending":0,"basetime":` +
+		`"2026-12-25T10:00:00Z","data":[{"t":0,"v":"230.1"}]}`
 )
 
 // memoryStore21 keeps the OCPP 2.1 state and events in memory.
@@ -53,9 +63,9 @@ func (memoryStore21) After(
 }
 
 func memoryConfig21() config21 {
-	store := memoryStore21{Store: memstore.New()}
+	kept := memoryStore21{Store: memstore.New()}
 
-	return config21{Store: store, Events: store, Decider: nil}
+	return config21{Store: kept, Events: kept, Decider: nil}
 }
 
 // newFixture21 plays a station that offers both versions, OCPP 2.1 first.
@@ -251,6 +261,102 @@ func TestCore21_TakesCallResultError(t *testing.T) {
 	}
 }
 
+// A SEND message gets no answer, also when it breaks the spec (Part 4, section
+// 4.2.4); the next CALL still gets its answer.
+func TestCore21_TakesSend(t *testing.T) {
+	t.Parallel()
+
+	for name, payload := range map[string]string{
+		"valid": streamData21, "invalid": noFields21,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fix := newFixture21(t)
+			fix.connect(t)
+			fix.frame(t, fmt.Sprintf(
+				`[6,"send-1","NotifyPeriodicEventStream",%s]`, payload,
+			))
+			fix.frame(t, bootCall21)
+
+			if got := fix.sent(t); !strings.HasPrefix(got, bootAnswered) {
+				t.Errorf("sent %s, want the BootNotification answer", got)
+			}
+		})
+	}
+}
+
+// closedStore21 cannot read a Charging Station.
+type closedStore21 struct {
+	store.Store
+}
+
+func (closedStore21) ChargingStation(
+	context.Context, ocpp21j.ChargingStationIdentity,
+) (chargingstation.ChargingStation, error) {
+	return chargingstation.ChargingStation{}, errStoreClosed
+}
+
+// The data of a stream is an event (use case N11). A SEND message that breaks
+// the spec is dropped, and a fault of the store is not.
+func TestHandleSend21(t *testing.T) {
+	t.Parallel()
+
+	const oneEvent = 1
+
+	station, err := ocpp21j.NewChargingStationIdentity(stationID)
+	if err != nil {
+		t.Fatalf("NewChargingStationIdentity: %v", err)
+	}
+
+	kept, now := memstore.New(), time.Now()
+	valid := send21(t, ocpp21j.ActionNotifyPeriodicEventStream, streamData21)
+	take := handleSend21(kept, slog.New(slog.DiscardHandler))
+
+	for _, message := range []ocpp21j.Send{
+		valid,
+		send21(t, ocpp21j.ActionNotifyPeriodicEventStream, noFields21),
+		send21(t, ocpp21j.ActionHeartbeat, noFields21),
+	} {
+		err = take(t.Context(), station, message, now)
+		if err != nil {
+			t.Errorf("%s: %v, want no error", message.Payload(), err)
+		}
+	}
+
+	saved := kept.Events()
+	if len(saved) != oneEvent || !saved[0].ReceivedAt.Equal(now) {
+		t.Errorf("saved %v, want one event at %v", saved, now)
+	}
+
+	err = handleSend21(
+		closedStore21{Store: kept}, slog.New(slog.DiscardHandler),
+	)(t.Context(), station, valid, now)
+	if !errors.Is(err, errStoreClosed) {
+		t.Errorf("closed store: %v, want %v", err, errStoreClosed)
+	}
+}
+
+func send21(
+	t *testing.T, action ocpp21j.Action, payload string,
+) ocpp21j.Send {
+	t.Helper()
+
+	messageId, err := ocpp21j.NewMessageId("send-1")
+	if err != nil {
+		t.Fatalf("NewMessageId: %v", err)
+	}
+
+	message, err := ocpp21j.NewSend(
+		messageId, action, json.RawMessage(payload),
+	)
+	if err != nil {
+		t.Fatalf("NewSend: %v", err)
+	}
+
+	return message
+}
+
 // A CALLRESULT that breaks the spec gets a CALLRESULTERROR (Part 2, Generic
 // Requirements, FR.06), and the command fails.
 func TestCore21_RefusesInvalidResult(t *testing.T) {
@@ -316,15 +422,16 @@ func TestCaller21_Errors(t *testing.T) {
 	t.Parallel()
 
 	runner := session.New(session.Config{
-		Store:    new(ocppcore.MemoryStore),
-		Sender:   discardSender21{},
-		Handle:   nil,
-		Sending:  nil,
-		Check:    nil,
-		Answered: nil,
-		Lock:     nil,
-		Timeout:  shortWait,
-		Now:      nil,
+		Store:      new(ocppcore.MemoryStore),
+		Sender:     discardSender21{},
+		Handle:     nil,
+		HandleSend: nil,
+		Sending:    nil,
+		Check:      nil,
+		Answered:   nil,
+		Lock:       nil,
+		Timeout:    shortWait,
+		Now:        nil,
 	})
 	caller := caller21{runner: runner}
 
@@ -339,7 +446,7 @@ func TestCaller21_Errors(t *testing.T) {
 	}
 
 	call, err := ocpp21j.NewCall(
-		messageId, ocpp21j.ActionClearCache, json.RawMessage(`{}`),
+		messageId, ocpp21j.ActionClearCache, json.RawMessage(noFields21),
 	)
 	if err != nil {
 		t.Fatalf("NewCall: %v", err)

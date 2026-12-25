@@ -37,6 +37,10 @@ const (
 	// signedData is the ValueFormat of a signed reading (OCPP 1.6 section
 	// 7.42). It can hold the identity of the driver and of the meter.
 	signedData = "SignedData"
+
+	// addressType is the message of the Events API that holds the name and
+	// the address of a driver or a company.
+	addressType = "AddressType"
 )
 
 // newPseudonym returns a random name for a deleted station. It is in lower
@@ -540,10 +544,16 @@ func (a anonymizer) cleanText(
 	case "subprotocol", "charge_point_model", "charge_point_vendor",
 		"firmware_version", "meter_type", "vendor_id", "message_id", "type",
 		// OCPP 2.0.1 and 2.1
-		"model", "vendor_name", "transaction_id", "name", "instance", "unit",
+		"model", "vendor_name", "transaction_id", "instance", "unit",
 		"reason_code", "tech_code",
 		// CallRefused, whose payload goes
 		"action", "unique_id", "error_code":
+	case "name":
+		// The name of a Component or a Variable stays. The name in an
+		// address is that of a driver or a company (OCPP 2.1).
+		if message.Descriptor().Name() == addressType {
+			message.Clear(field)
+		}
 	case "value":
 		if isSigned(message) {
 			message.Clear(field)

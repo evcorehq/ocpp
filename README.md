@@ -165,7 +165,9 @@ hexadecimal digits. The password of an OCPP 2.0.1 or 2.1 station is a text of
 16 to 64 characters. Give it in `basic_auth_password`. A SetVariablesRequest
 of `SecurityCtrlr.BasicAuthPassword` changes it, and a
 SetNetworkProfileRequest with a higher `securityProfile` changes the profile
-(OCPP 2.0.1 Part 2, A01 and A05).
+(OCPP 2.0.1 Part 2, A01 and A05). In OCPP 2.1 the SetNetworkProfileRequest can
+also hold a `basicAuthPassword`, which the core accepts from then on next to the
+old one, until the station connects with it (B09.FR.18).
 
 For profile 3 the station has a certificate in place of a password, and the
 gateway needs `OCPP_STATION_CA_FILE`. `CreateStation` or
