@@ -303,7 +303,7 @@ On stop, the gateway:
 The drain has a bound of 10 seconds. ocppj-ws waits up to 5 seconds for the
 station's close frame. The stations spread their reconnects with their own
 random back-off. Closing a few sockets at a time, for scale-down under load,
-comes with M6. ocppj-ws gives the call that closes every open connection and
+comes with M8. ocppj-ws gives the call that closes every open connection and
 waits for its ServeFunc to return.
 
 ### 9. Contract to ocppj-ws
