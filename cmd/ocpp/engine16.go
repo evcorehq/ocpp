@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	"github.com/evcorehq/ocpp16/credentials"
@@ -53,6 +54,7 @@ type config16 struct {
 
 // services16 is the OCPP 1.6 engine and its API services.
 type services16 struct {
+	record *messages
 	engine link.Engine
 	caller *credentials.Caller
 	config config16
@@ -66,25 +68,36 @@ func newServices16(config coreConfig, server *link.Server) *services16 {
 	}
 	ports := config.OCPP16
 
+	record := record16(config.Record, config.Logger)
+
 	runner := session.New(session.Config{
-		Store:  config.Sessions,
-		Sender: sender16{server: server},
-		Handle: loggingRefusals16(
-			config.Logger, handle16(ports.Store, ports.Decider),
-		),
-		Answered: credentials.Answered(changes),
+		Store:    config.Sessions,
+		Sender:   sender16{server: server},
+		Handle:   record.received16(handle16(ports.Store, ports.Decider)),
+		Answered: record.answered16(credentials.Answered(changes)),
 		Lock:     config.Queue.LockStation,
 		Timeout:  ocppcore.ResponseTimeout,
 		Now:      nil,
 	})
 
 	return &services16{
+		record: record,
 		engine: engine16{
 			runner: runner, store: ports.Store, logger: config.Logger,
 		},
 		caller: credentials.NewCaller(runner, changes),
 		config: ports,
 	}
+}
+
+// record16 returns the messages of OCPP 1.6.
+func record16(record apiserver.Telemetry, logger *slog.Logger) *messages {
+	return newMessages(record, logger, session.Subprotocol, commandErrors{
+		offline:     session.ErrOffline,
+		noAnswer:    session.ErrNoAnswer,
+		invalid:     credentials.ErrInvalidValue,
+		notAccepted: nil,
+	})
 }
 
 // register adds the API services of OCPP 1.6 to server. The event streams end
@@ -94,7 +107,7 @@ func (s *services16) register(
 	stopped <-chan struct{},
 ) {
 	commandpb.RegisterCommandServiceServer(
-		server, command.NewServer(caller16{sender: s.caller}),
+		server, command.NewServer(caller16{sender: s.caller, record: s.record}),
 	)
 	datapb.RegisterDataServiceServer(server, data.NewServer(s.config.Store))
 	eventspb.RegisterEventsServiceServer(server, events.NewServer(
@@ -161,10 +174,7 @@ func (e engine16) Frame(
 ) error {
 	err := e.runner.Frame(ctx, connection16(conn), frame.Data, frame.ReceivedAt)
 	if errors.Is(err, session.ErrMalformed) {
-		e.logger.WarnContext(ctx, "malformed frame dropped",
-			slog.String("station_id", conn.StationID),
-			slog.Any(errorKey, err),
-		)
+		warnFrame(ctx, e.logger, conn, "malformed frame dropped", err)
 
 		return nil
 	}
@@ -235,6 +245,7 @@ func (s sender16) Send(
 // caller16 is the Caller of the Command service: it sends each command
 // through the station's session.
 type caller16 struct {
+	record *messages
 	sender credentials.Sender
 }
 
@@ -250,7 +261,11 @@ func (c caller16) Call(
 	chargePoint chargepoint.Identity,
 	call ocpp16j.Call,
 ) (ocpp16j.Message, error) {
-	answer, err := c.sender.Call(ctx, chargePoint, call)
+	answer, err := c.record.sent16(ctx, chargePoint, call,
+		func(ctx context.Context) (ocpp16j.Message, error) {
+			return c.sender.Call(ctx, chargePoint, call)
+		},
+	)
 
 	switch {
 	case errors.Is(err, session.ErrOffline):

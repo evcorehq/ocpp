@@ -50,6 +50,12 @@ with the section names of Conventional Changelog. The project follows
   records the wait in the queue, the queries, the API requests and the Decider
   calls. The log line "decider gave no answer" shows each call that the CSMS
   did not answer, also when the station got a fallback.
+- Each CALL of a station and each command of the CSMS has a span, a series in
+  the metric `ocpp.core.message.duration` and a debug line "message handled",
+  in OCPP 1.6, 2.0.1 and 2.1 (ADR 0037). The trace of an answer links to the
+  trace of its command. The log line "command not answered" says why a command
+  failed. "call refused" now covers OCPP 2.1. A SEND message of OCPP 2.1 is
+  recorded in the same way.
 - Linux packages (ADR 0035). A release has a `.deb` and an `.rpm` with the core
   and the gateway as systemd services. With PostgreSQL 19 on the same host, the
   install creates the database, makes an API token and starts the engine. A

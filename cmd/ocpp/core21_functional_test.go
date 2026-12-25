@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +24,7 @@ import (
 	eventspb "github.com/evcorehq/ocppapi/ocpp21/events"
 	"github.com/evcorehq/ocppapi/ocpp21/types"
 	"github.com/evcorehq/ocppcore"
+	otelcodes "go.opentelemetry.io/otel/codes"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -315,7 +316,9 @@ func TestHandleSend21(t *testing.T) {
 
 	kept, now := memstore.New(), time.Now()
 	valid := send21(t, ocpp21j.ActionNotifyPeriodicEventStream, streamData21)
-	take := handleSend21(kept, slog.New(slog.DiscardHandler))
+	record := newRecording()
+	messages := record21(record.providers(), record.logger())
+	take := handleSend21(kept, messages)
 
 	for _, message := range []ocpp21j.Send{
 		valid,
@@ -334,10 +337,44 @@ func TestHandleSend21(t *testing.T) {
 	}
 
 	err = handleSend21(
-		closedStore21{Store: kept}, slog.New(slog.DiscardHandler),
+		closedStore21{Store: kept}, messages,
 	)(t.Context(), station, valid, now)
 	if !errors.Is(err, errStoreClosed) {
 		t.Errorf("closed store: %v, want %v", err, errStoreClosed)
+	}
+
+	checkSends(t, record)
+}
+
+// checkSends checks the telemetry of TestHandleSend21.
+func checkSends(t *testing.T, record recording) {
+	t.Helper()
+
+	want := []string{
+		"Heartbeat received dropped",
+		"NotifyPeriodicEventStream received dropped",
+		"NotifyPeriodicEventStream received failed",
+		"NotifyPeriodicEventStream received taken",
+	}
+
+	got := record.series(t, ocpp21)
+	if !slices.Equal(got, want) {
+		t.Errorf("series = %q, want %q", got, want)
+	}
+
+	taken := record.named(t, "take NotifyPeriodicEventStream")
+	if taken.Status().Code != otelcodes.Unset {
+		t.Errorf("status = %v, want none for a message taken", taken.Status())
+	}
+
+	dropped := record.named(t, "take Heartbeat")
+	if dropped.Status().Code != otelcodes.Error {
+		t.Errorf("status = %v, want Error for one dropped", dropped.Status())
+	}
+
+	logs := record.logs.String()
+	if !strings.Contains(logs, `"msg":"SEND message dropped"`) {
+		t.Errorf("log has no dropped message: %s", logs)
 	}
 }
 
@@ -437,7 +474,9 @@ func TestCaller21_Errors(t *testing.T) {
 		Timeout:    shortWait,
 		Now:        nil,
 	})
-	caller := caller21{runner: runner}
+	caller := caller21{
+		runner: runner, record: record21(noRecord(), quiet()),
+	}
 
 	station, err := ocpp21j.NewChargingStationIdentity(stationID)
 	if err != nil {

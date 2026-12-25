@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp201/credentials"
 	"github.com/evcorehq/ocpp201/decider"
@@ -54,6 +55,7 @@ type config201 struct {
 
 // services201 is the OCPP 2.0.1 engine and its API services.
 type services201 struct {
+	record *messages
 	engine link.Engine
 	runner *session.Runner
 	config config201
@@ -67,29 +69,42 @@ func newServices201(config coreConfig, server *link.Server) *services201 {
 		changes: credentialChanges{stations: config.Stations},
 	}
 
+	record := record201(config.Record, config.Logger)
+
 	runner := session.New(session.Config{
 		Store:  config.Sessions,
 		Sender: sender201{server: server},
-		Handle: loggingRefusals201(config.Logger, checkingSerialNumber(
+		Handle: record.received201(checkingSerialNumber(
 			config.Stations, handle201(ports.Store, ports.Decider),
 		)),
 		Sending: bothSending(
 			dispatcher201(ports.Store, ports.Decider, nil).Sending,
 			credentials.Sending(changes),
 		),
-		Answered: credentials.Answered(changes),
+		Answered: record.answered201(credentials.Answered(changes)),
 		Lock:     config.Queue.LockStation,
 		Timeout:  ocppcore.ResponseTimeout,
 		Now:      nil,
 	})
 
 	return &services201{
+		record: record,
 		engine: engine201{
 			runner: runner, store: ports.Store, logger: config.Logger,
 		},
 		runner: runner,
 		config: ports,
 	}
+}
+
+// record201 returns the messages of OCPP 2.0.1.
+func record201(record apiserver.Telemetry, logger *slog.Logger) *messages {
+	return newMessages(record, logger, session.Subprotocol, commandErrors{
+		offline:     session.ErrOffline,
+		noAnswer:    session.ErrNoAnswer,
+		invalid:     credentials.ErrInvalidValue,
+		notAccepted: dispatch.ErrNotAccepted,
+	})
 }
 
 // register adds the API services of OCPP 2.0.1 to server. The event streams
@@ -99,7 +114,9 @@ func (s *services201) register(
 	stopped <-chan struct{},
 ) {
 	commandpb.RegisterCommandServiceServer(
-		server, command.NewServer(caller201{runner: s.runner}),
+		server, command.NewServer(caller201{
+			runner: s.runner, record: s.record,
+		}),
 	)
 	datapb.RegisterDataServiceServer(server, data.NewServer(s.config.Store))
 	eventspb.RegisterEventsServiceServer(server, events.NewServer(
@@ -195,10 +212,7 @@ func (e engine201) Frame(
 
 	err := e.runner.Frame(ctx, current, frame.Data, frame.ReceivedAt)
 	if errors.Is(err, session.ErrMalformed) {
-		e.logger.WarnContext(ctx, "malformed frame dropped",
-			slog.String("station_id", conn.StationID),
-			slog.Any(errorKey, err),
-		)
+		warnFrame(ctx, e.logger, conn, "malformed frame dropped", err)
 
 		return nil
 	}
@@ -292,6 +306,7 @@ func (s sender201) Send(
 // caller201 is the Caller of the Command service: it sends each command
 // through the station's session.
 type caller201 struct {
+	record *messages
 	runner *session.Runner
 }
 
@@ -308,7 +323,11 @@ func (c caller201) Call(
 	station ocpp201j.ChargingStationIdentity,
 	call ocpp201j.Call,
 ) (ocpp201j.Message, error) {
-	answer, err := c.runner.Call(ctx, station, call)
+	answer, err := c.record.sent201(ctx, station, call,
+		func(ctx context.Context) (ocpp201j.Message, error) {
+			return c.runner.Call(ctx, station, call)
+		},
+	)
 
 	switch {
 	case errors.Is(err, session.ErrOffline):

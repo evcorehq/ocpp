@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp21/credentials"
 	"github.com/evcorehq/ocpp21/decider"
@@ -54,6 +55,7 @@ type config21 struct {
 
 // services21 is the OCPP 2.1 engine and its API services.
 type services21 struct {
+	record *messages
 	engine link.Engine
 	runner *session.Runner
 	config config21
@@ -67,31 +69,44 @@ func newServices21(config coreConfig, server *link.Server) *services21 {
 		changes: credentialChanges{stations: config.Stations},
 	}
 
+	record := record21(config.Record, config.Logger)
+
 	runner := session.New(session.Config{
 		Store:  config.Sessions,
 		Sender: sender21{server: server},
-		Handle: checkingSerialNumber21(
+		Handle: record.received21(checkingSerialNumber21(
 			config.Stations, handle21(ports.Store, ports.Decider),
-		),
-		HandleSend: handleSend21(ports.Store, config.Logger),
+		)),
+		HandleSend: handleSend21(ports.Store, record),
 		Sending: bothSending21(
 			dispatcher21(ports.Store, ports.Decider, nil).Sending,
 			credentials.Sending(changes),
 		),
 		Check:    dispatch.CheckResponse,
-		Answered: credentials.Answered(changes),
+		Answered: record.answered21(credentials.Answered(changes)),
 		Lock:     config.Queue.LockStation,
 		Timeout:  ocppcore.ResponseTimeout,
 		Now:      nil,
 	})
 
 	return &services21{
+		record: record,
 		engine: engine21{
 			runner: runner, store: ports.Store, logger: config.Logger,
 		},
 		runner: runner,
 		config: ports,
 	}
+}
+
+// record21 returns the messages of OCPP 2.1.
+func record21(record apiserver.Telemetry, logger *slog.Logger) *messages {
+	return newMessages(record, logger, session.Subprotocol, commandErrors{
+		offline:     session.ErrOffline,
+		noAnswer:    session.ErrNoAnswer,
+		invalid:     credentials.ErrInvalidValue,
+		notAccepted: dispatch.ErrNotAccepted,
+	})
 }
 
 // register adds the API services of OCPP 2.1 to server. The event streams
@@ -101,7 +116,9 @@ func (s *services21) register(
 	stopped <-chan struct{},
 ) {
 	commandpb.RegisterCommandServiceServer(
-		server, command.NewServer(caller21{runner: s.runner}),
+		server, command.NewServer(caller21{
+			runner: s.runner, record: s.record,
+		}),
 	)
 	datapb.RegisterDataServiceServer(server, data.NewServer(s.config.Store))
 	eventspb.RegisterEventsServiceServer(server, events.NewServer(
@@ -154,28 +171,25 @@ func handle21(kept store.Store, decide decider.Decider) session.HandleFunc {
 // handleSend21 takes the SEND messages of OCPP 2.1 Charging Stations. One that
 // breaks the spec is logged and dropped: a SEND message gets no answer (Part 4,
 // section 4.2.4).
-func handleSend21(kept store.Store, logger *slog.Logger) session.SendFunc {
+func handleSend21(kept store.Store, record *messages) session.SendFunc {
 	return func(
 		ctx context.Context,
 		station ocpp21j.ChargingStationIdentity,
 		message ocpp21j.Send,
 		receivedAt time.Time,
 	) error {
-		err := dispatcher21(kept, nil, func() time.Time {
-			return receivedAt
-		}).HandleSend(ctx, station, message)
+		return record.take(ctx, sendMessage21(station, message),
+			func(ctx context.Context) (bool, error) {
+				err := dispatcher21(kept, nil, func() time.Time {
+					return receivedAt
+				}).HandleSend(ctx, station, message)
 
-		_, isFault := errors.AsType[*ocpp21j.PayloadError](err)
-		if isFault || errors.Is(err, dispatch.ErrSendRefused) {
-			logger.WarnContext(ctx, "SEND message dropped",
-				slog.String("station_id", station.Value()),
-				slog.Any(errorKey, err),
-			)
+				_, isFault := errors.AsType[*ocpp21j.PayloadError](err)
 
-			return nil
-		}
-
-		return err //nolint:wrapcheck // Dispatcher names its faults.
+				//nolint:wrapcheck // Dispatcher names its faults.
+				return isFault || errors.Is(err, dispatch.ErrSendRefused), err
+			},
+		)
 	}
 }
 
@@ -228,9 +242,11 @@ func (e engine21) Frame(
 
 	switch {
 	case errors.Is(err, session.ErrMalformed):
-		e.warn(ctx, conn, "malformed frame dropped", err)
+		warnFrame(ctx, e.logger, conn, "malformed frame dropped", err)
 	case errors.Is(err, session.ErrResultRefused):
-		e.warn(ctx, conn, "the station refused a CALLRESULT", err)
+		warnFrame(
+			ctx, e.logger, conn, "the station refused a CALLRESULT", err,
+		)
 	default:
 		return err //nolint:wrapcheck // Runner names its faults.
 	}
@@ -259,18 +275,6 @@ func (e engine21) Closed(
 	})
 }
 
-// warn logs a fault of the station that ends nothing.
-func (e engine21) warn(
-	ctx context.Context,
-	conn link.Conn,
-	message string,
-	err error,
-) {
-	e.logger.WarnContext(ctx, message,
-		slog.String("station_id", conn.StationID), slog.Any(errorKey, err),
-	)
-}
-
 // connection returns the session connection of a link connection.
 //
 // The server opens no connection for an identity that Allows refuses. A message
@@ -282,7 +286,7 @@ func (e engine21) connection(
 ) (session.Connection, bool) {
 	identity, err := ocpp21j.NewChargingStationIdentity(conn.StationID)
 	if err != nil {
-		e.warn(ctx, conn, "identity not allowed in OCPP 2.1", err)
+		warnFrame(ctx, e.logger, conn, "identity not allowed in OCPP 2.1", err)
 
 		var none session.Connection
 
@@ -332,6 +336,7 @@ func (s sender21) Send(
 // caller21 is the Caller of the Command service: it sends each command
 // through the station's session.
 type caller21 struct {
+	record *messages
 	runner *session.Runner
 }
 
@@ -348,7 +353,11 @@ func (c caller21) Call(
 	station ocpp21j.ChargingStationIdentity,
 	call ocpp21j.Call,
 ) (ocpp21j.Message, error) {
-	answer, err := c.runner.Call(ctx, station, call)
+	answer, err := c.record.sent21(ctx, station, call,
+		func(ctx context.Context) (ocpp21j.Message, error) {
+			return c.runner.Call(ctx, station, call)
+		},
+	)
 
 	switch {
 	case errors.Is(err, session.ErrOffline):

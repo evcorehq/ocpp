@@ -30,6 +30,7 @@ const (
 	connectionKey = "connection_id"
 	gatewayKey    = "gateway_id"
 	actionKey     = "action"
+	messageKey    = "message_id"
 )
 
 // startTelemetry sets up the logs, traces and metrics of the core.
@@ -163,5 +164,20 @@ func (e namedEngine) Closed(
 	//nolint:wrapcheck // the engine names its faults.
 	return e.Engine.Closed(
 		context.WithValue(ctx, connKey{}, conn), conn, closure,
+	)
+}
+
+// warnFrame logs a frame of the station on conn that the core does not take,
+// and marks its span.
+func warnFrame(
+	ctx context.Context,
+	logger *slog.Logger,
+	conn link.Conn,
+	text string,
+	err error,
+) {
+	trace.SpanFromContext(ctx).SetStatus(otelcodes.Error, text)
+	logger.With(connAttrs(ctx)...).WarnContext(ctx, text,
+		slog.String(stationKey, conn.StationID), slog.Any(errorKey, err),
 	)
 }

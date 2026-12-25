@@ -19,6 +19,7 @@ import (
 
 	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocpp-gateway/queue/memory"
+	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocpp/settings"
@@ -100,11 +101,17 @@ func (memoryStore16) After(
 	return nil, nil
 }
 
-// newMemoryCore composes a core whose stores live in memory.
+// newMemoryCore composes a core whose stores live in memory, and which records
+// nothing.
 func newMemoryCore(end queue.Core) *core {
+	return newCore(memoryConfig(end))
+}
+
+// memoryConfig returns the config of a core whose stores live in memory.
+func memoryConfig(end queue.Core) coreConfig {
 	store := memoryStore16{Store: memstore.New()}
 
-	return newCore(coreConfig{
+	return coreConfig{
 		Queue:    end,
 		Stations: new(registry.Memory),
 		Routes:   new(link.MemoryRoutes),
@@ -112,12 +119,22 @@ func newMemoryCore(end queue.Core) *core {
 		OCPP16:   config16{Store: store, Events: store, Decider: nil},
 		OCPP201:  memoryConfig201(),
 		OCPP21:   memoryConfig21(),
-		Logger:   slog.New(slog.DiscardHandler),
+		Logger:   quiet(),
 		Record:   noRecord(),
-	})
+	}
 }
 
 func newFixture(t *testing.T) fixture {
+	t.Helper()
+
+	return newRecordedFixture(t, noRecord(), quiet())
+}
+
+// newRecordedFixture is newFixture for a core that records to record and
+// logger.
+func newRecordedFixture(
+	t *testing.T, record apiserver.Telemetry, logger *slog.Logger,
+) fixture {
 	t.Helper()
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -130,7 +147,9 @@ func newFixture(t *testing.T) fixture {
 		t.Fatalf("Gateway: %v", err)
 	}
 
-	composed := newMemoryCore(broker.Core())
+	config := memoryConfig(broker.Core())
+	config.Record, config.Logger = record, logger
+	composed := newCore(config)
 
 	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", loopback)
 	if err != nil {
@@ -725,7 +744,9 @@ func TestCaller16_Errors(t *testing.T) {
 		Timeout:  shortWait,
 		Now:      nil,
 	})
-	caller := caller16{sender: runner}
+	caller := caller16{
+		sender: runner, record: record16(noRecord(), quiet()),
+	}
 
 	uniqueId, err := ocpp16j.NewUniqueId("reset-1")
 	if err != nil {
