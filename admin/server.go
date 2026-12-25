@@ -214,8 +214,8 @@ func (s *Server) SetAuthorizationKey(
 	return &pb.SetAuthorizationKeyResponse{AuthorizationKey: made}, nil
 }
 
-// DeleteStation closes the connection of a station and deletes everything
-// that the engine keeps about it.
+// DeleteStation closes the connection of a station and deletes it. Its
+// history stays, without the identity and the personal data.
 func (s *Server) DeleteStation(
 	ctx context.Context,
 	req *pb.DeleteStationRequest,

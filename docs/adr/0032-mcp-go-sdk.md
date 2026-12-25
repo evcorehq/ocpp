@@ -1,6 +1,6 @@
 # 0032. The official Go SDK serves MCP
 
-- Status: Proposal
+- Status: Accepted
 - Date: 2026-12-25
 
 ## Context

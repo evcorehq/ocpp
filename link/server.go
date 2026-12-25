@@ -207,9 +207,9 @@ func (s *Server) Route(ctx context.Context, stationID string) (Conn, error) {
 }
 
 // Remove closes the connection of the station and deletes the station from
-// the registry, with everything that the store of the registry keeps about
-// it. It returns an error that wraps [registry.ErrUnknownStation] when there
-// is no such station.
+// the registry. What stays of its history is the choice of the registry's
+// store: see [registry.Store]. It returns an error that wraps
+// [registry.ErrUnknownStation] when there is no such station.
 func (s *Server) Remove(ctx context.Context, stationID string) (err error) {
 	unlock, err := s.Queue.LockStation(ctx, stationID)
 	if err != nil {

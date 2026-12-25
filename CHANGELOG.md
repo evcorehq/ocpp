@@ -25,6 +25,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- DeleteStation is a soft delete (ADR 0033): the transactions, the meter values
+  and the events of the station stay, under a random pseudonym and without
+  personal data. Migration `0006_station_deleted`.
 - `compose.yaml` starts the core, a gateway and PostgreSQL with one command
   (ADR 0004). `compose.demo.yaml` adds the reference CSMS.
 - Serve REST and MCP on the API address, next to gRPC: REST under `/v1/`, the
@@ -55,8 +58,8 @@ with the section names of Conventional Changelog. The project follows
   transaction as its change, in the new table `event` (migration
   `0004_event`), and `postgres.EventLog16` reads them in order. A CSMS that
   subscribes again goes on after the last event it handled, also after a
-  restart. The connections of a station give events too. Proposal: the
-  engine keeps every event.
+  restart. The connections of a station give events too. The engine
+  keeps every event.
 - `link.Engine.Closed` takes a `link.Closure`: the close code and reason. The
   server now ends the session in the engine before it marks the connection
   closed, so a failed `Closed` is applied again. This breaks an `Engine`
