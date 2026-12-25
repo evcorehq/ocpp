@@ -24,6 +24,8 @@ with the section names of Conventional Changelog. The project follows
   of the password and the profile. `registry.Request` holds the client
   certificate. `link.Routes` has the new method
   `Connected`.
+- `link.Engine` has the new method `Allows`, which reports whether the version
+  allows a station identity.
 - golang-migrate runs the migrations (ADR 0031). Package `migrate` and
   `migrations.Source` are gone; `migrations.Up` stays. The version is now in
   the tables `migration_ocpp` and `migration_queue`, not in
@@ -50,7 +52,7 @@ with the section names of Conventional Changelog. The project follows
   REST.
 - A station that offers OCPP 2.0.1 with an identity that this version does not
   allow gets HTTP 404 (Part 4, sections 3.1.1 and 3.2). Before, it got a
-  connection without answers. `link.Engine` has the new method `Allows`.
+  connection without answers.
 - Passwords of OCPP 2.0.1: `CreateStation` and `SetAuthorizationKey` take
   `basic_auth_password`, a text of 16 to 64 characters (Part 2, A00.FR.205).
   A SetVariablesRequest of `SecurityCtrlr.BasicAuthPassword` changes the
