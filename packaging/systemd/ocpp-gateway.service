@@ -1,0 +1,39 @@
+[Unit]
+Description=OCPP engine: gateway, the WebSocket connections of the stations
+Documentation=https://github.com/evcorehq/ocpp-gateway
+Wants=network-online.target
+# The gateway does not require the core: it keeps the stations connected
+# while the core restarts (ADR 0009).
+After=network-online.target postgresql.service postgresql-19.service ocpp.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=ocpp
+Group=ocpp
+EnvironmentFile=/etc/ocpp/ocpp.env
+# The token is for the core only.
+UnsetEnvironment=OCPP_API_TOKEN
+ExecStart=/usr/bin/ocpp-gateway
+Restart=on-failure
+RestartSec=5
+# Exit code 2 is a wrong setting: a new start does not repair it.
+RestartPreventExitStatus=2
+LimitNOFILE=1048576
+
+# Lets the gateway listen on port 80 or 443.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+PrivateDevices=true
+PrivateTmp=true
+ProtectControlGroups=true
+ProtectHome=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

@@ -10,6 +10,8 @@ github.com/cenkalti/backoff/v4 v4.3.0 h1:MyRJ/UdXutAwSAT+s3wNd7MfTIcy71VQueUuFK3
 github.com/cenkalti/backoff/v4 v4.3.0/go.mod h1:Y3VNntkOUPxTVeUxJ/G5vcM//AlwfmyYozVcomhLiZE=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
 github.com/cespare/xxhash/v2 v2.3.0/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=
+github.com/coder/websocket v1.8.17 h1:nA5x7JVYEZI8GU0EG97skw9fhLA7pmsODOSM8En1JdU=
+github.com/coder/websocket v1.8.17/go.mod h1:slZlZ2RCpBuY7SoXP2ua+STdhFHqyi8S9HbNrP06H18=
 github.com/containerd/errdefs v1.0.0 h1:tg5yIfIlQIrxYtu9ajqY42W3lpS19XqdxRQeEwYG8PI=
 github.com/containerd/errdefs v1.0.0/go.mod h1:+YBYIdtsnF4Iw6nWZhJcqGSg/dwvV7tyJ/kCkyJ2k+M=
 github.com/containerd/errdefs/pkg v0.3.0 h1:9IKJ06FvyNlexW690DXuQNx2KA2cUJXx151Xdx3ZPPE=
@@ -35,8 +37,8 @@ github.com/docker/go-units v0.5.0 h1:69rxXcBk27SvSaaxTtLh/8llcHD8vYHT7WSdRZ/jvr4
 github.com/docker/go-units v0.5.0/go.mod h1:fgPhTUdO+D/Jk86RDLlptpiXQzgHJF7gydDDbaIK4Dk=
 github.com/ebitengine/purego v0.10.1 h1:dewVBCBT2GaMu1SrNTYxQhgQBethzfhiwvZiLGP/qyY=
 github.com/ebitengine/purego v0.10.1/go.mod h1:iIjxzd6CiRiOG0UyXP+V1+jWqUXVjPKLAI0mRfJZTmQ=
-github.com/evcorehq/ocpp-gateway v0.0.0-20261224233147-679b125f24f4 h1:UIybrs13mgjUnzBiBFJQXbetKB5k4Cp7dndCABAjz74=
-github.com/evcorehq/ocpp-gateway v0.0.0-20261224233147-679b125f24f4/go.mod h1:PGkwVcncf01I3epW21bMqzUW1rbqvjZ71D+mi7Ra4Xg=
+github.com/evcorehq/ocpp-gateway v0.0.0-20261225101212-b20f22da9817 h1:xIbuM3oFfqWt0luz9fSL4w2/cCzs6QGUw4gEp+p5x4M=
+github.com/evcorehq/ocpp-gateway v0.0.0-20261225101212-b20f22da9817/go.mod h1:N/3zEnx8tiTmH9G/Pq19eDmc1F2gfapaKARIso5XjGI=
 github.com/evcorehq/ocpp16 v0.0.0-20261225102637-842c8b5c6c07 h1:oGWDGv+ibGqX+C+hZrw6/Icd304cwRIphp17AHmRkhA=
 github.com/evcorehq/ocpp16 v0.0.0-20261225102637-842c8b5c6c07/go.mod h1:mWBwPOCMbZznjbmb132NLaYJmn0XZcZEpObYpsuum5g=
 github.com/evcorehq/ocpp16j v1.1.1-0.20261225000056-aa6f7dc6751c h1:eMxWeSWdPln0KC+vbVSrmlbkyf0QfobIoesn36QuHY8=
@@ -57,6 +59,8 @@ github.com/evcorehq/ocppapi v0.0.0-20261225162754-e46516c2d2cc h1:Hn/RDKJKkZGRCH
 github.com/evcorehq/ocppapi v0.0.0-20261225162754-e46516c2d2cc/go.mod h1:1chYwCc2Oi8VC7BRUBVit8Ic9rXG/20mwqNSIqnuav0=
 github.com/evcorehq/ocppcore v0.0.0-20261224225926-7d7d6c919c06 h1:6Zkff3NCxFyzp22Vovc59ycP92vgka3gkSM1nTzVbtA=
 github.com/evcorehq/ocppcore v0.0.0-20261224225926-7d7d6c919c06/go.mod h1:u4dOLmKhEthhuPVlxPZ60ML0gP6vqQWVrwnb4o0cBNM=
+github.com/evcorehq/ocppj-ws v0.0.0-20261221020136-f9a50d16478d h1:9gqQeFHSk3aHWaHrnI+kBm4ye1WGlwTPLbjkCq6P82U=
+github.com/evcorehq/ocppj-ws v0.0.0-20261221020136-f9a50d16478d/go.mod h1:IkOvyNMAuxxM7/OcY1s1NCPFQsibt8BneOwKS9KXS+Q=
 github.com/evcorehq/ocppsecurity v0.0.0-20261225162641-61aef2910cfb h1:/LEp0QzaMx+SUs49Y6YwjCGqiJDPdDpGBU1Fl3TMLhw=
 github.com/evcorehq/ocppsecurity v0.0.0-20261225162641-61aef2910cfb/go.mod h1:vDHeRpxtd9GnXCh5Gwg6jg/h3lEjjpABclztB3JcPLg=
 github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46 h1:6jhB3VYrusxcyXrJtFblt/hq+IOCAkHqPNW4oiXq9HQ=

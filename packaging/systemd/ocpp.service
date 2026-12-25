@@ -1,0 +1,31 @@
+[Unit]
+Description=OCPP engine: core
+Documentation=https://github.com/evcorehq/ocpp
+Wants=network-online.target
+After=network-online.target postgresql.service postgresql-19.service
+# Keep trying while the database is away.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=ocpp
+Group=ocpp
+EnvironmentFile=/etc/ocpp/ocpp.env
+ExecStart=/usr/bin/ocpp
+Restart=on-failure
+RestartSec=5
+
+CapabilityBoundingSet=
+NoNewPrivileges=true
+PrivateDevices=true
+PrivateTmp=true
+ProtectControlGroups=true
+ProtectHome=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

@@ -41,3 +41,6 @@ go.work.sum
 
 # Agent working files
 .claude/
+
+# GoReleaser output
+/dist/

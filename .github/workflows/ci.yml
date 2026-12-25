@@ -443,3 +443,45 @@ jobs:
         run: |
           results='${{ toJSON(needs.*.result) }}'
           echo "${results}" | jq -e 'all(. == "success" or . == "skipped")' > /dev/null
+
+  # Repository job: GoReleaser builds the files of a release, and each Linux
+  # package is installed, upgraded and removed on a clean host with systemd
+  # and PostgreSQL 19 (ADR 0035).
+  packages:
+    name: Packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Lint the scripts
+        run: shellcheck packaging/scripts/*.sh packaging/test/*.sh
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the release files
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.7
+          args: release --snapshot --clean --skip=sign
+
+      - name: Test the .deb on Debian 13
+        run: packaging/test/test-package.sh dist/*_linux_amd64.deb debian:13
+
+      - name: Test the .deb on Ubuntu 24.04
+        run: packaging/test/test-package.sh dist/*_linux_amd64.deb ubuntu:24.04
+
+      - name: Test the .rpm on Rocky Linux 9
+        run: packaging/test/test-package.sh dist/*_linux_amd64.rpm rockylinux/rockylinux:9

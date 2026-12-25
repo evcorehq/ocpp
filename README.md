@@ -68,6 +68,52 @@ docker compose -f compose.yaml -f compose.demo.yaml up --build
 
 The database keeps its data in a volume. `docker compose down -v` deletes it.
 
+## Linux packages
+
+Each [release](https://github.com/evcorehq/ocpp/releases) has a `.deb` and an
+`.rpm`, for amd64 and arm64. A package holds the core and the gateway, as two
+systemd services. PostgreSQL 19 is not in it: install that first, from your
+distribution or from [postgresql.org](https://www.postgresql.org/download/).
+
+```sh
+sudo dpkg -i ocpp_*_linux_amd64.deb   # Debian, Ubuntu
+sudo rpm -i ocpp_*_linux_amd64.rpm    # Red Hat, Rocky, Alma
+```
+
+When PostgreSQL 19 runs on the same host, the install creates the database
+`ocpp`, makes a random API token and starts both services. The engine is then
+ready. Create a station, and it can connect to `ws://<host>:9000/CP001`:
+
+```sh
+token="$(sudo sed -n 's/^OCPP_API_TOKEN="\(.*\)"/\1/p' /etc/ocpp/ocpp.env)"
+curl -X POST localhost:8080/v1/stations \
+    -H "Authorization: Bearer $token" -d '{"stationId":"CP001"}'
+```
+
+When PostgreSQL is not there yet, or is on another host, the package installs
+and the services wait. Start PostgreSQL, or set `OCPP_DATABASE_URL` in
+`/etc/ocpp/ocpp.env`. Then run `sudo ocpp-setup`.
+
+| To | Do |
+| --- | --- |
+| Change a setting | Edit `/etc/ocpp/ocpp.env`, then `sudo systemctl restart ocpp ocpp-gateway` |
+| Read the log | `journalctl -u ocpp -u ocpp-gateway` |
+| Open the API to other hosts | Set `OCPP_API_LISTEN_ADDRESS` and the two `OCPP_API_TLS_` files. The API listens on `127.0.0.1:8080` until then |
+| Upgrade | Install the new package. It keeps the settings and the data, and restarts both services, so the stations connect again |
+| Remove | `sudo dpkg -r ocpp` or `sudo rpm -e ocpp`. The settings stay; `sudo dpkg --purge ocpp` deletes them. The database always stays |
+
+A release also has archives with both programs for Linux, macOS and Windows,
+and the images `ghcr.io/evcorehq/ocpp` and `ghcr.io/evcorehq/ocpp-gateway`.
+cosign signs `checksums.txt`:
+
+```sh
+cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
+    --certificate-identity-regexp '^https://github.com/evcorehq/ocpp/' \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+[ADR 0035](docs/adr/0035-linux-packages.md) explains the choices.
+
 ## Usage
 
 The core program reads its settings from environment variables. The required
@@ -203,7 +249,7 @@ modules:
 | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | The API server, the Decider client and the health service (ADR 0014). |
 | [github.com/grpc-ecosystem/grpc-gateway/v2](https://github.com/grpc-ecosystem/grpc-gateway) | The REST form of the gRPC services (ADR 0014). Only `apiserver` imports it. |
 | [github.com/modelcontextprotocol/go-sdk](https://github.com/modelcontextprotocol/go-sdk) | The MCP server, for every version of the protocol ([ADR 0032](docs/adr/0032-mcp-go-sdk.md)). Only `apiserver` imports it. |
-| [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | Only its packages `queue`, `queue/memory` and `queue/postgres`: the queue port that the core and the gateway share (ADR 0030 section 7, Proposal). The core imports nothing else of the gateway. |
+| [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | Only its packages `queue`, `queue/memory` and `queue/postgres`: the queue port that the core and the gateway share (ADR 0030 section 7, Proposal). The core imports nothing else of the gateway. The `tool` line of `go.mod` pins the gateway program that the release packages hold ([ADR 0035](docs/adr/0035-linux-packages.md)). |
 | [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |
 
 ## Migrations

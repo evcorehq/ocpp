@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# Installs, upgrades and removes the package on this host, and connects a
+# station. test-package.sh runs it in a container: it deletes the engine's
+# database settings, so never run it on a host you need.
+#
+# usage: check-install.sh <package file> <PostgreSQL service>
+set -euo pipefail
+
+package="$1"
+postgresql="$2"
+settings=/etc/ocpp/ocpp.env
+
+case "${package}" in
+  *.deb)
+    install_package() { dpkg -i "${package}"; }
+    upgrade_package() { dpkg -i "${package}"; }
+    remove_package() { dpkg -r ocpp; }
+    ;;
+  *.rpm)
+    install_package() { rpm -i "${package}"; }
+    upgrade_package() { rpm -U --replacepkgs "${package}"; }
+    remove_package() { rpm -e ocpp; }
+    ;;
+  *)
+    echo "unknown package: ${package}" >&2
+    exit 2
+    ;;
+esac
+
+step() { echo "--- $*"; }
+
+fail() {
+  echo "FAILED: $*" >&2
+  journalctl --no-pager -n 40 -u ocpp -u ocpp-gateway >&2 || true
+  exit 1
+}
+
+equal() { [[ "$2" == "$3" ]] || fail "$1: got '$2', want '$3'"; }
+
+token() { sed -n 's/^OCPP_API_TOKEN="\(.*\)"$/\1/p' "${settings}"; }
+
+api() {
+  curl --silent --output /dev/null --write-out '%{http_code}' \
+    -H "Authorization: Bearer $(token)" "$@"
+}
+
+# station prints the HTTP status of a WebSocket handshake. curl keeps the
+# open socket until --max-time, so its own exit code says nothing.
+station() {
+  curl --silent --output /dev/null --write-out '%{http_code}' --max-time 3 \
+    --http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+    -H 'Sec-WebSocket-Version: 13' \
+    -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+    -H 'Sec-WebSocket-Protocol: ocpp1.6' "localhost:9000/$1" || true
+}
+
+services_run() {
+  systemctl is-active --quiet ocpp.service || fail "the core does not run"
+  systemctl is-active --quiet ocpp-gateway.service \
+    || fail "the gateway does not run"
+}
+
+step "install without a running PostgreSQL"
+systemctl stop "${postgresql}"
+output="$(install_package 2>&1)" || fail "install: ${output}"
+[[ "${output}" == *"no PostgreSQL answers on this host"* ]] \
+  || fail "the install does not say that PostgreSQL is missing: ${output}"
+systemctl is-active --quiet ocpp.service && fail "the core runs"
+
+step "ocpp-setup after PostgreSQL starts"
+systemctl start "${postgresql}"
+ocpp-setup
+services_run
+
+step "remove, then install with a running PostgreSQL"
+remove_package
+rm -rf "${settings}"
+runuser -u postgres -- psql -d postgres -c 'DROP DATABASE ocpp' \
+  -c 'DROP ROLE ocpp'
+install_package
+services_run
+equal "mode of the settings" "$(stat -c '%a %U %G' "${settings}")" "640 root ocpp"
+equal "length of the token" "$(token | tr -d '\n' | wc -c)" 64
+equal "create a station" \
+  "$(api -X POST localhost:8080/v1/stations -d '{"stationId":"CP001"}')" 200
+equal "a request without the token" \
+  "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/v1/stations/CP001)" 401
+equal "a known station" "$(station CP001)" 101
+equal "an unknown station" "$(station NOPE)" 404
+
+address="$(hostname -I | awk '{print $1}')"
+curl --silent --max-time 3 "http://${address}:8080/" >/dev/null \
+  && fail "the API answers on ${address}, not only on this host"
+
+pid="$(systemctl show --property MainPID --value ocpp-gateway.service)"
+grep -qz '^OCPP_API_TOKEN=' "/proc/${pid}/environ" \
+  && fail "the gateway has the API token"
+
+step "upgrade"
+before="$(token)"
+core="$(systemctl show --property MainPID --value ocpp.service)"
+upgrade_package
+services_run
+equal "the token after an upgrade" "$(token)" "${before}"
+[[ "$(systemctl show --property MainPID --value ocpp.service)" != "${core}" ]] \
+  || fail "the upgrade did not restart the core"
+
+step "restart"
+systemctl is-enabled --quiet ocpp.service ocpp-gateway.service \
+  || fail "the services do not start with the host"
+
+step "remove"
+remove_package
+systemctl is-active --quiet ocpp-gateway.service && fail "the gateway runs"
+equal "the token after a removal" "$(token)" "${before}"
+
+step "install again: the station is still there"
+install_package
+services_run
+equal "the station after a new install" \
+  "$(api localhost:8080/v1/stations/CP001)" 200
+
+if [[ "${package}" == *.deb ]]; then
+  step "purge"
+  dpkg --purge ocpp
+  [[ ! -e /etc/ocpp ]] || fail "the purge left /etc/ocpp"
+  equal "the database after a purge" "$(runuser -u postgres -- psql -d postgres \
+    -XtAc "SELECT count(*) FROM pg_database WHERE datname = 'ocpp'")" 1
+fi
+
+echo "passed: ${package}"
