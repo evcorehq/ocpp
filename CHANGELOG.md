@@ -40,6 +40,10 @@ with the section names of Conventional Changelog. The project follows
   in the tables of the shared data model (ADR 0027). Migration 0008 adds the
   device model and the events of a transaction. `DeleteStation` takes the
   personal data out of them, and removes the device model.
+- The core closes the connection of an OCPP 2.0.1 station with security
+  profile 3 whose BootNotificationRequest holds another serial number than its
+  certificate (Part 2, B01.FR.11 and B01.FR.12). A version engine closes a
+  connection with the new error `link.ErrRefused`.
 - Passwords of OCPP 2.0.1: `CreateStation` and `SetAuthorizationKey` take
   `basic_auth_password`, a text of 16 to 64 characters (Part 2, A00.FR.205).
   A SetVariablesRequest of `SecurityCtrlr.BasicAuthPassword` changes the

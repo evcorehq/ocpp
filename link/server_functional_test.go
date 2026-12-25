@@ -122,6 +122,8 @@ type call struct {
 type fakeEngine struct {
 	calls []call
 	err   error
+	// frameErr is the error of Frame alone.
+	frameErr error
 }
 
 func (e *fakeEngine) Open(_ context.Context, conn Conn) error {
@@ -141,7 +143,7 @@ func (e *fakeEngine) Frame(_ context.Context, conn Conn, frame Frame) error {
 		receivedAt: frame.ReceivedAt,
 	})
 
-	return e.err
+	return errors.Join(e.err, e.frameErr)
 }
 
 func (e *fakeEngine) Closed(
@@ -185,7 +187,7 @@ func newFixture(t *testing.T) fixture {
 			nodesErr:   nil,
 			forgetErr:  nil,
 		},
-		engine:   &fakeEngine{calls: nil, err: nil},
+		engine:   &fakeEngine{calls: nil, err: nil, frameErr: nil},
 		registry: &registry.Memory{},
 	}
 
@@ -751,6 +753,30 @@ func TestHandle_FrameReachesEngine(t *testing.T) {
 	if last.method != "Frame" || last.data != heartbeat {
 		t.Errorf("engine call %v, want Frame %s", last, heartbeat)
 	}
+}
+
+// An engine that refuses the station ends the connection: the server closes
+// the socket with 1008 and ends the session.
+func TestHandle_FrameRefused(t *testing.T) {
+	t.Parallel()
+
+	const policyViolation = 1008
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+	fix.next(t, gatewayA)
+	fix.engine.frameErr = fmt.Errorf("serial number: %w", ErrRefused)
+	fix.handle(t, frameMsg(station, firstConn, gatewayA))
+
+	got := fix.next(t, gatewayA)
+	if got.GetClose().GetCode() != policyViolation ||
+		got.GetConnectionId() != firstConn {
+		t.Errorf("got %v, want Close 1008 for %s", got, firstConn)
+	}
+
+	fix.wantMethods(
+		t, opened+firstConn, framed+firstConn, closed+firstConn,
+	)
 }
 
 // docs/adr/0030 section 4: the server rebuilds a connection it does not

@@ -9,6 +9,11 @@ import (
 // ErrOffline reports that a station has no open connection.
 var ErrOffline = errors.New("station offline")
 
+// ErrRefused reports that a station may not keep its connection. An [Engine]
+// returns an error that wraps it from Frame, and the server closes the
+// connection.
+var ErrRefused = errors.New("station refused")
+
 // Conn names one open connection of a station: the socket that a gateway
 // node holds, and the subprotocol agreed for it.
 type Conn struct {
@@ -52,7 +57,9 @@ type Engine interface {
 	// it accepts the connection, so a failed Open refuses nothing: the
 	// Connect is delivered again.
 	Open(ctx context.Context, conn Conn) error
-	// Frame handles one text frame that the station sent on conn.
+	// Frame handles one text frame that the station sent on conn. When the
+	// error wraps ErrRefused, the server closes conn with code 1008 (policy
+	// violation) and calls Closed.
 	Frame(ctx context.Context, conn Conn, frame Frame) error
 	// Closed ends the session of conn: the socket closed, its gateway node
 	// is gone, or a newer connection of the station replaced it.
