@@ -61,7 +61,9 @@ type services16 struct {
 // newServices16 composes the OCPP 1.6 engine, which sends its frames through
 // server.
 func newServices16(config coreConfig, server *link.Server) *services16 {
-	changes := credentials16{stations: config.Stations}
+	changes := credentials16{
+		changes: credentialChanges{stations: config.Stations},
+	}
 	ports := config.OCPP16
 
 	runner := session.New(session.Config{

@@ -38,6 +38,8 @@ const (
 	firstName          = "a"
 
 	givenKey = "30313233343536373839414243444546"
+	// givenPassword is a password of an OCPP 2.0.1 station.
+	givenPassword = "a:Passw0rd|of_2.0.1"
 )
 
 var errBroken = errors.New("broken")
@@ -107,6 +109,17 @@ func admits(
 		t.Fatalf("key %q: %v", key, err)
 	}
 
+	return admitsText(t, stations, string(password))
+}
+
+// admitsText reports whether password, sent as it is, admits the station.
+func admitsText(
+	t *testing.T,
+	stations *registry.Memory,
+	password string,
+) bool {
+	t.Helper()
+
 	station, err := stations.Station(t.Context(), stationID)
 	if err != nil {
 		t.Fatalf("Station: %v", err)
@@ -116,7 +129,7 @@ func admits(
 		Identity:    stationID,
 		Certificate: nil,
 		Authorization: "Basic " + base64.StdEncoding.EncodeToString(
-			[]byte(stationID+":"+string(password)),
+			[]byte(stationID+":"+password),
 		),
 		TLS: false,
 	})
@@ -179,6 +192,7 @@ func TestCreateStation_invalid(t *testing.T) {
 	t.Parallel()
 
 	short := "00"
+	key, password := givenKey, givenPassword
 
 	tests := map[string]*pb.CreateStationRequest{
 		"no id":           {},
@@ -189,7 +203,13 @@ func TestCreateStation_invalid(t *testing.T) {
 			StationId:       stationID,
 			SecurityProfile: unknownProfile,
 		},
-		"key": {StationId: stationID, AuthorizationKey: &short},
+		"key":      {StationId: stationID, AuthorizationKey: &short},
+		"password": {StationId: stationID, BasicAuthPassword: &short},
+		"two passwords": {
+			StationId:         stationID,
+			AuthorizationKey:  &key,
+			BasicAuthPassword: &password,
+		},
 		"profile 3 without a subject": {
 			StationId: stationID, SecurityProfile: certificateProfile,
 		},
@@ -427,6 +447,34 @@ func TestSetAuthorizationKey(t *testing.T) {
 	if err != nil || given.AuthorizationKey != nil ||
 		!admits(t, stations, givenKey) {
 		t.Errorf("SetAuthorizationKey = %v, %v; want the given key",
+			given, err)
+	}
+}
+
+// The password of an OCPP 2.0.1 station is a text that the station sends as
+// it is (OCPP 2.0.1 Part 2, A00.FR.205). No answer shows it.
+func TestBasicAuthPassword(t *testing.T) {
+	t.Parallel()
+
+	server, stations := newServer()
+	first, second := givenPassword, givenKey
+
+	made := create(t, server, &pb.CreateStationRequest{
+		StationId:         stationID,
+		SecurityProfile:   basicProfile,
+		BasicAuthPassword: &first,
+	})
+	if made.AuthorizationKey != nil || !admitsText(t, stations, first) {
+		t.Errorf("CreateStation = %v, want the given password", made)
+	}
+
+	given, err := server.SetAuthorizationKey(t.Context(),
+		&pb.SetAuthorizationKeyRequest{
+			StationId: stationID, BasicAuthPassword: &second,
+		})
+	if err != nil || given.AuthorizationKey != nil ||
+		!admitsText(t, stations, second) || admitsText(t, stations, first) {
+		t.Errorf("SetAuthorizationKey = %v, %v; want only the new password",
 			given, err)
 	}
 }

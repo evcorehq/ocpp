@@ -43,6 +43,10 @@ var (
 	errNoCertificateSubject = errors.New(
 		"certificate_subject: security profile 3 needs it",
 	)
+	errTwoPasswords = errors.New(
+		keyField + " and " + textField + ": a station has one password, " +
+			"so give one of them",
+	)
 	errPageSize  = errors.New("page_size: must be 0 to 1000")
 	errPageToken = errors.New("page_token: not from this API")
 )
@@ -97,11 +101,11 @@ func (s *Server) CreateStation(
 
 	var made *string
 
-	if req.AuthorizationKey != nil ||
+	if req.AuthorizationKey != nil || req.BasicAuthPassword != nil ||
 		station.SecurityProfile.UsesAuthorizationKey() {
 		var hash ocppsecurity.KeyHash
 
-		hash, made, err = newKey(req.AuthorizationKey)
+		hash, made, err = newKey(req.AuthorizationKey, req.BasicAuthPassword)
 		if err != nil {
 			return nil, err
 		}
@@ -242,7 +246,7 @@ func (s *Server) SetAuthorizationKey(
 	ctx context.Context,
 	req *pb.SetAuthorizationKeyRequest,
 ) (*pb.SetAuthorizationKeyResponse, error) {
-	hash, made, err := newKey(req.AuthorizationKey)
+	hash, made, err := newKey(req.AuthorizationKey, req.BasicAuthPassword)
 	if err != nil {
 		return nil, err
 	}
@@ -416,34 +420,54 @@ func validSubject(value string) bool {
 	return value != "" && utf8.RuneCountInString(value) <= maxSubject
 }
 
-// newKey returns the hash of the password in text, or of a new one when text
-// is nil. Then it returns the new password too.
-func newKey(text *string) (ocppsecurity.KeyHash, *string, error) {
-	var (
-		none ocppsecurity.KeyHash
-		made *string
-		key  ocppsecurity.AuthorizationKey
-		err  error
-	)
+// The fields of a password in a request.
+const (
+	keyField  = "authorization_key"
+	textField = "basic_auth_password"
+)
 
-	if text == nil {
-		key = ocppsecurity.NewAuthorizationKey()
-		made = new(key.Hex())
-	} else {
-		key, err = ocppsecurity.ParseAuthorizationKey(*text)
+// newKey returns the hash of the password in a request: key holds it in
+// hexadecimal digits (OCPP 1.6), password as text (OCPP 2.0.1). Without
+// either, newKey makes one for OCPP 1.6 and returns it too.
+func newKey(key, password *string) (ocppsecurity.KeyHash, *string, error) {
+	var none ocppsecurity.KeyHash
+
+	switch {
+	case key != nil && password != nil:
+		return none, nil, invalidArgument(errTwoPasswords)
+	case password != nil:
+		hash, err := ocppsecurity.HashBasicAuthPassword(*password)
+
+		return hash, nil, passwordError(textField, err)
+	case key != nil:
+		parsed, err := ocppsecurity.ParseAuthorizationKey(*key)
 		if err != nil {
-			return none, nil, invalidArgument(
-				fmt.Errorf("authorization_key: %w", err),
-			)
+			return none, nil, passwordError(keyField, err)
 		}
-	}
 
-	hash, err := key.Hash()
-	if err != nil {
-		return none, nil, failed(err)
-	}
+		hash, err := parsed.Hash()
 
-	return hash, made, nil
+		return hash, nil, passwordError(keyField, err)
+	default:
+		made := ocppsecurity.NewAuthorizationKey()
+		hash, err := made.Hash()
+
+		return hash, new(made.Hex()), passwordError(keyField, err)
+	}
+}
+
+// passwordError returns the status of a password that breaks a rule. It is
+// nil when err is.
+func passwordError(field string, err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ocppsecurity.ErrInvalidKey),
+		errors.Is(err, ocppsecurity.ErrInvalidPassword):
+		return invalidArgument(fmt.Errorf("%s: %w", field, err))
+	default:
+		return failed(err)
+	}
 }
 
 func newProfile(number int32) (ocppsecurity.Profile, error) {

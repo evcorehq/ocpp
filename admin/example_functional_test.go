@@ -20,6 +20,7 @@ func ExampleServer() {
 			StationId:          stationID,
 			SecurityProfile:    basicProfile,
 			AuthorizationKey:   nil,
+			BasicAuthPassword:  nil,
 			CertificateSubject: nil,
 		},
 	)

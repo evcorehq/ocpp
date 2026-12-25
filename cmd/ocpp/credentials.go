@@ -7,51 +7,47 @@ import (
 
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/registry"
-	"github.com/evcorehq/ocpp16/chargepoint"
-	"github.com/evcorehq/ocpp16/credentials"
-	"github.com/evcorehq/ocpp16/session"
 	"github.com/evcorehq/ocppsecurity"
 )
 
-// credentials16 keeps the password and profile changes of OCPP 1.6 in the
-// station registry.
-type credentials16 struct {
+// errNoCertificateSubject reports a change to security profile 3 that can
+// only lock the station out: no certificate would fit.
+var errNoCertificateSubject = errors.New(
+	"security profile 3 needs the certificate subject of the station",
+)
+
+// credentialChanges keeps the changes of passwords and profiles that the
+// CSMS sends to the stations, of every version, in the station registry.
+type credentialChanges struct {
 	stations registry.Store
 }
 
-var _ credentials.Store = credentials16{stations: nil}
-
-// ProposeAuthorizationKey implements credentials.Store.
-func (c credentials16) ProposeAuthorizationKey(
+// proposeKey opens a change of the password.
+func (c credentialChanges) proposeKey(
 	ctx context.Context,
-	identity chargepoint.Identity,
-	messageId string,
+	stationID string,
+	messageID string,
 	hash ocppsecurity.KeyHash,
 ) error {
-	return c.propose(ctx, identity,
+	//nolint:wrapcheck // the store names its faults.
+	return c.stations.Update(ctx, stationID,
 		func(station registry.Station) registry.Station {
-			return station.ProposeKey(messageId, hash)
+			return station.ProposeKey(messageID, hash)
 		},
 	)
 }
 
-// errNoCertificateSubject reports a change to security profile 3 that can
-// only lock the station out: no certificate would fit.
-var errNoCertificateSubject = fmt.Errorf(
-	"%w: security profile 3 needs the certificate subject of the station",
-	credentials.ErrInvalidValue,
-)
-
-// ProposeSecurityProfile implements credentials.Store.
-func (c credentials16) ProposeSecurityProfile(
+// proposeProfile opens a change of the security profile. It fails with
+// errNoCertificateSubject when no certificate fits the station.
+func (c credentialChanges) proposeProfile(
 	ctx context.Context,
-	identity chargepoint.Identity,
-	messageId string,
+	stationID string,
+	messageID string,
 	profile ocppsecurity.Profile,
 ) error {
 	var refused bool
 
-	err := c.propose(ctx, identity,
+	err := c.stations.Update(ctx, stationID,
 		func(station registry.Station) registry.Station {
 			refused = !station.HasCertificateSubject() &&
 				profile == ocppsecurity.ProfileTLSClientCertificate
@@ -59,71 +55,88 @@ func (c credentials16) ProposeSecurityProfile(
 				return station
 			}
 
-			return station.ProposeProfile(messageId, profile)
+			return station.ProposeProfile(messageID, profile)
 		},
 	)
 	if refused {
 		return errors.Join(errNoCertificateSubject, err)
 	}
 
-	return err
-}
-
-// Accept implements credentials.Store.
-func (c credentials16) Accept(
-	ctx context.Context,
-	identity chargepoint.Identity,
-	messageId string,
-) error {
-	return c.settle(ctx, identity,
-		func(station registry.Station) registry.Station {
-			return station.Accept(messageId)
-		},
-	)
-}
-
-// Discard implements credentials.Store.
-func (c credentials16) Discard(
-	ctx context.Context,
-	identity chargepoint.Identity,
-	messageId string,
-) error {
-	return c.settle(ctx, identity,
-		func(station registry.Station) registry.Station {
-			return station.Discard(messageId)
-		},
-	)
-}
-
-// propose opens a change. A station that the registry does not know has no
-// connection either.
-func (c credentials16) propose(
-	ctx context.Context,
-	identity chargepoint.Identity,
-	change func(registry.Station) registry.Station,
-) error {
-	err := c.stations.Update(ctx, string(identity), change)
-	if errors.Is(err, registry.ErrUnknownStation) {
-		return fmt.Errorf(wrapRunner, session.ErrOffline, err)
-	}
-
 	//nolint:wrapcheck // the store names its faults.
 	return err
 }
 
-// settle ends a change. A station that was removed has none.
-func (c credentials16) settle(
+// raiseProfile is proposeProfile for a profile above the one of the station.
+// It ignores another one: an OCPP 2.0.1 network profile can hold the
+// security profile that the station has.
+func (c credentialChanges) raiseProfile(
 	ctx context.Context,
-	identity chargepoint.Identity,
+	stationID string,
+	messageID string,
+	profile ocppsecurity.Profile,
+) error {
+	station, err := c.stations.Station(ctx, stationID)
+	if err != nil || profile <= station.SecurityProfile {
+		//nolint:wrapcheck // the store names its faults.
+		return err
+	}
+
+	return c.proposeProfile(ctx, stationID, messageID, profile)
+}
+
+// accept ends a change that the station accepted.
+func (c credentialChanges) accept(
+	ctx context.Context,
+	stationID string,
+	messageID string,
+) error {
+	return c.settle(ctx, stationID,
+		func(station registry.Station) registry.Station {
+			return station.Accept(messageID)
+		},
+	)
+}
+
+// discard ends a change that the station refused.
+func (c credentialChanges) discard(
+	ctx context.Context,
+	stationID string,
+	messageID string,
+) error {
+	return c.settle(ctx, stationID,
+		func(station registry.Station) registry.Station {
+			return station.Discard(messageID)
+		},
+	)
+}
+
+// settle ends a change. A station that was removed has none.
+func (c credentialChanges) settle(
+	ctx context.Context,
+	stationID string,
 	change func(registry.Station) registry.Station,
 ) error {
-	err := c.stations.Update(ctx, string(identity), change)
+	err := c.stations.Update(ctx, stationID, change)
 	if errors.Is(err, registry.ErrUnknownStation) {
 		return nil
 	}
 
 	//nolint:wrapcheck // the store names its faults.
 	return err
+}
+
+// proposal returns the error of a change with the errors of the engine that
+// sends it: offline for a station that the registry does not know, because it
+// has no connection either, and invalid for a value that is not sent.
+func proposal(err, offline, invalid error) error {
+	switch {
+	case errors.Is(err, registry.ErrUnknownStation):
+		return fmt.Errorf(wrapRunner, offline, err)
+	case errors.Is(err, errNoCertificateSubject):
+		return fmt.Errorf(wrapRunner, invalid, err)
+	default:
+		return err
+	}
 }
 
 // adminLink is the admin.Link of the core: the routes tell which stations
