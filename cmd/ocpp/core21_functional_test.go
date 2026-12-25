@@ -37,10 +37,11 @@ var errStoreClosed = errors.New("store closed")
 const (
 	bootCall21 = `[2,"boot-1","BootNotification",{"reason":"PowerUp",` +
 		`"chargingStation":{"model":"SingleSocket","vendorName":"VendorX"}}]`
-	heartbeatCall21 = `[2,"hb-1","Heartbeat",{}]`
-	nextHeartbeat21 = `[2,"hb-2","Heartbeat",{}]`
-	noFields21      = `{}`
-	streamData21    = `{"id":1,"pending":0,"basetime":` +
+	heartbeatCall21   = `[2,"hb-1","Heartbeat",{}]`
+	nextHeartbeat21   = `[2,"hb-2","Heartbeat",{}]`
+	noFields21        = `{}`
+	notBootAnswered21 = "sent %s, want the BootNotification answer"
+	streamData21      = `{"id":1,"pending":0,"basetime":` +
 		`"2026-12-25T10:00:00Z","data":[{"t":0,"v":"230.1"}]}`
 )
 
@@ -242,7 +243,7 @@ func TestCore21_DropsMalformedFrame(t *testing.T) {
 	fix.frame(t, bootCall21)
 
 	if got := fix.sent(t); !strings.HasPrefix(got, bootAnswered) {
-		t.Errorf("sent %s, want the BootNotification answer", got)
+		t.Errorf(notBootAnswered21, got)
 	}
 }
 
@@ -257,7 +258,7 @@ func TestCore21_TakesCallResultError(t *testing.T) {
 	fix.frame(t, bootCall21)
 
 	if got := fix.sent(t); !strings.HasPrefix(got, bootAnswered) {
-		t.Errorf("sent %s, want the BootNotification answer", got)
+		t.Errorf(notBootAnswered21, got)
 	}
 }
 
@@ -280,7 +281,7 @@ func TestCore21_TakesSend(t *testing.T) {
 			fix.frame(t, bootCall21)
 
 			if got := fix.sent(t); !strings.HasPrefix(got, bootAnswered) {
-				t.Errorf("sent %s, want the BootNotification answer", got)
+				t.Errorf(notBootAnswered21, got)
 			}
 		})
 	}
@@ -302,7 +303,10 @@ func (closedStore21) ChargingStation(
 func TestHandleSend21(t *testing.T) {
 	t.Parallel()
 
-	const oneEvent = 1
+	const (
+		oneEvent = 1
+		first    = 0
+	)
 
 	station, err := ocpp21j.NewChargingStationIdentity(stationID)
 	if err != nil {
@@ -325,7 +329,7 @@ func TestHandleSend21(t *testing.T) {
 	}
 
 	saved := kept.Events()
-	if len(saved) != oneEvent || !saved[0].ReceivedAt.Equal(now) {
+	if len(saved) != oneEvent || !saved[first].ReceivedAt.Equal(now) {
 		t.Errorf("saved %v, want one event at %v", saved, now)
 	}
 
