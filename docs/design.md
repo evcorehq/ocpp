@@ -253,6 +253,37 @@ The Decider deadline stays below the station's message timeout. In 2.x the
 station's MessageTimeout variable gives that limit, and the spec's guideline is
 30 s.
 
+## Certificate renewal
+
+A station with security profile 3 renews its certificate while it is connected
+(OCPP 1.6 Security Whitepaper, use cases A02 and A03). The engine is not a
+Certificate Authority and holds no signing key: "The Central System SHOULD NOT
+sign the certificate itself" (A02.FR.04). It passes the messages on:
+
+```mermaid
+sequenceDiagram
+  participant S as Station
+  participant E as Engine
+  participant C as CSMS
+  C->>E: ExtendedTriggerMessage (Command API)
+  E->>S: ExtendedTriggerMessage.req(SignChargePointCertificate)
+  S-->>E: ExtendedTriggerMessage.conf(Accepted)
+  S->>E: SignCertificate.req(csr)
+  E->>C: SignCertificate (Decider API)
+  C-->>E: Accepted
+  E-->>S: SignCertificate.conf(Accepted)
+  Note over C: A Certificate Authority signs the csr
+  C->>E: CertificateSigned (Command API)
+  E->>S: CertificateSigned.req(certificateChain)
+  S-->>E: CertificateSigned.conf(Accepted)
+  S->>E: connects again with the new certificate
+```
+
+The new connection gets the same checks as every other one: the certificate must
+be signed by the CA of the gateway, and hold the serial number and the
+organization of the station. The engine keeps no Certificate Signing Request and
+no certificate.
+
 ## Inside a version engine
 
 Each version engine is a bounded context: 1.6, 2.0.1 and 2.1 share no model. The
