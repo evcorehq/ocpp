@@ -118,6 +118,10 @@ func (m method) handle(
 	ctx context.Context,
 	call *mcp.CallToolRequest,
 ) (*mcp.CallToolResult, error) {
+	if call.Extra != nil {
+		ctx = withTrace(ctx, call.Extra.Header)
+	}
+
 	answer, err := m.invoke(ctx, call.Params.Arguments)
 	if err != nil {
 		return failure(status.Convert(err)), nil

@@ -36,6 +36,7 @@ import (
 	"time"
 
 	queuepostgres "github.com/evcorehq/ocpp-gateway/queue/postgres"
+	"github.com/evcorehq/ocpp-gateway/telemetry"
 	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/internal/migrate"
 	"github.com/evcorehq/ocpp/migrations"
@@ -49,7 +50,8 @@ import (
 	client21 "github.com/evcorehq/ocpp21/grpc/decider"
 	deciderpb201 "github.com/evcorehq/ocppapi/ocpp201/decider"
 	deciderpb21 "github.com/evcorehq/ocppapi/ocpp21/decider"
-	_ "github.com/jackc/pgx/v5/stdlib" // PostgreSQL driver (ADR 0020)
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -62,6 +64,9 @@ const healthcheckCommand = "healthcheck"
 
 // commandArg is the place of the command in os.Args.
 const commandArg = 1
+
+// databaseFailed is the format of the error of a database that cannot open.
+const databaseFailed = "database: %w"
 
 // oneResult is the buffer of a channel that carries one result.
 const oneResult = 1
@@ -110,30 +115,76 @@ func run(
 		return errQueueURL
 	}
 
-	logger := slog.New(slog.NewJSONHandler(logOutput, &slog.HandlerOptions{
-		AddSource:   false,
-		Level:       config.LogLevel,
-		ReplaceAttr: nil,
-	}))
-
-	database, err := sql.Open("pgx", config.DatabaseURL)
+	record, err := startTelemetry(ctx, config, logOutput)
 	if err != nil {
-		return fmt.Errorf("database: %w", err)
+		return err
+	}
+	defer stopTelemetry(ctx, record)
+
+	database, err := openDatabase(config.DatabaseURL, providers(record))
+	if err != nil {
+		return err
 	}
 	defer database.Close() //nolint:errcheck // the process ends after this
 
-	err = migrateAll(ctx, database)
+	return runOn(ctx, database, config, record)
+}
+
+// runOn migrates database and runs the core on it until ctx is done.
+func runOn(
+	ctx context.Context,
+	database *sql.DB,
+	config settings.Core,
+	record *telemetry.Telemetry,
+) error {
+	logger := record.Logger()
+
+	err := background(ctx, record.TracerProvider(), "migrate the database",
+		func(ctx context.Context) error { return migrateAll(ctx, database) },
+	)
 	if err != nil {
 		return err
 	}
 
-	csms, closeDecider, err := dialDecider(config.DeciderAddress)
+	csms, closeDecider, err := dialDecider(
+		config.DeciderAddress, decidersRecorded(providers(record), logger),
+	)
 	if err != nil {
 		return err
 	}
 	defer closeDecider() //nolint:errcheck // the process ends after this
 
-	return serve(ctx, newDatabaseCore(database, csms, logger), config, logger)
+	composed := newDatabaseCore(database, csms, logger, providers(record))
+
+	return serve(ctx, composed, config, logger)
+}
+
+// openDatabase opens the database at address with the pgx driver (ADR 0020).
+// record gets every query and the connections of the pool.
+func openDatabase(
+	address string,
+	record apiserver.Telemetry,
+) (*sql.DB, error) {
+	config, err := pgx.ParseConfig(address)
+	if err != nil {
+		return nil, fmt.Errorf(databaseFailed, err)
+	}
+
+	config.Tracer, err = telemetry.NewQueryTracer(record.Tracers, record.Meters)
+	if err != nil {
+		return nil, fmt.Errorf(databaseFailed, err)
+	}
+
+	database := stdlib.OpenDB(*config)
+
+	err = telemetry.ObservePool(record.Meters, database)
+	if err != nil {
+		return nil, errors.Join(
+			fmt.Errorf(databaseFailed, err), database.Close(),
+		)
+	}
+
+	return database, nil
 }
 
 // newDatabaseCore composes the core on the queue and the stores of
@@ -142,6 +193,7 @@ func newDatabaseCore(
 	database *sql.DB,
 	csms deciders,
 	logger *slog.Logger,
+	record apiserver.Telemetry,
 ) *core {
 	return newCore(coreConfig{
 		Queue:    queuepostgres.NewCore(database),
@@ -164,6 +216,7 @@ func newDatabaseCore(
 			Decider: csms.ocpp21,
 		},
 		Logger: logger,
+		Record: record,
 	})
 }
 
@@ -197,17 +250,19 @@ type deciders struct {
 //
 // Proposal: the link to the Decider has no TLS in M1; the link
 // certificate setting comes in M2.
-func dialDecider(address string) (deciders, func() error, error) {
+func dialDecider(
+	address string,
+	options ...grpc.DialOption,
+) (deciders, func() error, error) {
 	if address == "" {
 		none := deciders{ocpp16: nil, ocpp201: nil, ocpp21: nil}
 
 		return none, func() error { return nil }, nil
 	}
 
-	conn, err := grpc.NewClient(
-		address,
+	conn, err := grpc.NewClient(address, append(options,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	)...)
 	if err != nil {
 		return deciders{}, nil, fmt.Errorf("decider: %w", err)
 	}
@@ -243,7 +298,7 @@ func serve(
 	}
 
 	server, err := apiserver.New(
-		ctx, config.APIToken, logger, composed.register,
+		ctx, config.APIToken, logger, composed.record, composed.register,
 	)
 	if err != nil {
 		return errors.Join(err, listener.Close())

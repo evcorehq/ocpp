@@ -99,7 +99,9 @@ linters:
             # The entry github.com/evcorehq/ocpp above, a prefix, also
             # admits github.com/evcorehq/ocpp-gateway/queue: the queue port
             # that the core and the gateway share (ADR 0030 section 7,
-            # Proposal). The core imports nothing else of the gateway.
+            # Proposal). It also admits telemetry and traceparent, which the
+            # two programs share (ADR 0037). The core imports nothing else of
+            # the gateway.
             # gRPC and protobuf for the APIs (ADR 0014, ADR 0016).
             - google.golang.org/grpc
             - google.golang.org/protobuf
@@ -111,9 +113,25 @@ linters:
             - github.com/golang-migrate/migrate/v4
             # The MCP server of the API (ADR 0032).
             - github.com/modelcontextprotocol/go-sdk/mcp
+            # The OpenTelemetry API (ADR 0037). The rule sdk keeps the SDK
+            # out of the core: package telemetry of the gateway sets it up.
+            - go.opentelemetry.io/otel
+            - go.opentelemetry.io/proto/otlp
             # testdb for the integration tests: PostgreSQL 19 in
             # Testcontainers (ADR 0029, docs/testing.md section 5).
             - github.com/evcorehq/testkit
+        sdk:
+          list-mode: lax
+          files:
+            - $all
+            - "!$test"
+          deny:
+            - pkg: go.opentelemetry.io/otel/sdk
+              desc: package telemetry of ocpp-gateway sets up the SDK
+            - pkg: go.opentelemetry.io/otel/exporters
+              desc: package telemetry of ocpp-gateway sets up the exporters
+            - pkg: go.opentelemetry.io/proto
+              desc: only tests read OTLP
   exclusions:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax

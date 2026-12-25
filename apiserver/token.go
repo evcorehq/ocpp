@@ -45,6 +45,13 @@ func (a authenticator) accepts(value string) bool {
 		subtle.ConstantTimeCompare(hash[:], a[:]) == equal
 }
 
+// holds reports whether the gRPC call behind ctx has the token.
+func (a authenticator) holds(ctx context.Context) bool {
+	return slices.ContainsFunc(
+		metadata.ValueFromIncomingContext(ctx, authorization), a.accepts,
+	)
+}
+
 // check returns the status Unauthenticated for a gRPC call without the
 // token. A health check needs none: it says only that the core serves.
 func (a authenticator) check(ctx context.Context, method string) error {
@@ -53,8 +60,7 @@ func (a authenticator) check(ctx context.Context, method string) error {
 		return nil
 	}
 
-	values := metadata.ValueFromIncomingContext(ctx, authorization)
-	if slices.ContainsFunc(values, a.accepts) {
+	if a.holds(ctx) {
 		return nil
 	}
 

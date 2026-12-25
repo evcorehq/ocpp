@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/evcorehq/ocpp/internal/rpctelemetry"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -43,18 +44,27 @@ type Server struct {
 
 // New returns a Server for the services that register adds. Each request must
 // send token, as "Authorization: Bearer <token>". Only the gRPC health service
-// needs no token. The logger takes the faults that no client sees. Call
-// [Server.Shutdown] in the end, also when Serve was never called.
+// needs no token. The logger takes the faults that no client sees. The
+// telemetry records each request, and goes on with the trace of a client that
+// sends a traceparent and the token. Call [Server.Shutdown] in the end, also
+// when Serve was never called.
 func New(
 	ctx context.Context,
 	token string,
 	logger *slog.Logger,
+	telemetry Telemetry,
 	register func(*grpc.Server),
 ) (*Server, error) {
 	access := newAuthenticator(token)
+	telemetry = telemetry.orNone()
+	calls := rpctelemetry.New(telemetry.Tracers, telemetry.Meters)
 	server := grpc.NewServer(
-		grpc.UnaryInterceptor(access.unary),
-		grpc.StreamInterceptor(access.stream),
+		grpc.ChainUnaryInterceptor(
+			calls.UnaryServer(access.holds), access.unary,
+		),
+		grpc.ChainStreamInterceptor(
+			calls.StreamServer(access.holds), access.stream,
+		),
 	)
 	register(server)
 
@@ -76,7 +86,8 @@ func New(
 	}
 
 	web := new(http.Server)
-	web.Handler = access.handler(handler)
+	web.Handler = newWebRecorder(telemetry, access).
+		handler(access.handler(handler))
 	web.ReadHeaderTimeout = headerTimeout
 	web.ErrorLog = slog.NewLogLogger(logger.Handler(), slog.LevelWarn)
 

@@ -31,6 +31,10 @@
 // The server knows no OCPP message name. It passes raw frames; the version
 // engine parses them. An engine sends frames back through [Server.Send].
 //
+// [Telemetry] records a trace for each gateway message, and its wait in the
+// queue (docs/adr/0037). The trace comes from the gateway in the traceparent
+// of the message, and goes back to it with each answer.
+//
 // The server keeps the route of each connected station (which gateway
 // node, which connection, which subprotocol) in a [Routes] store, not in
 // its own memory, so that any core instance can serve any station

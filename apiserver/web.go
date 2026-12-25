@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/evcorehq/ocppapi/admin"
 	command16 "github.com/evcorehq/ocppapi/ocpp16/command"
@@ -19,10 +20,30 @@ import (
 	"github.com/evcorehq/ocppapi/openapi"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/metadata"
 )
 
 // maxBody is the largest request body, the limit of a gRPC message.
 const maxBody = 4 << 20
+
+// The paths of the HTTP server.
+const (
+	restRoute    = "/v1/"
+	openAPIRoute = "/openapi.json"
+	mcpRoute     = "/mcp"
+)
+
+// routeOf returns the route that serves path.
+func routeOf(path string) string {
+	switch {
+	case strings.HasPrefix(path, restRoute):
+		return restRoute
+	case path == openAPIRoute, path == mcpRoute:
+		return path
+	default:
+		return otherRoute
+	}
+}
 
 // newHandler returns the handler of REST, the OpenAPI document and MCP. They
 // call the services over conn.
@@ -42,9 +63,9 @@ func newHandler(
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("/v1/", rest)
-	mux.HandleFunc("GET /openapi.json", serveOpenAPI)
-	mux.Handle("/mcp", tools)
+	mux.Handle(restRoute, rest)
+	mux.HandleFunc("GET "+openAPIRoute, serveOpenAPI)
+	mux.Handle(mcpRoute, tools)
 
 	return http.MaxBytesHandler(
 		http.NewCrossOriginProtection().Handler(mux), maxBody,
@@ -56,7 +77,11 @@ func newREST(
 	ctx context.Context,
 	conn *grpc.ClientConn,
 ) (http.Handler, error) {
-	mux := runtime.NewServeMux()
+	mux := runtime.NewServeMux(runtime.WithMetadata(
+		func(_ context.Context, request *http.Request) metadata.MD {
+			return traceMetadata(request.Header)
+		},
+	))
 
 	for _, register := range []func(
 		context.Context, *runtime.ServeMux, *grpc.ClientConn,

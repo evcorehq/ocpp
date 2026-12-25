@@ -26,6 +26,10 @@ with the section names of Conventional Changelog. The project follows
   `Connected`.
 - `link.Engine` has the new method `Allows`, which reports whether the version
   allows a station identity.
+- `link.Server.Run` passes the context of the message to its report function,
+  and `apiserver.New` takes an `apiserver.Telemetry`.
+- `settings.Core.TelemetryEndpoint` is a `*url.URL`. The core refuses to start
+  when `OCPP_TELEMETRY_ENDPOINT` is not an http or https URL.
 - golang-migrate runs the migrations (ADR 0031). Package `migrate` and
   `migrations.Source` are gone; `migrations.Up` stays. The version is now in
   the tables `migration_ocpp` and `migration_queue`, not in
@@ -41,7 +45,11 @@ with the section names of Conventional Changelog. The project follows
   The log line "call refused" names the station, the Action, the field and the
   rule, without the payload.
 - ADR 0037: OpenTelemetry carries the traces, metrics and logs of the core and
-  the gateway, through `OCPP_TELEMETRY_ENDPOINT`. The code follows.
+  the gateway, through `OCPP_TELEMETRY_ENDPOINT`. The core goes on with the
+  trace of the gateway and of the CSMS, and sends its own to the Decider. It
+  records the wait in the queue, the queries, the API requests and the Decider
+  calls. The log line "decider gave no answer" shows each call that the CSMS
+  did not answer, also when the station got a fallback.
 - Linux packages (ADR 0035). A release has a `.deb` and an `.rpm` with the core
   and the gateway as systemd services. With PostgreSQL 19 on the same host, the
   install creates the database, makes an API token and starts the engine. A
