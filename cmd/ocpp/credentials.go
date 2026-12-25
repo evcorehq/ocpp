@@ -35,6 +35,13 @@ func (c credentials16) ProposeAuthorizationKey(
 	)
 }
 
+// errNoCertificateSubject reports a change to security profile 3 that can
+// only lock the station out: no certificate would fit.
+var errNoCertificateSubject = fmt.Errorf(
+	"%w: security profile 3 needs the certificate subject of the station",
+	credentials.ErrInvalidValue,
+)
+
 // ProposeSecurityProfile implements credentials.Store.
 func (c credentials16) ProposeSecurityProfile(
 	ctx context.Context,
@@ -42,11 +49,24 @@ func (c credentials16) ProposeSecurityProfile(
 	messageId string,
 	profile ocppsecurity.Profile,
 ) error {
-	return c.propose(ctx, identity,
+	var refused bool
+
+	err := c.propose(ctx, identity,
 		func(station registry.Station) registry.Station {
+			refused = !station.HasCertificateSubject() &&
+				profile == ocppsecurity.ProfileTLSClientCertificate
+			if refused {
+				return station
+			}
+
 			return station.ProposeProfile(messageId, profile)
 		},
 	)
+	if refused {
+		return errors.Join(errNoCertificateSubject, err)
+	}
+
+	return err
 }
 
 // Accept implements credentials.Store.

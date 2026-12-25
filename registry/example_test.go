@@ -34,12 +34,13 @@ func ExampleStation_Admit() {
 	_, err = station.Admit(registry.Request{
 		Identity:      "CS001",
 		Authorization: "Basic Q1MwMDE6MDEyMzQ1Njc4OUFCQ0RFRg==",
+		Certificate:   nil,
 		TLS:           false,
 	})
 	fmt.Println(err)
 
 	_, err = station.Admit(registry.Request{
-		Identity: "CS001", Authorization: "", TLS: false,
+		Identity: "CS001", Authorization: "", Certificate: nil, TLS: false,
 	})
 	fmt.Println(errors.Is(err, registry.ErrRefused))
 	// Output:

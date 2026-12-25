@@ -3,6 +3,11 @@
 package registry
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"errors"
 	"strings"
@@ -69,20 +74,57 @@ func onProfile(profile ocppsecurity.Profile, key password) Station {
 }
 
 func overTLS(header string) Request {
-	return Request{Identity: identity, Authorization: header, TLS: true}
+	return Request{
+		Identity: identity, Authorization: header, Certificate: nil, TLS: true,
+	}
 }
 
 func plain(header string) Request {
-	return Request{Identity: identity, Authorization: header, TLS: false}
+	return Request{
+		Identity: identity, Authorization: header, Certificate: nil, TLS: false,
+	}
+}
+
+// subject is what the certificate of the station must hold.
+func subject() ocppsecurity.StationSubject {
+	return ocppsecurity.StationSubject{
+		SerialNumber: "SN-0001", OrganizationName: "Example CPO",
+	}
+}
+
+// withCertificate returns a request over TLS with a certificate that names
+// the serial number and the organization of subject.
+func withCertificate(t *testing.T, serialNumber string) Request {
+	t.Helper()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+
+	certificate := new(x509.Certificate)
+	certificate.PublicKey = key.Public()
+	certificate.Subject = pkix.Name{ //nolint:exhaustruct_v5 // CN and O
+		CommonName:   serialNumber,
+		Organization: []string{subject().OrganizationName},
+	}
+
+	request := overTLS("")
+	request.Certificate = certificate
+
+	return request
 }
 
 // The CSMS rejects a connection with another profile than the one of the
-// station (Security Whitepaper, A00.FR.002), and one without the right
-// password (A00.FR.207).
+// station (Security Whitepaper, A00.FR.002), one without the right
+// password (A00.FR.207), and one with the certificate of another station
+// (A00.FR.405).
 func TestStation_Admit(t *testing.T) {
 	t.Parallel()
 
 	key, wrong := newPassword(t, oldText), newPassword(t, otherText)
+	right := withCertificate(t, subject().SerialNumber)
+	other := withCertificate(t, "SN-0002")
 
 	const (
 		basic       = ocppsecurity.ProfileBasic
@@ -103,14 +145,18 @@ func TestStation_Admit(t *testing.T) {
 		"2, right":            {tlsBasic, overTLS(key.header), nil},
 		"2, wrong password":   {tlsBasic, overTLS(wrong.header), ErrRefused},
 		"2, without TLS":      {tlsBasic, plain(key.header), ErrRefused},
-		"3 is not served yet": {certificate, overTLS(key.header), ErrRefused},
+		"3, right":            {certificate, right, nil},
+		"3, other station":    {certificate, other, ErrRefused},
+		"3, only password":    {certificate, overTLS(key.header), ErrRefused},
+		"2, only certificate": {tlsBasic, right, ErrRefused},
 	}
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			station := onProfile(test.profile, key)
+			station := onProfile(test.profile, key).
+				SetCertificateSubject(subject())
 
 			got, err := station.Admit(test.request)
 			if !errors.Is(err, test.want) || !got.Equal(station) {
@@ -242,6 +288,43 @@ func TestStation_ProfileChange(t *testing.T) {
 	}
 
 	refuse(t, station, plain(key.header))
+}
+
+// A station that goes to profile 3 connects with its certificate, and can no
+// longer use its password (A05.FR.09).
+func TestStation_ProfileToCertificate(t *testing.T) {
+	t.Parallel()
+
+	key := newPassword(t, oldText)
+	station := onProfile(ocppsecurity.ProfileTLSBasic, key).
+		SetCertificateSubject(subject()).
+		ProposeProfile(
+			firstChange, ocppsecurity.ProfileTLSClientCertificate,
+		).
+		Accept(firstChange)
+
+	admit(t, station, overTLS(key.header))
+
+	station = admit(t, station, withCertificate(t, subject().SerialNumber))
+	refuse(t, station, overTLS(key.header))
+}
+
+// Without a certificate subject no certificate fits, not even one with an
+// empty subject.
+func TestStation_NoCertificateSubject(t *testing.T) {
+	t.Parallel()
+
+	station := New(identity).
+		SetProfile(ocppsecurity.ProfileTLSClientCertificate)
+	if station.HasCertificateSubject() {
+		t.Error("a new station has a certificate subject")
+	}
+
+	refuse(t, station, withCertificate(t, ""))
+
+	if station.SetCertificateSubject(subject()).Equal(station) {
+		t.Error("Equal passes over the certificate subject")
+	}
 }
 
 // A station on profile 0 goes to profile 1 and gets its password first.

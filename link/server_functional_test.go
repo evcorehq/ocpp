@@ -4,8 +4,14 @@ package link
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"errors"
 	"fmt"
+	"math/big"
 	"slices"
 	"testing"
 	"time"
@@ -148,6 +154,12 @@ func (e *fakeEngine) Closed(
 
 	return e.err
 }
+
+// What the certificate of a station holds.
+const (
+	serialNumber = "SN-0001"
+	organization = "Example CPO"
+)
 
 type fixture struct {
 	server   *Server
@@ -446,6 +458,74 @@ func TestHandle_ConnectChecksCredentials(t *testing.T) {
 			fix := newFixture(t)
 			fix.add(t, added)
 			fix.handle(t, test.connect)
+
+			result := fix.next(t, gatewayA).GetConnectResult()
+			if result.GetRefused().GetHttpStatus() != test.status {
+				t.Errorf("got %v, want status %d", result, test.status)
+			}
+		})
+	}
+}
+
+// certificateOf returns a certificate, in DER, with serialNumber as its
+// commonName.
+func certificateOf(t *testing.T, serialNumber string) []byte {
+	t.Helper()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+
+	template := new(x509.Certificate)
+	template.SerialNumber = new(big.Int)
+	template.Subject = pkix.Name{ //nolint:exhaustruct_v5 // CN and O
+		CommonName: serialNumber, Organization: []string{organization},
+	}
+
+	encoded, err := x509.CreateCertificate(
+		rand.Reader, template, template, key.Public(), key,
+	)
+	if err != nil {
+		t.Fatalf("CreateCertificate: %v", err)
+	}
+
+	return encoded
+}
+
+// In security profile 3 the first certificate of the chain must belong to
+// the station (Security Whitepaper, A00.FR.404, A00.FR.405 and A00.FR.407).
+func TestHandle_ConnectChecksCertificate(t *testing.T) {
+	t.Parallel()
+
+	right := certificateOf(t, serialNumber)
+	other := certificateOf(t, "SN-0002")
+
+	tests := map[string]struct {
+		chain  [][]byte
+		status uint32
+	}{
+		"right":         {[][]byte{right, other}, noStatus},
+		"other station": {[][]byte{other, right}, statusUnauthorized},
+		"none":          {nil, statusUnauthorized},
+		"broken":        {[][]byte{[]byte("x")}, statusUnauthorized},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fix := newFixture(t)
+			fix.add(t, registry.New(secured).
+				SetProfile(ocppsecurity.ProfileTLSClientCertificate).
+				SetCertificateSubject(ocppsecurity.StationSubject{
+					SerialNumber:     serialNumber,
+					OrganizationName: organization,
+				}))
+
+			msg := secureConnect("", true)
+			msg.GetConnect().ClientCertificates = test.chain
+			fix.handle(t, msg)
 
 			result := fix.next(t, gatewayA).GetConnectResult()
 			if result.GetRefused().GetHttpStatus() != test.status {

@@ -2,6 +2,7 @@ package link
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"math"
@@ -650,6 +651,7 @@ func (s *Server) admit(
 	request := registry.Request{
 		Identity:      conn.StationID,
 		Authorization: connect.GetAuthorization(),
+		Certificate:   clientCertificate(connect),
 		TLS:           connect.GetTls(),
 	}
 
@@ -673,6 +675,29 @@ func (s *Server) admit(
 	}
 
 	return noStatus, s.recordAdmission(ctx, conn, request)
+}
+
+// The chain of client certificates starts with the one of the station.
+const (
+	noCertificates     = 0
+	stationCertificate = 0
+)
+
+// clientCertificate returns the certificate of the station, which is the
+// first one of its chain. It returns nil when the station sent none, or one
+// that nobody can read: neither fits a station.
+func clientCertificate(connect *gateway.Connect) *x509.Certificate {
+	chain := connect.GetClientCertificates()
+	if len(chain) == noCertificates {
+		return nil
+	}
+
+	certificate, err := x509.ParseCertificate(chain[stationCertificate])
+	if err != nil {
+		return nil
+	}
+
+	return certificate
 }
 
 // recordAdmission checks request again on the station as it is now, so it

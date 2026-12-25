@@ -17,9 +17,10 @@ func ExampleServer() {
 	created, err := server.CreateStation(
 		context.Background(),
 		&pb.CreateStationRequest{
-			StationId:        stationID,
-			SecurityProfile:  basicProfile,
-			AuthorizationKey: nil,
+			StationId:          stationID,
+			SecurityProfile:    basicProfile,
+			AuthorizationKey:   nil,
+			CertificateSubject: nil,
 		},
 	)
 	if err != nil {

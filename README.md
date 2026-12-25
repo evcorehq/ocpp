@@ -104,7 +104,7 @@ handled, and one that wants the last known state reads it from the Data API.
 A station must exist before it can connect. The CSMS creates it with
 `CreateStation` of the
 [Administration API](https://pkg.go.dev/github.com/evcorehq/ocppapi/admin), on
-security profile 0, 1 or 2.
+security profile 0, 1, 2 or 3.
 
 For profiles 1 and 2 the answer holds the password of the station, once: the
 core keeps only a salted hash. The gateway refuses an unknown station with
@@ -112,6 +112,13 @@ HTTP 404, and a wrong password or another security profile with 401. A
 ChangeConfiguration.req of `AuthorizationKey` or `SecurityProfile` changes the
 password or the profile when the station accepts it (OCPP 1.6 Security
 Whitepaper, A01 and A05).
+
+For profile 3 the station has a certificate in place of a password, and the
+gateway needs `OCPP_STATION_CA_FILE`. `CreateStation` or
+`SetCertificateSubject` gives the serial number of the station and the name of
+the organization that owns it. The core refuses with HTTP 401 a certificate
+whose commonName is not that serial number or whose organizationName is not
+that name (A00.FR.404 and A00.FR.405).
 
 The same address serves the APIs in three forms:
 

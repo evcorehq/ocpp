@@ -21,7 +21,9 @@ const (
 	maxStationID    = 255
 	defaultPageSize = 100
 	maxPageSize     = 1000
-	noPageSize      = 0
+	// maxSubject is the longest commonName and organizationName of X.520.
+	maxSubject = 64
+	noPageSize = 0
 	// oneMore station than the page holds shows whether there is a next
 	// page.
 	oneMore = 1
@@ -33,9 +35,16 @@ var (
 		"station_id: must have 1 to 255 characters, with no \"/\" and no " +
 			"control character",
 	)
-	errSecurityProfile = errors.New("security_profile: must be 0, 1, 2 or 3")
-	errPageSize        = errors.New("page_size: must be 0 to 1000")
-	errPageToken       = errors.New("page_token: not from this API")
+	errSecurityProfile    = errors.New("security_profile: must be 0, 1, 2 or 3")
+	errCertificateSubject = errors.New(
+		"certificate_subject: serial_number and organization_name must " +
+			"have 1 to 64 characters",
+	)
+	errNoCertificateSubject = errors.New(
+		"certificate_subject: security profile 3 needs it",
+	)
+	errPageSize  = errors.New("page_size: must be 0 to 1000")
+	errPageToken = errors.New("page_token: not from this API")
 )
 
 // Link is the part of the gateway link that the API needs. The link.Server
@@ -81,21 +90,15 @@ func (s *Server) CreateStation(
 	ctx context.Context,
 	req *pb.CreateStationRequest,
 ) (*pb.CreateStationResponse, error) {
-	err := checkStationID(req.GetStationId())
+	station, err := newStation(req)
 	if err != nil {
 		return nil, invalidArgument(err)
 	}
-
-	profile, err := newProfile(req.GetSecurityProfile())
-	if err != nil {
-		return nil, invalidArgument(err)
-	}
-
-	station := registry.New(req.GetStationId()).SetProfile(profile)
 
 	var made *string
 
-	if req.AuthorizationKey != nil || profile.UsesAuthorizationKey() {
+	if req.AuthorizationKey != nil ||
+		station.SecurityProfile.UsesAuthorizationKey() {
 		var hash ocppsecurity.KeyHash
 
 		hash, made, err = newKey(req.AuthorizationKey)
@@ -164,7 +167,8 @@ func (s *Server) ListStations(
 }
 
 // SetSecurityProfile gives a station another security profile, from its next
-// connection on. It ends a change of the profile that is still open.
+// connection on. It ends a change of the profile that is still open. Profile
+// 3 needs a certificate subject first.
 func (s *Server) SetSecurityProfile(
 	ctx context.Context,
 	req *pb.SetSecurityProfileRequest,
@@ -174,9 +178,50 @@ func (s *Server) SetSecurityProfile(
 		return nil, invalidArgument(err)
 	}
 
+	var refused bool
+
 	err = s.stations.Update(ctx, req.GetStationId(),
 		func(station registry.Station) registry.Station {
-			return station.SetProfile(profile)
+			changed := station.SetProfile(profile)
+
+			refused = !canConnect(changed)
+			if refused {
+				return station
+			}
+
+			return changed
+		},
+	)
+	if err != nil {
+		return nil, failed(err)
+	}
+
+	if refused {
+		return nil, failedPrecondition(errNoCertificateSubject)
+	}
+
+	station, err := s.station(ctx, req.GetStationId())
+	if err != nil {
+		return nil, err
+	}
+
+	return &pb.SetSecurityProfileResponse{Station: station}, nil
+}
+
+// SetCertificateSubject gives a station another certificate subject, from its
+// next connection on.
+func (s *Server) SetCertificateSubject(
+	ctx context.Context,
+	req *pb.SetCertificateSubjectRequest,
+) (*pb.SetCertificateSubjectResponse, error) {
+	subject, err := newSubject(req.GetCertificateSubject())
+	if err != nil {
+		return nil, invalidArgument(err)
+	}
+
+	err = s.stations.Update(ctx, req.GetStationId(),
+		func(station registry.Station) registry.Station {
+			return station.SetCertificateSubject(subject)
 		},
 	)
 	if err != nil {
@@ -188,7 +233,7 @@ func (s *Server) SetSecurityProfile(
 		return nil, err
 	}
 
-	return &pb.SetSecurityProfileResponse{Station: station}, nil
+	return &pb.SetCertificateSubjectResponse{Station: station}, nil
 }
 
 // SetAuthorizationKey gives a station another password, from its next
@@ -298,7 +343,77 @@ func stationProto(station registry.Station, connected bool) *pb.Station {
 		HasAuthorizationKey: station.HasKey(),
 		Subprotocol:         station.Subprotocol,
 		Connected:           connected,
+		CertificateSubject:  subjectProto(station),
 	}
+}
+
+// newStation returns the station that req asks for, without a password.
+func newStation(req *pb.CreateStationRequest) (registry.Station, error) {
+	station := registry.New(req.GetStationId())
+
+	err := checkStationID(req.GetStationId())
+	if err != nil {
+		return station, err
+	}
+
+	profile, err := newProfile(req.GetSecurityProfile())
+	if err != nil {
+		return station, err
+	}
+
+	station = station.SetProfile(profile)
+
+	if req.GetCertificateSubject() != nil {
+		subject, err := newSubject(req.GetCertificateSubject())
+		if err != nil {
+			return station, err
+		}
+
+		station = station.SetCertificateSubject(subject)
+	}
+
+	if !canConnect(station) {
+		return station, errNoCertificateSubject
+	}
+
+	return station, nil
+}
+
+// subjectProto returns nil for a station without a certificate subject.
+func subjectProto(station registry.Station) *pb.CertificateSubject {
+	if !station.HasCertificateSubject() {
+		return nil
+	}
+
+	return &pb.CertificateSubject{
+		SerialNumber:     station.CertificateSubject.SerialNumber,
+		OrganizationName: station.CertificateSubject.OrganizationName,
+	}
+}
+
+// canConnect reports whether the station has what its security profile
+// needs. Without a certificate subject, no certificate fits profile 3.
+func canConnect(station registry.Station) bool {
+	return station.HasCertificateSubject() ||
+		station.SecurityProfile != ocppsecurity.ProfileTLSClientCertificate
+}
+
+func newSubject(
+	subject *pb.CertificateSubject,
+) (ocppsecurity.StationSubject, error) {
+	if !validSubject(subject.GetSerialNumber()) ||
+		!validSubject(subject.GetOrganizationName()) {
+		return ocppsecurity.StationSubject{}, errCertificateSubject
+	}
+
+	return ocppsecurity.StationSubject{
+		SerialNumber:     subject.GetSerialNumber(),
+		OrganizationName: subject.GetOrganizationName(),
+	}, nil
+}
+
+func validSubject(value string) bool {
+	return value != "" && utf8.RuneCountInString(value) <= maxSubject
 }
 
 // newKey returns the hash of the password in text, or of a new one when text
@@ -357,6 +472,13 @@ func checkStationID(stationID string) error {
 func invalidArgument(err error) error {
 	//nolint:wrapcheck // the status is the error of the API
 	return status.Error(codes.InvalidArgument, err.Error())
+}
+
+// failedPrecondition returns the status of a request that the station is not
+// ready for.
+func failedPrecondition(err error) error {
+	//nolint:wrapcheck // the status is the error of the API
+	return status.Error(codes.FailedPrecondition, err.Error())
 }
 
 // failed returns the status of an error of the registry or the link.
