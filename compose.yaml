@@ -15,12 +15,16 @@
 # reference CSMS. Set OCPP_DECIDER_ADDRESS for a CSMS of your own.
 #
 # To use a database of your own, set OCPP_DATABASE_URL.
+#
+# compose.telemetry.yaml adds a viewer for traces, metrics and logs. Set
+# OCPP_TELEMETRY_ENDPOINT for an OTLP/HTTP collector of your own.
 
 name: ocpp
 
 x-settings: &settings
   OCPP_DATABASE_URL: "${OCPP_DATABASE_URL:-postgres://ocpp:ocpp@database:5432/ocpp?sslmode=disable}"
   OCPP_LOG_LEVEL: "${OCPP_LOG_LEVEL:-info}"
+  OCPP_TELEMETRY_ENDPOINT: "${OCPP_TELEMETRY_ENDPOINT:-}"
 
 services:
   # The password is not a secret: no port of the database leaves the
@@ -60,7 +64,7 @@ services:
   # id keeps its place on the queue when the container is made again (ADR
   # 0028).
   gateway:
-    build: "https://github.com/evcorehq/ocpp-gateway.git#bf2897cdac36c300eeca1742fdf5e069baa3c690"
+    build: "https://github.com/evcorehq/ocpp-gateway.git#70a5f7d80963340b4569d2ab76caef86267d07a6"
     environment:
       <<: *settings
       OCPP_GATEWAY_ID: gateway-1

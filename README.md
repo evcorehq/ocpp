@@ -66,6 +66,9 @@ which accepts it:
 docker compose -f compose.yaml -f compose.demo.yaml up --build
 ```
 
+Add `-f compose.telemetry.yaml` to see the traces, metrics and logs in Grafana on
+<http://localhost:3000>: see [docs/telemetry.md](docs/telemetry.md).
+
 The database keeps its data in a volume. `docker compose down -v` deletes it.
 
 ## Linux packages

@@ -56,6 +56,8 @@ with the section names of Conventional Changelog. The project follows
   trace of its command. The log line "command not answered" says why a command
   failed. "call refused" now covers OCPP 2.1. A SEND message of OCPP 2.1 is
   recorded in the same way.
+- `compose.telemetry.yaml` adds a collector and Grafana to the compose file.
+  [docs/telemetry.md](docs/telemetry.md) is the guide for the operator.
 - Linux packages (ADR 0035). A release has a `.deb` and an `.rpm` with the core
   and the gateway as systemd services. With PostgreSQL 19 on the same host, the
   install creates the database, makes an API token and starts the engine. A
