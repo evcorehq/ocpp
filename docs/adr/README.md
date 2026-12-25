@@ -40,7 +40,7 @@ Each record holds one decision of the engine as a whole.
 | [0032](0032-mcp-go-sdk.md)                            | The official Go SDK serves MCP                                  | Accepted | 2026-12-25 |
 | [0033](0033-soft-delete-of-stations.md)               | Deleting a station keeps an anonymous history                   | Accepted | 2026-12-25 |
 | [0034](0034-api-token-over-tls.md)                    | An API token over TLS proves who the CSMS is                    | Accepted | 2026-12-25 |
-| [0035](0035-linux-packages.md)                       | One Linux package holds the core and the gateway                | Proposal | 2026-12-25 |
+| [0035](0035-linux-packages.md)                       | One Linux package holds the core and the gateway                | Accepted | 2026-12-25 |
 | [0036](0036-report-refused-calls.md)                 | The core reports each CALL that it refuses                      | Accepted | 2026-12-25 |
 | [0037](0037-opentelemetry.md)                         | OpenTelemetry carries traces, metrics and logs                  | Accepted | 2026-12-25 |
 | [0038](0038-payloads-in-traces.md)                    | A setting adds payloads to the traces, without secrets          | Accepted | 2026-12-25 |

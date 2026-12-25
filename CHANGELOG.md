@@ -8,6 +8,11 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.1.0] - 2026-12-25
+
+The first release. The engine serves OCPP 1.6 and OCPP 2.0.1. The breaking
+changes are for projects that pinned an earlier commit.
+
 ### ⚠ BREAKING CHANGES
 
 - The generated package `postgres/gen` follows the tables of migration 0008:

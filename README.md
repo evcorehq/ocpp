@@ -9,7 +9,8 @@
 the station registry and the database migrations.
 
 > **Status:** in development, before v1.0.0. The API can change in any
-> commit. Other repositories pin this module by commit until v1.0.0.
+> commit. Other repositories pin this module by commit until v1.0.0. To run
+> the engine, use a [release](https://github.com/evcorehq/ocpp/releases).
 > [CHANGELOG.md](CHANGELOG.md) lists each change.
 
 ## Overview
