@@ -38,7 +38,9 @@ for _ in $(seq 60); do
 done
 
 if [[ "${format}" == rpm ]]; then
-  docker exec "${container}" systemctl start postgresql-19-initdb postgresql-19
+  # The PostgreSQL packages for Enterprise Linux create no database cluster.
+  docker exec "${container}" /usr/pgsql-19/bin/postgresql-19-setup initdb
+  docker exec "${container}" systemctl start postgresql-19
 fi
 
 docker exec "${container}" \
