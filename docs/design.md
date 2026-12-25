@@ -407,6 +407,8 @@ Both programs track everything they do with OpenTelemetry
 - Each log line of a message carries its trace id.
 - Telemetry never holds a payload, an idTag, a password or a query argument.
 
+[telemetry.md](telemetry.md) is the guide for the operator.
+
 ## Technical stack
 
 | Choice       | Rule                                                                                 | ADR                                                    |

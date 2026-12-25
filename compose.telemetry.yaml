@@ -1,0 +1,24 @@
+# Adds a trace, metric and log viewer to compose.yaml:
+#
+#   export OCPP_API_TOKEN="$(openssl rand -hex 32)"
+#   docker compose -f compose.yaml -f compose.telemetry.yaml up --build
+#
+# Grafana is on http://localhost:3000. docs/telemetry.md says what to look for.
+#
+# The image is for development and demos. It keeps nothing when its container
+# is deleted, and Grafana lets everyone in, so it listens on this host only.
+
+services:
+  telemetry:
+    image: grafana/otel-lgtm:0.44.0
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+
+  core:
+    environment:
+      OCPP_TELEMETRY_ENDPOINT: "http://telemetry:4318"
+
+  gateway:
+    environment:
+      OCPP_TELEMETRY_ENDPOINT: "http://telemetry:4318"
