@@ -17,6 +17,7 @@
 //     the newest connection wins (docs/adr/0013);
 //   - passes each Frame of the open connection to its engine, and drops
 //     a Frame of an older connection;
+//   - closes a connection that its engine refuses with [ErrRefused];
 //   - tells the engine when the connection closed, or when its gateway
 //     node is gone or restarted (docs/adr/0030 section 5).
 //

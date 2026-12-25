@@ -25,6 +25,10 @@ const NodeTimeout = 30 * time.Second
 // docs/adr/0013).
 const closeNormal = 1000
 
+// closePolicy is the WebSocket close code of a connection that broke a rule
+// of the core (RFC 6455 section 7.4.1).
+const closePolicy = 1008
+
 // closeAbnormal is the WebSocket close code of a connection that ended
 // without a close frame (RFC 6455 section 7.4.1).
 const closeAbnormal = 1006
@@ -51,6 +55,9 @@ const noStatus = 0
 // reasonRemoved is the close reason of a station that the Administration API
 // removed.
 const reasonRemoved = "station removed"
+
+// reasonRefused is the close reason of a connection that its engine refused.
+const reasonRefused = "refused by the CSMS"
 
 // wrapLink wraps the error of a port.
 const wrapLink = "link: %w"
@@ -226,7 +233,9 @@ func (s *Server) Remove(ctx context.Context, stationID string) (err error) {
 	case err != nil:
 		return err
 	default:
-		err = s.shut(ctx, conn, reasonRemoved)
+		err = s.shut(
+			ctx, conn, Closure{Code: closeNormal, Reason: reasonRemoved},
+		)
 		if err != nil {
 			return err
 		}
@@ -433,6 +442,12 @@ func (s *Server) frame(ctx context.Context, conn Conn, frame Frame) error {
 	}
 
 	err = s.Engines[conn.Subprotocol].Frame(ctx, conn, frame)
+	if errors.Is(err, ErrRefused) {
+		return s.shut(
+			ctx, conn, Closure{Code: closePolicy, Reason: reasonRefused},
+		)
+	}
+
 	if err != nil {
 		return fmt.Errorf("link: frame %s: %w", conn.Subprotocol, err)
 	}
@@ -582,17 +597,19 @@ func (s *Server) replace(ctx context.Context, old Link) error {
 		return nil
 	}
 
-	return s.shut(ctx, old.Conn, reasonReplaced)
+	return s.shut(
+		ctx, old.Conn, Closure{Code: closeNormal, Reason: reasonReplaced},
+	)
 }
 
 // shut closes the socket of conn and ends its session.
-func (s *Server) shut(ctx context.Context, conn Conn, reason string) error {
-	err := s.publish(ctx, conn, closeBody(closeNormal, reason))
+func (s *Server) shut(ctx context.Context, conn Conn, closure Closure) error {
+	err := s.publish(ctx, conn, closeBody(uint32(closure.Code), closure.Reason))
 	if err != nil {
 		return err
 	}
 
-	return s.end(ctx, conn, Closure{Code: closeNormal, Reason: reason})
+	return s.end(ctx, conn, closure)
 }
 
 // end ends the session of conn in the engine and marks conn closed. The

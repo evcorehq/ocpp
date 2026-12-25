@@ -126,7 +126,10 @@ gateway needs `OCPP_STATION_CA_FILE`. `CreateStation` or
 `SetCertificateSubject` gives the serial number of the station and the name of
 the organization that owns it. The core refuses with HTTP 401 a certificate
 whose commonName is not that serial number or whose organizationName is not
-that name (A00.FR.404 and A00.FR.405).
+that name (A00.FR.404 and A00.FR.405). An OCPP 2.0.1 station that sends
+another `serialNumber` in its BootNotificationRequest gets the CALLERROR
+`SecurityError`, and the core closes its connection (Part 2, B01.FR.11 and
+B01.FR.12).
 
 The same address serves the APIs in three forms:
 

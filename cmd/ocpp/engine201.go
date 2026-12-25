@@ -70,7 +70,9 @@ func newServices201(config coreConfig, server *link.Server) *services201 {
 	runner := session.New(session.Config{
 		Store:  config.Sessions,
 		Sender: sender201{server: server},
-		Handle: handle201(ports.Store, ports.Decider),
+		Handle: checkingSerialNumber(
+			config.Stations, handle201(ports.Store, ports.Decider),
+		),
 		Sending: bothSending(
 			credentials.Sending(changes),
 			dispatcher201(ports.Store, ports.Decider, nil).Sending,
