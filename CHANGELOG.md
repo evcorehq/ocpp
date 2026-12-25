@@ -25,6 +25,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- `compose.yaml` starts the gateway with TLS only (ADR 0034). The first start
+  makes a root certificate and a certificate for `GATEWAY_HOST`.
+  `GATEWAY_TLS_DIR` names a directory with files of your own.
 - DeleteStation is a soft delete (ADR 0033): the transactions, the meter values
   and the events of the station stay, under a random pseudonym and without
   personal data. Migration `0006_station_deleted`.

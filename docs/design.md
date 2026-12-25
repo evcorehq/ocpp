@@ -334,8 +334,8 @@ program reads its settings from these environment variables.
 | API listener address                 | `OCPP_API_LISTEN_ADDRESS`     | Core    | No       | gRPC, REST and MCP for the CSMS. Default: `:8080`.                                                                          |
 | Decider address                      | `OCPP_DECIDER_ADDRESS`        | Core    | No       | The Decider service of the CSMS. Empty: the engine sends the spec fallback.                                                 |
 | Station listener address             | `OCPP_STATION_LISTEN_ADDRESS` | Gateway | No       | Where stations connect. Default: `:9000`.                                                                                   |
-| TLS certificate                      | `OCPP_TLS_CERT_FILE`          | Gateway | No       | With the key, turns on wss, for security profiles 2 and 3.                                                                  |
-| TLS key                              | `OCPP_TLS_KEY_FILE`           | Gateway | No       | The key of the TLS certificate.                                                                                             |
+| TLS certificate                      | `OCPP_TLS_CERT_FILE`          | Gateway | Yes      | The gateway serves TLS only (ADR 0034). May hold an RSA and an ECDSA certificate.                                           |
+| TLS key                              | `OCPP_TLS_KEY_FILE`           | Gateway | Yes      | The key of the TLS certificate.                                                                                             |
 | Trusted CA certificates for stations | `OCPP_STATION_CA_FILE`        | Gateway | No       | Turns on security profile 3 (client certificates). The file may hold more than one CA, for migrations.                      |
 | Gateway node id                      | `OCPP_GATEWAY_ID`             | Gateway | No       | The name of this gateway node on the queue, sent as `gateway_id` in every gateway contract message. Default: the host name. |
 | Log level                            | `OCPP_LOG_LEVEL`              | Both    | No       | Operations only.                                                                                                            |
@@ -343,7 +343,8 @@ program reads its settings from these environment variables.
 
 `OCPP_GATEWAY_ID` comes from the gateway program (ocpp-gateway#2).
 [ADR 0028](adr/0028-gateway-node-id-setting.md) adds it to the closed list of
-ADR 0022.
+ADR 0022, and [ADR 0034](adr/0034-gateway-serves-tls-only.md) makes the two TLS
+files required.
 
 Values that the spec leaves to the CSMS are not settings. The heartbeat interval
 and the retry interval of BootNotification come from the Decider's answer. The
