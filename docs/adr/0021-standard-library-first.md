@@ -25,6 +25,7 @@ Allowed today:
 - pgx, behind database/sql ([ADR 0020](0020-sqlc-and-migrations.md)).
 - golang-migrate, to run the migrations ([ADR 0031](0031-golang-migrate.md)).
 - The official MCP SDK, to serve MCP ([ADR 0032](0032-mcp-go-sdk.md)).
+- OpenTelemetry, for traces, metrics and logs ([ADR 0037](0037-opentelemetry.md)).
 - A NATS or Kafka client, only inside its own queue adapter package
   ([ADR 0011](0011-gateway-contract-over-queue.md)).
 - testcontainers-go, in test files only, through
