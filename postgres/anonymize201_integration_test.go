@@ -69,13 +69,13 @@ func TestStations_DeleteAnonymizes201(t *testing.T) {
 	check(t, stations.Delete(ctx, identity))
 
 	for table, want := range map[string]int{
-		"station_state":         oneRow,
-		"connector_status":      len("012"),
-		"connector_meter_value": len("012"),
-		"transaction":           len("123"),
-		"transaction_event":     len("013"),
-		"device_variable":       noRows,
-		eventTable:              len(personalMessages201()),
+		stateTable:          oneRow,
+		statusTable:         len("012"),
+		valueTable:          len("012"),
+		transactionTable:    len("123"),
+		"transaction_event": len("013"),
+		"device_variable":   noRows,
+		eventTable:          len(personalMessages201()),
 	} {
 		if got := len(rowsOf(t, database, table)); got != want {
 			t.Errorf("%s has %d rows, want %d", table, got, want)

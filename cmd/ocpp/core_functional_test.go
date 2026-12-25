@@ -111,6 +111,7 @@ func newMemoryCore(end queue.Core) *core {
 		Sessions: new(ocppcore.MemoryStore),
 		OCPP16:   config16{Store: store, Events: store, Decider: nil},
 		OCPP201:  memoryConfig201(),
+		OCPP21:   memoryConfig21(),
 		Logger:   slog.New(slog.DiscardHandler),
 	})
 }
@@ -310,7 +311,7 @@ func TestCore_AnswersBootNotification(t *testing.T) {
 	fix.frame(t, bootCall)
 
 	got := fix.sent(t)
-	if !strings.HasPrefix(got, `[3,"boot-1",{`) {
+	if !strings.HasPrefix(got, bootAnswered) {
 		t.Errorf("sent %s, want the CALLRESULT of boot-1", got)
 	}
 }

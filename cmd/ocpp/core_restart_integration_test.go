@@ -80,7 +80,7 @@ func TestCore_RestartKeepsConnection(t *testing.T) {
 
 // noCSMS returns the Deciders of a core without a CSMS.
 func noCSMS() deciders {
-	return deciders{ocpp16: nil, ocpp201: nil}
+	return deciders{ocpp16: nil, ocpp201: nil, ocpp21: nil}
 }
 
 // prepare makes the tables of the core, and the station.
@@ -193,6 +193,7 @@ func TestCore_RestartKeepsTransaction(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 	csms := deciders{
 		ocpp16: acceptStart{Decider: nil}, ocpp201: nil,
+		ocpp21: nil,
 	}
 
 	prepare(t, database)

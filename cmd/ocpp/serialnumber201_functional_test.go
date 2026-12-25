@@ -123,9 +123,9 @@ func TestCore201_KeepsConnection(t *testing.T) {
 
 	tests := map[string]struct{ call, want string }{
 		"same serial number": {
-			call: bootWithSerial(certifiedSerial), want: `[3,"boot-1",{`,
+			call: bootWithSerial(certifiedSerial), want: bootAnswered,
 		},
-		"no serial number": {call: bootCall201, want: `[3,"boot-1",{`},
+		"no serial number": {call: bootCall201, want: bootAnswered},
 		"bad payload": {
 			call: `[2,"boot-1","BootNotification",{}]`, want: `[4,"boot-1",`,
 		},

@@ -334,8 +334,8 @@ version prefix.
 | `connector_meter_value`   | The newest meter value of each connector outside a transaction         |
 | `transaction`             | The transactions: start, answer and stop                               |
 | `transaction_meter_value` | The meter values of each transaction                                   |
-| `transaction_event`       | The Updated events of each OCPP 2.0.1 transaction                      |
-| `device_variable`         | The device model that each OCPP 2.0.1 station reported                 |
+| `transaction_event`       | The Updated events of each OCPP 2.0.1 and 2.1 transaction              |
+| `device_variable`         | The device model that each OCPP 2.0.1 and 2.1 station reported         |
 | `event`                   | The outbox: the events of the Events API, in order                     |
 
 ### Station credentials

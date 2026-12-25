@@ -33,6 +33,7 @@ const (
 	heartbeatCall201 = `[2,"hb-1","Heartbeat",{}]`
 	nextHeartbeat201 = `[2,"hb-2","Heartbeat",{}]`
 	triggerRequest   = "TriggerMessage"
+	bootAnswered     = `[3,"boot-1",{`
 )
 
 // memoryStore201 keeps the OCPP 2.0.1 state and events in memory.
@@ -80,7 +81,7 @@ func TestCore201_AnswersBootNotification(t *testing.T) {
 	fix.frame(t, bootCall201)
 
 	got := fix.sent(t)
-	if !strings.HasPrefix(got, `[3,"boot-1",{`) ||
+	if !strings.HasPrefix(got, bootAnswered) ||
 		!strings.Contains(got, `"status":"Pending"`) {
 		t.Errorf("sent %s, want Pending for boot-1", got)
 	}
@@ -229,7 +230,7 @@ func TestCore201_DropsMalformedFrame(t *testing.T) {
 	fix.frame(t, malformed)
 	fix.frame(t, bootCall201)
 
-	if got := fix.sent(t); !strings.HasPrefix(got, `[3,"boot-1",{`) {
+	if got := fix.sent(t); !strings.HasPrefix(got, bootAnswered) {
 		t.Errorf("sent %s, want the BootNotification answer", got)
 	}
 }

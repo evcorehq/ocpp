@@ -1,4 +1,3 @@
-//nolint:dupl // each OCPP version has its own Go types.
 package postgres
 
 import (

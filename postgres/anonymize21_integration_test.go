@@ -1,0 +1,86 @@
+//go:build !unit && !functional
+
+package postgres_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"testing"
+
+	"github.com/evcorehq/ocpp/postgres"
+	"github.com/evcorehq/ocpp/registry"
+	domain "github.com/evcorehq/ocpp21/events"
+	"github.com/evcorehq/ocpp21j"
+	"github.com/evcorehq/testkit/testdb"
+)
+
+// personalMessages21 returns OCPP 2.1 requests that hold every kind of
+// personal data that an event keeps.
+func personalMessages21() map[ocpp21j.Action]string {
+	return map[ocpp21j.Action]string{
+		ocpp21j.ActionBootNotification: bootRequest21,
+		ocpp21j.ActionTransactionEvent: `{"eventType":"Ended","seqNo":9,
+			"timestamp":"2026-12-25T10:00:00Z","triggerReason":"Trigger",
+			"transactionInfo":{"transactionId":"T1"},
+			"idToken":{"idToken":"DRIVER-7","type":"Central",
+			"additionalInfo":[{"additionalIdToken":"FLEET-9","type":"f"}]},
+			"meterValue":[{"timestamp":"2026-12-25T10:00:00Z",
+			"sampledValue":[{"value":9,"signedMeterValue":{
+			"signedMeterData":"secret","signingMethod":"","publicKey":"secret",
+			"encodingMethod":"x"}}]}]}`,
+		ocpp21j.ActionNotifyReport: fmt.Sprintf(reportRequest21,
+			fmt.Sprintf(variable21, "SecurityCtrlr", "Identity", "secret")),
+		ocpp21j.ActionSecurityEventNotification: `{"type":"Tampering",
+			"timestamp":"2026-12-25T10:00:00Z","techInfo":"secret"}`,
+		ocpp21j.ActionNotifyCustomerInformation: `{"data":"secret",
+			"seqNo":0,"generatedAt":"2026-12-25T10:00:00Z","requestId":1}`,
+	}
+}
+
+// Delete takes the personal data out of what a station of OCPP 2.1
+// reported too, and removes its device model.
+func TestStations_DeleteAnonymizes21(t *testing.T) {
+	t.Parallel()
+
+	ctx, database := t.Context(), testdb.Pool(t)
+	kept, stations := postgres.NewStore21(database),
+		postgres.NewStations(database)
+
+	check(t, stations.Create(ctx, registry.New(identity)))
+	fill21(t, kept)
+
+	for action, request := range personalMessages21() {
+		record := connected21(t)
+		record.Event = domain.MessageReceived{
+			Action: action, Request: json.RawMessage(request),
+			Response: json.RawMessage(`{}`),
+		}
+
+		if action == ocpp21j.ActionBootNotification {
+			record.Event = domain.MessageReceived{
+				Action: action, Request: json.RawMessage(request),
+				Response: json.RawMessage(bootConf),
+			}
+		}
+
+		check(t, kept.SaveEvents(ctx, record))
+	}
+
+	check(t, stations.Delete(ctx, identity))
+
+	for table, want := range map[string]int{
+		stateTable:          oneRow,
+		statusTable:         len("012"),
+		valueTable:          len("012"),
+		transactionTable:    len("123"),
+		"transaction_event": len("013"),
+		"device_variable":   noRows,
+		eventTable:          len(personalMessages21()),
+	} {
+		if got := len(rowsOf(t, database, table)); got != want {
+			t.Errorf("%s has %d rows, want %d", table, got, want)
+		}
+
+		wantNoSecrets(t, database, table)
+	}
+}

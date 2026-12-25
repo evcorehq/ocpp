@@ -3,7 +3,7 @@
 // It reads its settings from environment variables (package settings;
 // docs/design.md lists them all) and runs the database migrations: its own
 // and those of the queue (ADR 0030 section 7). Then it takes the gateway
-// contract from the queue, runs the engines of OCPP 1.6 and OCPP 2.0.1
+// contract from the queue, runs the engines of OCPP 1.6, 2.0.1 and 2.1
 // behind it, and serves the Administration service, the Command, Data and
 // Events services of each version and the gRPC health service on the API
 // address. The same address
@@ -45,7 +45,10 @@ import (
 	client16 "github.com/evcorehq/ocpp16/grpc/decider"
 	decider201 "github.com/evcorehq/ocpp201/decider"
 	client201 "github.com/evcorehq/ocpp201/grpc/decider"
+	decider21 "github.com/evcorehq/ocpp21/decider"
+	client21 "github.com/evcorehq/ocpp21/grpc/decider"
 	deciderpb201 "github.com/evcorehq/ocppapi/ocpp201/decider"
+	deciderpb21 "github.com/evcorehq/ocppapi/ocpp21/decider"
 	_ "github.com/jackc/pgx/v5/stdlib" // PostgreSQL driver (ADR 0020)
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -155,6 +158,11 @@ func newDatabaseCore(
 			Events:  postgres.NewEventLog201(database),
 			Decider: csms.ocpp201,
 		},
+		OCPP21: config21{
+			Store:   postgres.NewStore21(database),
+			Events:  postgres.NewEventLog21(database),
+			Decider: csms.ocpp21,
+		},
 		Logger: logger,
 	})
 }
@@ -179,6 +187,7 @@ func migrateAll(ctx context.Context, database *sql.DB) error {
 type deciders struct {
 	ocpp16  decider16.Decider
 	ocpp201 decider201.Decider
+	ocpp21  decider21.Decider
 }
 
 // dialDecider returns the Decider clients of the CSMS at address, or no
@@ -190,7 +199,7 @@ type deciders struct {
 // certificate setting comes in M2.
 func dialDecider(address string) (deciders, func() error, error) {
 	if address == "" {
-		none := deciders{ocpp16: nil, ocpp201: nil}
+		none := deciders{ocpp16: nil, ocpp201: nil, ocpp21: nil}
 
 		return none, func() error { return nil }, nil
 	}
@@ -207,6 +216,9 @@ func dialDecider(address string) (deciders, func() error, error) {
 		ocpp16: client16.NewClient(conn, time.Now),
 		ocpp201: client201.NewClient(
 			deciderpb201.NewDeciderServiceClient(conn),
+		),
+		ocpp21: client21.NewClient(
+			deciderpb21.NewDeciderServiceClient(conn),
 		),
 	}, conn.Close, nil
 }

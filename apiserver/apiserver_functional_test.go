@@ -507,6 +507,8 @@ func TestServer_ListsTools(t *testing.T) {
 		"ocpp16_Reset":               false,
 		"ocpp201_Reset":              false,
 		"ocpp201_GetChargingStation": true,
+		"ocpp21_Reset":               false,
+		"ocpp21_GetChargingStation":  true,
 	} {
 		got, listed := readOnly[name]
 		if !listed || got != want {

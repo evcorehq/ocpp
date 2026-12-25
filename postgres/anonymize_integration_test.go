@@ -25,8 +25,14 @@ const (
 	secret = "secret"
 )
 
-// eventTable is the table of the events.
-const eventTable = "event"
+// The tables with the history of a station.
+const (
+	eventTable       = "event"
+	stateTable       = "station_state"
+	statusTable      = "connector_status"
+	valueTable       = "connector_meter_value"
+	transactionTable = "transaction"
+)
 
 const (
 	// manyEvents is more than two batches of Delete.
@@ -209,8 +215,8 @@ func TestStations_DeleteAnonymizes(t *testing.T) {
 	database, store := personalStation(t)
 
 	history := []string{
-		"station", "station_state", "connector_status",
-		"connector_meter_value", "transaction", "transaction_meter_value",
+		"station", stateTable, statusTable,
+		valueTable, transactionTable, "transaction_meter_value",
 		eventTable,
 	}
 	live := []string{
