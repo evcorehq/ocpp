@@ -31,6 +31,12 @@ const (
 	driverName = "pgx5"
 )
 
+// oneStep applies one migration.
+const oneStep = 1
+
+// applyFailed is the format of the error of a migration.
+const applyFailed = "apply: %w"
+
 // errNotPgx reports a database opened with another driver than pgx.
 var errNotPgx = errors.New("the database driver is not pgx")
 
@@ -95,24 +101,33 @@ func migrateSource(
 	return errors.Join(err, sourceErr, databaseErr)
 }
 
-// run applies the missing migrations and stops between two of them when
-// ctx ends.
+// run applies the missing migrations one at a time, and stops between two of
+// them when ctx ends. The GracefulStop of golang-migrate does the same, but
+// it has a data race.
 func run(ctx context.Context, runner *migrate.Migrate) error {
 	runner.LockTimeout = lockTimeout
 
-	// GracefulStop has room for one value, so the send never blocks.
-	stop := context.AfterFunc(ctx, func() { runner.GracefulStop <- true })
-	defer stop()
+	for ctx.Err() == nil {
+		err := runner.Steps(oneStep)
+		if errors.Is(err, fs.ErrNotExist) {
+			return finish(runner)
+		}
 
-	err := runner.Up()
-	if err != nil && !errors.Is(err, migrate.ErrNoChange) {
-		return fmt.Errorf("apply: %w", err)
+		if err != nil {
+			return fmt.Errorf(applyFailed, err)
+		}
 	}
 
-	// A run that GracefulStop ended returns no error.
-	err = ctx.Err()
-	if err != nil {
-		return fmt.Errorf("stopped: %w", err)
+	return fmt.Errorf("stopped: %w", ctx.Err())
+}
+
+// finish ends a run that found no next migration. Up tells a database that
+// is up to date from one whose version has no file, which a newer core
+// migrated.
+func finish(runner *migrate.Migrate) error {
+	err := runner.Up()
+	if err != nil && !errors.Is(err, migrate.ErrNoChange) {
+		return fmt.Errorf(applyFailed, err)
 	}
 
 	return nil
