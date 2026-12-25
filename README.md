@@ -50,8 +50,8 @@ alone, by any project.
 The core program reads its settings from environment variables. The only
 required one is the database URL. On start it runs its migrations and
 those of the queue. Then it takes the gateway contract from the queue, runs
-the OCPP 1.6 engine, and serves the Administration API, the OCPP 1.6 Command
-and Events services and the gRPC health service on `:8080`. It opens no
+the OCPP 1.6 engine, and serves the Administration API, the OCPP 1.6 Command,
+Data and Events services and the gRPC health service on `:8080`. It opens no
 websocket: the gateway does.
 
 ```sh
@@ -74,7 +74,7 @@ connection and the OCPP-J session of each station, what each station reported,
 and the transactions. So a core that restarts still knows its stations, can
 send them a command at once, and can stop a transaction that another core
 started. A CSMS that follows the Events API goes on after the last event it
-handled.
+handled, and one that wants the last known state reads it from the Data API.
 
 A station must exist before it can connect. The CSMS creates it with
 `CreateStation` of the
@@ -96,7 +96,7 @@ The API has no client authentication: keep `:8080` on a private network.
 
 | Package | What it holds |
 | --- | --- |
-| [`cmd/ocpp`](cmd/ocpp) | The core program: reads the settings, runs the migrations, composes the gateway link, the OCPP 1.6 engine and the API services (Administration, Command and Events) |
+| [`cmd/ocpp`](cmd/ocpp) | The core program: reads the settings, runs the migrations, composes the gateway link, the OCPP 1.6 engine and the API services (Administration, Command, Data and Events) |
 | [`admin`](admin) | The Administration API: the stations that may connect, their password and their security profile |
 | [`settings`](settings) | The core settings, read from `OCPP_*` environment variables |
 | [`migrations`](migrations) | The SQL migrations of the shared data model of every OCPP version, and `Up`, which applies them |
@@ -114,7 +114,7 @@ modules:
 | [github.com/jackc/pgx/v5](https://github.com/jackc/pgx) | The PostgreSQL driver, used only through `database/sql` (ADR 0020). Only `cmd/ocpp` and tests import it. |
 | [github.com/golang-migrate/migrate/v4](https://github.com/golang-migrate/migrate) | Runs the SQL migrations on start ([ADR 0031](docs/adr/0031-golang-migrate.md)). The standard library has no migration tool; this one replaced 400 lines of our own, and its command line tool repairs a failed migration. It adds one more module, `jackc/pgerrcode`. Only `internal/migrate` imports it. |
 | [github.com/evcorehq/ocppapi](https://github.com/evcorehq/ocppapi) | The gateway contract and the API protos, with their generated Go code (ADR 0011, ADR 0014). It brings in [google.golang.org/protobuf](https://pkg.go.dev/google.golang.org/protobuf). |
-| [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: `session`, `credentials`, `dispatch`, `memstore` and the gRPC adapters `grpc/command` and `grpc/decider`, with [ocpp16j](https://github.com/evcorehq/ocpp16j) for the CALL type of the Command adapter. Only `cmd/ocpp` imports them. |
+| [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: `session`, `credentials`, `dispatch`, `memstore` and the gRPC adapters `grpc/command`, `grpc/data`, `grpc/events` and `grpc/decider`, with [ocpp16j](https://github.com/evcorehq/ocpp16j) for the CALL type of the Command adapter. Only `cmd/ocpp` imports them. |
 | [github.com/evcorehq/ocppcore](https://github.com/evcorehq/ocppcore) | The OCPP-J session and its store port, which `postgres` implements. |
 | [github.com/evcorehq/ocppsecurity](https://github.com/evcorehq/ocppsecurity) | The passwords, their salted hash and the security profiles of the OCPP 1.6 Security Whitepaper. |
 | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | The API server, the Decider client and the health service (ADR 0014). |

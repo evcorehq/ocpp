@@ -249,8 +249,9 @@ ubiquitous language is the spec's own words
 - The write side takes the station's messages and the Command API, loads an
   aggregate, applies the spec rules and saves it with its events through the
   outbox.
-- The read side serves the Data API and the Administration lists from read
-  models built from those events.
+- The read side serves the Data API and the Administration lists. Proposal: its
+  read models are the tables that the write side saves with the events, because
+  they already hold what the stations reported.
 - CQRS here is not event sourcing. State is stored as tables.
 
 Proposal: the aggregates are the station, named in each spec's words (Charge

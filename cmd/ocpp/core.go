@@ -17,11 +17,13 @@ import (
 	"github.com/evcorehq/ocpp16/dispatch"
 	domain "github.com/evcorehq/ocpp16/events"
 	"github.com/evcorehq/ocpp16/grpc/command"
+	"github.com/evcorehq/ocpp16/grpc/data"
 	"github.com/evcorehq/ocpp16/grpc/events"
 	"github.com/evcorehq/ocpp16/session"
 	"github.com/evcorehq/ocpp16j"
 	adminpb "github.com/evcorehq/ocppapi/admin"
 	commandpb "github.com/evcorehq/ocppapi/ocpp16/command"
+	datapb "github.com/evcorehq/ocppapi/ocpp16/data"
 	eventspb "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppcore"
 	"google.golang.org/grpc"
@@ -56,16 +58,20 @@ type core struct {
 	caller *credentials.Caller
 	admin  *admin.Server
 	events events.Log
+	// data reads what the stations of OCPP 1.6 reported.
+	data   data.Reader
 	health *health.Server
 	// stopped is closed when serve ends, and ends the event streams.
 	stopped chan struct{}
 	logger  *slog.Logger
 }
 
-// store16 is the store of the OCPP 1.6 engine and of the events of its
-// connections.
+// store16 is the store of the OCPP 1.6 engine, of the Data API and of the
+// events of its connections.
 type store16 interface {
 	dispatch.Store
+	// Reader reads the same state for the Data API.
+	data.Reader
 	// SaveConnectionEvent saves the event of a connection that opened or
 	// closed, once for each connection.
 	SaveConnectionEvent(
@@ -133,6 +139,7 @@ func newCore(config coreConfig) *core {
 			Routes: config.Routes, server: server,
 		}),
 		events:  config.Events16,
+		data:    config.Store16,
 		health:  health.NewServer(),
 		stopped: make(chan struct{}),
 		logger:  config.Logger,
@@ -140,13 +147,14 @@ func newCore(config coreConfig) *core {
 }
 
 // register adds the API services of the core to server: the Administration
-// service, the OCPP 1.6 Command and Events services and the gRPC health
-// service.
+// service, the OCPP 1.6 Command, Data and Events services and the gRPC
+// health service.
 func (c *core) register(server *grpc.Server) {
 	adminpb.RegisterAdministrationServiceServer(server, c.admin)
 	commandpb.RegisterCommandServiceServer(
 		server, command.NewServer(caller16{sender: c.caller}),
 	)
+	datapb.RegisterDataServiceServer(server, data.NewServer(c.data))
 	eventspb.RegisterEventsServiceServer(server, events.NewServer(
 		openLog{Log: c.events, stopped: c.stopped},
 	))

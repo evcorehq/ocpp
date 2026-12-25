@@ -25,6 +25,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Serve the Data API of OCPP 1.6 from PostgreSQL: what each Charge Point
+  reported last, and its transactions. `postgres.Store16` has the new method
+  `Transactions`.
 - Serve the Administration API: new package `admin`. It creates, lists and
   deletes stations and sets their password and security profile. Migration
   `0005_station_credentials` stores them, the password as a salted hash.

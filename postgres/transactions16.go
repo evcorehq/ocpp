@@ -81,6 +81,51 @@ func (s *Store16) Transaction(
 	return withStop(loaded, row.StopRequest)
 }
 
+// Transactions implements the Reader of the Data API: the transactions of
+// chargePoint below the transactionId before, the highest first, without
+// their meter values.
+func (s *Store16) Transactions(
+	ctx context.Context,
+	chargePoint chargepoint.Identity,
+	before *types.Integer,
+	limit int,
+) ([]transaction.Transaction, error) {
+	var bound string
+	if before != nil {
+		bound = before.String()
+	}
+
+	rows, err := gen.New(s.database).ListTransactions(
+		ctx, gen.ListTransactionsParams{
+			Identity:    string(chargePoint),
+			Subprotocol: session.Subprotocol,
+			Before:      bound,
+			MaxCount:    int32(limit), //nolint:gosec // a page size
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: list transactions: %w", err)
+	}
+
+	var found []transaction.Transaction
+
+	for _, row := range rows {
+		started, err := startedTransaction(gen.GetTransactionRow(row))
+		if err != nil {
+			return nil, err
+		}
+
+		loaded, err := withStop(started, row.StopRequest)
+		if err != nil {
+			return nil, err
+		}
+
+		found = append(found, loaded)
+	}
+
+	return found, nil
+}
+
 // SaveTransaction implements [store.Transactions]. The meter values of a
 // transaction only grow, so it adds the ones that are not stored yet.
 func (s *Store16) SaveTransaction(

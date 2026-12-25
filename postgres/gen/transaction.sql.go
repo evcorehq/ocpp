@@ -134,6 +134,70 @@ func (q *Queries) ListTransactionMeterValues(ctx context.Context, arg ListTransa
 	return items, nil
 }
 
+const listTransactions = `-- name: ListTransactions :many
+SELECT identity, start_request, start_response, stop_request
+FROM transaction
+WHERE identity_key = lower($1::text)
+    AND subprotocol = $2
+    AND (
+        $3::text = ''
+        OR (length(transaction_id), transaction_id COLLATE "C")
+            < (length($3::text), $3::text)
+    )
+ORDER BY length(transaction_id) DESC, transaction_id COLLATE "C" DESC
+LIMIT $4
+`
+
+type ListTransactionsParams struct {
+	Identity    string
+	Subprotocol string
+	Before      string
+	MaxCount    int32
+}
+
+type ListTransactionsRow struct {
+	Identity      string
+	StartRequest  json.RawMessage
+	StartResponse json.RawMessage
+	StopRequest   json.RawMessage
+}
+
+// The highest transactionId comes first. The ids of OCPP 1.6 are positive
+// integers, so the longer text is the higher id; a cast would fail on the
+// text ids of the other versions. An empty before sets no bound.
+func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]ListTransactionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTransactions,
+		arg.Identity,
+		arg.Subprotocol,
+		arg.Before,
+		arg.MaxCount,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTransactionsRow
+	for rows.Next() {
+		var i ListTransactionsRow
+		if err := rows.Scan(
+			&i.Identity,
+			&i.StartRequest,
+			&i.StartResponse,
+			&i.StopRequest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextTransactionId = `-- name: NextTransactionId :one
 SELECT nextval('transaction_id_seq')::integer
 `

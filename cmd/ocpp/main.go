@@ -4,8 +4,9 @@
 // docs/design.md lists them all) and runs the database migrations: its own
 // and those of the queue (ADR 0030 section 7). Then it takes the gateway
 // contract from the queue, runs the OCPP 1.6 engine behind it, and serves
-// the OCPP 1.6 Command service and the gRPC health service on the API
-// address. It opens no websocket. It stops on SIGINT or SIGTERM.
+// the Administration service, the OCPP 1.6 Command, Data and Events
+// services and the gRPC health service on the API address. It opens
+// no websocket. It stops on SIGINT or SIGTERM.
 //
 // The only required setting is the database URL:
 //
