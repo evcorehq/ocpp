@@ -88,6 +88,21 @@ ChangeConfiguration.req of `AuthorizationKey` or `SecurityProfile` changes the
 password or the profile when the station accepts it (OCPP 1.6 Security
 Whitepaper, A01 and A05).
 
+The same address serves the APIs in three forms:
+
+- gRPC, for the services of [ocppapi](https://github.com/evcorehq/ocppapi).
+- REST, under `/v1/`. The OpenAPI document is at `/openapi.json`.
+- [MCP](https://modelcontextprotocol.io), at `/mcp`, so that an AI agent can
+  operate the engine. Each operation of the Administration, Command and Data
+  APIs is one tool.
+
+```sh
+curl -X POST localhost:8080/v1/stations -d '{"stationId":"CP001"}'
+curl localhost:8080/v1/stations/CP001/ocpp16
+curl -X POST localhost:8080/v1/stations/CP001/ocpp16/Reset \
+    -d '{"type":"RESET_TYPE_SOFT"}'
+```
+
 The API has no client authentication: keep `:8080` on a private network.
 
 [docs/design.md](docs/design.md#settings) lists every setting.
@@ -98,6 +113,7 @@ The API has no client authentication: keep `:8080` on a private network.
 | --- | --- |
 | [`cmd/ocpp`](cmd/ocpp) | The core program: reads the settings, runs the migrations, composes the gateway link, the OCPP 1.6 engine and the API services (Administration, Command, Data and Events) |
 | [`admin`](admin) | The Administration API: the stations that may connect, their password and their security profile |
+| [`apiserver`](apiserver) | Serves the services of a gRPC server on one address as gRPC, REST and MCP |
 | [`settings`](settings) | The core settings, read from `OCPP_*` environment variables |
 | [`migrations`](migrations) | The SQL migrations of the shared data model of every OCPP version, and `Up`, which applies them |
 | [`postgres`](postgres) | The store ports of the core on PostgreSQL: the station registry, the connections and the OCPP-J sessions |
@@ -118,6 +134,8 @@ modules:
 | [github.com/evcorehq/ocppcore](https://github.com/evcorehq/ocppcore) | The OCPP-J session and its store port, which `postgres` implements. |
 | [github.com/evcorehq/ocppsecurity](https://github.com/evcorehq/ocppsecurity) | The passwords, their salted hash and the security profiles of the OCPP 1.6 Security Whitepaper. |
 | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | The API server, the Decider client and the health service (ADR 0014). |
+| [github.com/grpc-ecosystem/grpc-gateway/v2](https://github.com/grpc-ecosystem/grpc-gateway) | The REST form of the gRPC services (ADR 0014). Only `apiserver` imports it. |
+| [github.com/modelcontextprotocol/go-sdk](https://github.com/modelcontextprotocol/go-sdk) | The MCP server, for every version of the protocol ([ADR 0032](docs/adr/0032-mcp-go-sdk.md), Proposal). Only `apiserver` imports it. |
 | [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | Only its packages `queue`, `queue/memory` and `queue/postgres`: the queue port that the core and the gateway share (ADR 0030 section 7, Proposal). The core imports nothing else of the gateway. |
 | [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |
 

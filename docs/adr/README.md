@@ -37,3 +37,4 @@ Each record holds one decision of the engine as a whole.
 | [0029](0029-testcontainers-for-integration-tests.md) | testcontainers-go for integration tests                         | Accepted | 2026-12-20 |
 | [0030](0030-gateway-link-recovery-and-contract.md)   | The gateway link: contract, queue and recovery                  | Proposal | 2026-12-21 |
 | [0031](0031-golang-migrate.md)                        | golang-migrate runs the migrations                              | Accepted | 2026-12-25 |
+| [0032](0032-mcp-go-sdk.md)                            | The official Go SDK serves MCP                                  | Proposal | 2026-12-25 |

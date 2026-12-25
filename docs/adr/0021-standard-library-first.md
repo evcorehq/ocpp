@@ -24,6 +24,7 @@ Allowed today:
 - grpc-gateway, for REST ([ADR 0014](0014-apis-in-proto.md)).
 - pgx, behind database/sql ([ADR 0020](0020-sqlc-and-migrations.md)).
 - golang-migrate, to run the migrations ([ADR 0031](0031-golang-migrate.md)).
+- The official MCP SDK, to serve MCP ([ADR 0032](0032-mcp-go-sdk.md), Proposal).
 - A NATS or Kafka client, only inside its own queue adapter package
   ([ADR 0011](0011-gateway-contract-over-queue.md)).
 - testcontainers-go, in test files only, through

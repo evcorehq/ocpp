@@ -25,6 +25,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Serve REST and MCP on the API address, next to gRPC: REST under `/v1/`, the
+  OpenAPI document at `/openapi.json`, and an MCP server at `/mcp` with one
+  tool for each operation of the Administration, Command and Data APIs. The
+  new package `apiserver` holds the server.
 - Serve the Data API of OCPP 1.6 from PostgreSQL: what each Charge Point
   reported last, and its transactions. `postgres.Store16` has the new method
   `Transactions`.
