@@ -1,5 +1,6 @@
 # Adds the reference CSMS to compose.yaml, for a full demo:
 #
+#   export OCPP_API_TOKEN="$(openssl rand -hex 32)"
 #   docker compose -f compose.yaml -f compose.demo.yaml up --build
 #
 # The reference CSMS answers the business questions of the stations and has
@@ -13,11 +14,12 @@ services:
       OCPP_DECIDER_ADDRESS: "reference-csms:8082"
 
   reference-csms:
-    build: "https://github.com/evcorehq/reference-csms.git#d62e1af56dc7185e11cb3754330a8a62a5a94813"
+    build: "https://github.com/evcorehq/reference-csms.git#d71f844e371a9f1d4a0ba41bb91c506ac1d1e479"
     environment:
       OCPP_DATABASE_URL: "${OCPP_DATABASE_URL:-postgres://ocpp:ocpp@database:5432/ocpp?sslmode=disable}"
       OCPP_LOG_LEVEL: "${OCPP_LOG_LEVEL:-info}"
       OCPP_ENGINE_API_ADDRESS: "core:8080"
+      OCPP_ENGINE_API_TOKEN: "${OCPP_API_TOKEN}"
     depends_on:
       database:
         condition: service_healthy

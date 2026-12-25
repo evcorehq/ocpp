@@ -10,6 +10,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
+- The APIs need a token (ADR 0034). `OCPP_API_TOKEN` is required, and each
+  request sends it as `Authorization: Bearer <token>`, in gRPC, REST and MCP.
+  `apiserver.New` takes the token and a function that registers the services,
+  and makes the gRPC server itself.
 - The core refuses a station that is not in the registry: create it first,
   with the Administration API. `link.Server.AdmitUnknown` is gone.
 - `registry.Store` has `Stations`, `Create`, `Update` and `Delete` in place of
@@ -25,6 +29,8 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- `OCPP_API_TLS_CERT_FILE` and `OCPP_API_TLS_KEY_FILE` serve the APIs with TLS
+  (ADR 0034). `apiserver.TLSConfig` is the configuration of the listener.
 - DeleteStation is a soft delete (ADR 0033): the transactions, the meter values
   and the events of the station stay, under a random pseudonym and without
   personal data. Migration `0006_station_deleted`.

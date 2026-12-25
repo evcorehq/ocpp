@@ -2,13 +2,19 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/evcorehq/ocpp/settings"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
@@ -19,6 +25,12 @@ const healthTimeout = 3 * time.Second
 // localHost is the host the health check dials when the API listens on
 // every interface.
 const localHost = "localhost"
+
+// envAPICertFile is the setting with the certificate of the APIs.
+const envAPICertFile = "OCPP_API_TLS_CERT_FILE"
+
+// errNoCertificate reports a file without a PEM block.
+var errNoCertificate = errors.New("holds no PEM certificate")
 
 // errNotServing reports a core that answers but does not serve yet.
 var errNotServing = errors.New("core is not serving")
@@ -39,8 +51,15 @@ func healthcheck(
 		return err
 	}
 
+	certFile, _ := lookup(envAPICertFile)
+
+	security, err := localSecurity(certFile)
+	if err != nil {
+		return err
+	}
+
 	conn, err := grpc.NewClient(
-		target, grpc.WithTransportCredentials(insecure.NewCredentials()),
+		target, grpc.WithTransportCredentials(security),
 	)
 	if err != nil {
 		return fmt.Errorf("healthcheck: %w", err)
@@ -79,4 +98,56 @@ func dialTarget(listenAddress string) (string, error) {
 	}
 
 	return net.JoinHostPort(host, port), nil
+}
+
+// localSecurity returns the client side of an API with the certificate in
+// certFile, or without TLS when it is empty. The server must have exactly this
+// certificate, so its host name and its dates do not matter here: a health
+// check says whether the core serves.
+//
+//nolint:ireturn // the credentials depend on the settings.
+func localSecurity(certFile string) (credentials.TransportCredentials, error) {
+	if certFile == "" {
+		return insecure.NewCredentials(), nil
+	}
+
+	content, err := os.ReadFile(certFile) //nolint:gosec // a setting
+	if err != nil {
+		return nil, fmt.Errorf("healthcheck: API certificate: %w", err)
+	}
+
+	block, _ := pem.Decode(content)
+	if block == nil {
+		return nil, fmt.Errorf(
+			"healthcheck: %s: %w", certFile, errNoCertificate,
+		)
+	}
+
+	certificate, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return nil, fmt.Errorf("healthcheck: API certificate: %w", err)
+	}
+
+	config := new(tls.Config)
+	config.MinVersion = tls.VersionTLS12
+	config.RootCAs = x509.NewCertPool()
+	config.RootCAs.AddCert(certificate)
+	config.Time = func() time.Time { return certificate.NotBefore }
+	config.ServerName = hostOf(certificate)
+
+	return credentials.NewTLS(config), nil
+}
+
+// hostOf returns a name that certificate is valid for.
+func hostOf(certificate *x509.Certificate) string {
+	for _, name := range certificate.DNSNames {
+		// A certificate for *.example.com is valid for any.example.com.
+		return strings.ReplaceAll(name, "*", "any")
+	}
+
+	for _, address := range certificate.IPAddresses {
+		return address.String()
+	}
+
+	return ""
 }

@@ -1,12 +1,14 @@
 # The engine: one core, one gateway and their PostgreSQL 19 database.
 #
+#   export OCPP_API_TOKEN="$(openssl rand -hex 32)"
 #   docker compose up --build
 #
 # Stations connect to ws://<host>:9000/<station id>. The API of the core is
 # on localhost:8080, in gRPC, REST and MCP. Create a station before it
 # connects:
 #
-#   curl -X POST localhost:8080/v1/stations -d '{"stationId":"CP001"}'
+#   curl -X POST localhost:8080/v1/stations \
+#     -H "Authorization: Bearer $OCPP_API_TOKEN" -d '{"stationId":"CP001"}'
 #
 # No CSMS answers the business questions of the stations here, so the core
 # gives the fallback of the spec (ADR 0017). compose.demo.yaml adds the
@@ -39,12 +41,13 @@ services:
       start_period: 10s
     restart: unless-stopped
 
-  # The core runs the migrations when it starts. Its API has no client
-  # authentication, so it listens on this host only.
+  # The core runs the migrations when it starts. Its API has no TLS
+  # here, so it listens on this host only (ADR 0034).
   core:
     build: .
     environment:
       <<: *settings
+      OCPP_API_TOKEN: "${OCPP_API_TOKEN:?set it to a secret, for example the output of openssl rand -hex 32}"
       OCPP_DECIDER_ADDRESS: "${OCPP_DECIDER_ADDRESS:-}"
     depends_on:
       database:

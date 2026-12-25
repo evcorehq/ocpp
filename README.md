@@ -51,8 +51,10 @@ One compose file starts the core, a
 [gateway](https://github.com/evcorehq/ocpp-gateway) and PostgreSQL:
 
 ```sh
-docker compose up --build
-curl -X POST localhost:8080/v1/stations -d '{"stationId":"CP001"}'
+export OCPP_API_TOKEN="$(openssl rand -hex 32)"
+docker compose up --build --detach --wait
+curl -X POST localhost:8080/v1/stations \
+    -H "Authorization: Bearer $OCPP_API_TOKEN" -d '{"stationId":"CP001"}'
 ```
 
 The station then connects to `ws://<host>:9000/CP001`. Without a CSMS the core
@@ -68,15 +70,16 @@ The database keeps its data in a volume. `docker compose down -v` deletes it.
 
 ## Usage
 
-The core program reads its settings from environment variables. The only
-required one is the database URL. On start it runs its migrations and
-those of the queue. Then it takes the gateway contract from the queue, runs
-the OCPP 1.6 engine, and serves the Administration API, the OCPP 1.6 Command,
-Data and Events services and the gRPC health service on `:8080`. It opens no
-websocket: the gateway does.
+The core program reads its settings from environment variables. The required
+ones are the database URL and the API token. On start it runs its migrations
+and those of the queue. Then it takes the gateway contract from the queue,
+runs the OCPP 1.6 engine, and serves the Administration API, the OCPP 1.6
+Command, Data and Events services and the gRPC health service on `:8080`. It
+opens no websocket: the gateway does.
 
 ```sh
 go install github.com/evcorehq/ocpp/cmd/ocpp@latest
+export OCPP_API_TOKEN="$(openssl rand -hex 32)"
 OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp ocpp
 ```
 
@@ -84,7 +87,8 @@ Or with the container image, built from the `Dockerfile`:
 
 ```sh
 docker build -t ocpp .
-docker run -e OCPP_DATABASE_URL=postgres://ocpp@db:5432/ocpp ocpp
+docker run -e OCPP_API_TOKEN \
+    -e OCPP_DATABASE_URL=postgres://ocpp@db:5432/ocpp ocpp
 ```
 
 `ocpp healthcheck` exits 0 when the core on the same host serves. The image
@@ -117,14 +121,20 @@ The same address serves the APIs in three forms:
   operate the engine. Each operation of the Administration, Command and Data
   APIs is one tool.
 
+Every request needs the token of `OCPP_API_TOKEN`, except the gRPC health check:
+
 ```sh
-curl -X POST localhost:8080/v1/stations -d '{"stationId":"CP001"}'
-curl localhost:8080/v1/stations/CP001/ocpp16
-curl -X POST localhost:8080/v1/stations/CP001/ocpp16/Reset \
+auth="Authorization: Bearer $OCPP_API_TOKEN"
+curl -H "$auth" -X POST localhost:8080/v1/stations -d '{"stationId":"CP001"}'
+curl -H "$auth" localhost:8080/v1/stations/CP001/ocpp16
+curl -H "$auth" -X POST localhost:8080/v1/stations/CP001/ocpp16/Reset \
     -d '{"type":"RESET_TYPE_SOFT"}'
 ```
 
-The API has no client authentication: keep `:8080` on a private network.
+Set `OCPP_API_TLS_CERT_FILE` and `OCPP_API_TLS_KEY_FILE` to serve the API with
+TLS. Without them the token crosses the network in clear text, so the core logs
+a warning: keep `:8080` on this host or on a private network
+([ADR 0034](docs/adr/0034-api-token-over-tls.md)).
 
 [docs/design.md](docs/design.md#settings) lists every setting.
 

@@ -5,12 +5,21 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"database/sql"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -45,6 +54,12 @@ func lookupOf(values map[string]string) func(string) (string, bool) {
 var errNotPgx = errors.New("not a pgx connection")
 
 const (
+	// apiToken and apiHost are the token and the host name of the API.
+	apiToken = "0123456789abcdef0123456789abcdef"
+	apiHost  = "api.example.com"
+	// ownerOnly is the mode of a file that only its owner reads.
+	ownerOnly = 0o600
+
 	coreReady   = "core ready"
 	coreStopped = "core stopped"
 )
@@ -127,11 +142,64 @@ func (w *readyWriter) String() string {
 	return w.logs.String()
 }
 
-// createStation creates a station over REST, on the address that the core
-// logged when it was ready.
-func createStation(t *testing.T, logs string) {
+// writePEM writes one PEM block to a new file and returns its name.
+func writePEM(t *testing.T, kind string, content []byte) string {
 	t.Helper()
 
+	name := filepath.Join(t.TempDir(), "file.pem")
+	block := &pem.Block{Type: kind, Headers: nil, Bytes: content}
+
+	err := os.WriteFile(name, pem.EncodeToMemory(block), ownerOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return name
+}
+
+// apiCertificate makes a certificate for the host api.example.com. It returns
+// the certificate and the settings with its two files.
+func apiCertificate(
+	t *testing.T,
+) (*x509.Certificate, map[string]string) {
+	t.Helper()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	template := new(x509.Certificate)
+	template.SerialNumber = big.NewInt(oneResult)
+	template.NotBefore = time.Now().Add(-time.Hour)
+	template.NotAfter = time.Now().Add(time.Hour)
+	template.DNSNames = []string{apiHost}
+
+	encoded, err := x509.CreateCertificate(
+		rand.Reader, template, template, key.Public(), key,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	certificate, err := x509.ParseCertificate(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	secret, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return certificate, map[string]string{
+		envAPICertFile:          writePEM(t, "CERTIFICATE", encoded),
+		"OCPP_API_TLS_KEY_FILE": writePEM(t, "PRIVATE KEY", secret),
+	}
+}
+
+// apiAddress returns the address that the core logged when it was ready.
+func apiAddress(logs string) string {
 	const (
 		before = `"api_listen_address":"`
 		after  = `"`
@@ -140,15 +208,36 @@ func createStation(t *testing.T, logs string) {
 	_, address, _ := strings.Cut(logs, before)
 	address, _, _ = strings.Cut(address, after)
 
+	return address
+}
+
+// createStation creates a station over REST with TLS, on the address of the
+// API.
+func createStation(
+	t *testing.T, address string, certificate *x509.Certificate,
+) {
+	t.Helper()
+
+	transport := new(http.Transport)
+	transport.TLSClientConfig = new(tls.Config)
+	transport.TLSClientConfig.ServerName = apiHost
+	transport.TLSClientConfig.RootCAs = x509.NewCertPool()
+	transport.TLSClientConfig.RootCAs.AddCert(certificate)
+
+	client := new(http.Client)
+	client.Transport = transport
+
 	request, err := http.NewRequestWithContext(
-		t.Context(), http.MethodPost, "http://"+address+"/v1/stations",
+		t.Context(), http.MethodPost, "https://"+address+"/v1/stations",
 		strings.NewReader(`{"stationId":"CP001"}`),
 	)
 	if err != nil {
 		t.Fatalf("NewRequest: %v", err)
 	}
 
-	answer, err := new(http.Client).Do(request)
+	request.Header.Set("Authorization", "Bearer "+apiToken)
+
+	answer, err := client.Do(request)
 	if err != nil {
 		t.Fatalf("CreateStation: %v", err)
 	}
@@ -177,12 +266,12 @@ func TestRun_PostgreSQL(t *testing.T) {
 	}
 	done := make(chan error, oneResult)
 
-	go func() {
-		done <- run(ctx, lookupOf(map[string]string{
-			databaseURLSetting: address,
-			apiAddressSetting:  "127.0.0.1:0",
-		}), logs)
-	}()
+	certificate, config := apiCertificate(t)
+	config[databaseURLSetting] = address
+	config[apiAddressSetting] = "127.0.0.1:0"
+	config["OCPP_API_TOKEN"] = apiToken
+
+	go func() { done <- run(ctx, lookupOf(config), logs) }()
 
 	select {
 	case <-logs.ready:
@@ -192,10 +281,20 @@ func TestRun_PostgreSQL(t *testing.T) {
 		t.Fatalf("core not ready after %v; logs %q", startTimeout, logs)
 	}
 
-	createStation(t, logs.String())
+	listening := apiAddress(logs.String())
+	createStation(t, listening, certificate)
+
+	err := healthcheck(ctx, lookupOf(map[string]string{
+		apiAddressSetting: listening,
+		envAPICertFile:    config[envAPICertFile],
+	}))
+	if err != nil {
+		t.Error(err)
+	}
+
 	cancel()
 
-	err := <-done
+	err = <-done
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}

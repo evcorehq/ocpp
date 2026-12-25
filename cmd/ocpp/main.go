@@ -9,9 +9,11 @@
 // serves these APIs as REST and as MCP tools (package apiserver). It opens
 // no websocket. It stops on SIGINT or SIGTERM.
 //
-// The only required setting is the database URL:
+// The required settings are the database URL and the token of the APIs
+// (docs/adr/0034):
 //
-//	OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp ocpp
+//	OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp \
+//	  OCPP_API_TOKEN="$(openssl rand -hex 32)" ocpp
 //
 // "ocpp healthcheck" asks the health service of a running core whether it
 // serves, and exits 0 when it does. A container image without a shell
@@ -20,6 +22,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -198,10 +201,14 @@ func serve(
 		return fmt.Errorf("api listener: %w", err)
 	}
 
-	services := grpc.NewServer()
-	composed.register(services)
+	listener, err = secure(ctx, listener, config, logger)
+	if err != nil {
+		return errors.Join(err, listener.Close())
+	}
 
-	server, err := apiserver.New(ctx, services, logger)
+	server, err := apiserver.New(
+		ctx, config.APIToken, logger, composed.register,
+	)
 	if err != nil {
 		return errors.Join(err, listener.Close())
 	}
@@ -212,6 +219,7 @@ func serve(
 
 	logger.InfoContext(ctx, "core ready",
 		slog.String("api_listen_address", listener.Addr().String()),
+		slog.Bool("api_tls", config.APITLSCertFile != ""),
 		slog.Bool("decider", config.DeciderAddress != ""),
 		slog.Bool("queue_in_postgresql", true),
 	)
@@ -225,6 +233,31 @@ func serve(
 	logger.InfoContext(context.WithoutCancel(ctx), "core stopped")
 
 	return err
+}
+
+// secure returns listener with TLS, or listener itself when there is no
+// certificate or when it cannot be read.
+func secure(
+	ctx context.Context,
+	listener net.Listener,
+	config settings.Core,
+	logger *slog.Logger,
+) (net.Listener, error) {
+	if config.APITLSCertFile == "" {
+		logger.WarnContext(ctx, "the APIs have no TLS, so the API token "+
+			"is in clear text on the network")
+
+		return listener, nil
+	}
+
+	certificate, err := tls.LoadX509KeyPair(
+		config.APITLSCertFile, config.APITLSKeyFile,
+	)
+	if err != nil {
+		return listener, fmt.Errorf("api certificate: %w", err)
+	}
+
+	return tls.NewListener(listener, apiserver.TLSConfig(certificate)), nil
 }
 
 // stopServer takes no new connection, and lets the open requests end for no

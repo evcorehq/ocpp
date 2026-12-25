@@ -11,6 +11,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -610,6 +612,9 @@ func TestServe_StopsAtOnce(t *testing.T) {
 			DatabaseURL:       "",
 			QueueURL:          "",
 			APIListenAddress:  loopback,
+			APIToken:          "",
+			APITLSCertFile:    "",
+			APITLSKeyFile:     "",
 			DeciderAddress:    "",
 			TelemetryEndpoint: "",
 			LogLevel:          slog.LevelInfo,
@@ -680,5 +685,32 @@ func lookupEnv(values map[string]string) func(string) (string, bool) {
 		value, ok := values[key]
 
 		return value, ok
+	}
+}
+
+// The core and its health check report a TLS file that they cannot read.
+func TestServe_TLSFileMissing(t *testing.T) {
+	t.Parallel()
+
+	missing := filepath.Join(t.TempDir(), "missing.pem")
+
+	config := new(settings.Core)
+	config.APIListenAddress = loopback
+	config.APITLSCertFile = missing
+	config.APITLSKeyFile = missing
+
+	err := serve(
+		t.Context(), newMemoryCore(memory.NewBroker().Core()), *config,
+		slog.New(slog.DiscardHandler),
+	)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("serve: %v, want os.ErrNotExist", err)
+	}
+
+	err = healthcheck(t.Context(), lookupEnv(map[string]string{
+		envAPICertFile: missing,
+	}))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("healthcheck: %v, want os.ErrNotExist", err)
 	}
 }

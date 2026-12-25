@@ -29,7 +29,7 @@ const (
 	servers = 2
 )
 
-// Server serves the APIs of one [grpc.Server]. Use [New].
+// Server serves the services of one gRPC server in three forms. Use [New].
 type Server struct {
 	grpc *grpc.Server
 	web  *http.Server
@@ -41,20 +41,30 @@ type Server struct {
 	logger    *slog.Logger
 }
 
-// New returns a Server for the services of server. The logger takes the
-// faults that no client sees. Call [Server.Shutdown] in the end, also when
-// Serve was never called.
+// New returns a Server for the services that register adds. Each request must
+// send token, as "Authorization: Bearer <token>". Only the gRPC health service
+// needs no token. The logger takes the faults that no client sees. Call
+// [Server.Shutdown] in the end, also when Serve was never called.
 func New(
 	ctx context.Context,
-	server *grpc.Server,
+	token string,
 	logger *slog.Logger,
+	register func(*grpc.Server),
 ) (*Server, error) {
+	access := newAuthenticator(token)
+	server := grpc.NewServer(
+		grpc.UnaryInterceptor(access.unary),
+		grpc.StreamInterceptor(access.stream),
+	)
+	register(server)
+
 	grpcConns := newListener()
 
 	local, err := grpc.NewClient(
 		"passthrough:///in-process",
 		grpc.WithContextDialer(grpcConns.dial),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithPerRPCCredentials(localToken(token)),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("apiserver: local connection: %w", err)
@@ -66,7 +76,7 @@ func New(
 	}
 
 	web := new(http.Server)
-	web.Handler = handler
+	web.Handler = access.handler(handler)
 	web.ReadHeaderTimeout = headerTimeout
 	web.ErrorLog = slog.NewLogLogger(logger.Handler(), slog.LevelWarn)
 

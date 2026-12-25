@@ -17,10 +17,16 @@ import (
 func ExampleServer() {
 	ctx := context.Background()
 
-	// Register the services of ocppapi on the gRPC server.
-	services := grpc.NewServer()
+	// Each request must send this token. Take a random one, for example
+	// from "openssl rand -hex 32".
+	const token = "0123456789abcdef0123456789abcdef"
 
-	server, err := apiserver.New(ctx, services, slog.Default())
+	server, err := apiserver.New(
+		ctx, token, slog.Default(),
+		func(*grpc.Server) {
+			// Register the services of ocppapi here.
+		},
+	)
 	if err != nil {
 		fmt.Println(err)
 
@@ -47,6 +53,8 @@ func ExampleServer() {
 
 		return
 	}
+
+	request.Header.Set("Authorization", "Bearer "+token)
 
 	answer, err := http.DefaultClient.Do(request)
 	if err != nil {

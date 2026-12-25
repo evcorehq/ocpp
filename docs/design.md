@@ -218,12 +218,16 @@ from HTTP/1.1:
 
 | Form | Where                                            |
 | ---- | ------------------------------------------------ |
-| gRPC | Every service, HTTP/2 without TLS                |
+| gRPC | Every service, over HTTP/2                       |
 | REST | `/v1/`; the OpenAPI document is `/openapi.json`  |
 | MCP  | `/mcp`, Streamable HTTP without sessions         |
 
-Proposal: the server refuses a request that a web page of another site sends,
-because the API has no client authentication yet.
+Each request needs the API token, `Authorization: Bearer <token>`; only the gRPC
+health check does not. A certificate turns on TLS for the three forms
+([ADR 0034](adr/0034-api-token-over-tls.md)).
+
+Proposal: the server also refuses a request that a web page of another site
+sends.
 
 ## The Decider and its fallback
 
@@ -332,6 +336,9 @@ program reads its settings from these environment variables.
 | Database URL                         | `OCPP_DATABASE_URL`           | Both    | Yes      | PostgreSQL 19 or later. Migrations run on start. It also carries the queue unless a queue URL is set.                       |
 | Queue URL                            | `OCPP_QUEUE_URL`              | Both    | No       | NATS JetStream or Kafka for the link between gateway and core, and for events. Empty: the queue runs in PostgreSQL.         |
 | API listener address                 | `OCPP_API_LISTEN_ADDRESS`     | Core    | No       | gRPC, REST and MCP for the CSMS. Default: `:8080`.                                                                          |
+| API token                            | `OCPP_API_TOKEN`              | Core    | Yes      | The secret that the CSMS sends with each request to the API. At least 32 visible ASCII characters.                          |
+| API certificate                      | `OCPP_API_TLS_CERT_FILE`      | Core    | No       | With the key, turns on TLS for the API. Empty: no TLS, and a warning in the log.                                            |
+| API key                              | `OCPP_API_TLS_KEY_FILE`       | Core    | No       | The key of the API certificate.                                                                                             |
 | Decider address                      | `OCPP_DECIDER_ADDRESS`        | Core    | No       | The Decider service of the CSMS. Empty: the engine sends the spec fallback.                                                 |
 | Station listener address             | `OCPP_STATION_LISTEN_ADDRESS` | Gateway | No       | Where stations connect. Default: `:9000`.                                                                                   |
 | TLS certificate                      | `OCPP_TLS_CERT_FILE`          | Gateway | No       | With the key, turns on wss, for security profiles 2 and 3.                                                                  |
@@ -343,7 +350,8 @@ program reads its settings from these environment variables.
 
 `OCPP_GATEWAY_ID` comes from the gateway program (ocpp-gateway#2).
 [ADR 0028](adr/0028-gateway-node-id-setting.md) adds it to the closed list of
-ADR 0022.
+ADR 0022. [ADR 0034](adr/0034-api-token-over-tls.md) adds the API token, the API
+certificate and the API key.
 
 Values that the spec leaves to the CSMS are not settings. The heartbeat interval
 and the retry interval of BootNotification come from the Decider's answer. The

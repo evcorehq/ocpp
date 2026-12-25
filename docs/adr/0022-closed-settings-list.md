@@ -32,6 +32,8 @@ engine's own timings are fixed values, each documented with its source.
 
 ## Consequences
 
-- A new setting needs a new ADR.
+- A new setting needs a new ADR. [ADR 0028](0028-gateway-node-id-setting.md)
+  adds the gateway node id, and [ADR 0034](0034-api-token-over-tls.md) the API
+  token with the certificate and key of the API.
 - No special case exists for one charger model.
 - The environment variables share the prefix `OCPP_`.

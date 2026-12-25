@@ -386,6 +386,8 @@ jobs:
       contents: read
     env:
       COMPOSE_FILE: compose.yaml:compose.demo.yaml
+      # Not a secret: this engine lives only as long as the job.
+      OCPP_API_TOKEN: token-of-the-compose-file-ci-job
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -394,15 +396,21 @@ jobs:
         run: docker compose up --build --detach --wait
 
       # The core and the reference CSMS answer, and the core still knows the
-      # station after a restart. The gateway refuses an unknown station.
+      # station after a restart. The gateway refuses an unknown station,
+      # and the core a request without the token.
       - name: Use each program
         run: |
           retry=(--fail --silent --show-error --retry 10 --retry-all-errors)
-          curl "${retry[@]}" -X POST localhost:8080/v1/stations \
+          auth=(--header "Authorization: Bearer ${OCPP_API_TOKEN}")
+          curl "${retry[@]}" "${auth[@]}" -X POST localhost:8080/v1/stations \
             -d '{"stationId":"CP001"}'
           docker compose restart core
-          curl "${retry[@]}" localhost:8080/v1/stations/CP001
+          curl "${retry[@]}" "${auth[@]}" localhost:8080/v1/stations/CP001
           curl "${retry[@]}" localhost:8081/tokens
+          code="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            localhost:8080/v1/stations/CP001)"
+          echo "core without the token: ${code}"
+          [[ "${code}" == 401 ]]
           code="$(curl --silent --output /dev/null --write-out '%{http_code}' \
             -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
             -H 'Sec-WebSocket-Version: 13' \
