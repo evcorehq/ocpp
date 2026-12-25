@@ -69,10 +69,14 @@ func stopTelemetry(ctx context.Context, record *telemetry.Telemetry) {
 	}
 }
 
-// providers returns the providers of record.
-func providers(record *telemetry.Telemetry) apiserver.Telemetry {
+// providers returns the providers of record, for the settings of config.
+func providers(
+	record *telemetry.Telemetry,
+	config settings.Core,
+) apiserver.Telemetry {
 	return apiserver.Telemetry{
 		Tracers: record.TracerProvider(), Meters: record.MeterProvider(),
+		Payloads: config.TelemetryPayloads,
 	}
 }
 
@@ -104,7 +108,7 @@ func decidersRecorded(
 	record apiserver.Telemetry,
 	logger *slog.Logger,
 ) grpc.DialOption {
-	calls := rpctelemetry.New(record.Tracers, record.Meters)
+	calls := rpctelemetry.New(record.Tracers, record.Meters, record.Payloads)
 
 	return grpc.WithUnaryInterceptor(calls.UnaryClient(func(
 		ctx context.Context, method string, code codes.Code,

@@ -37,6 +37,7 @@ const (
 	envDeciderAddress    = "OCPP_DECIDER_ADDRESS"
 	envLogLevel          = "OCPP_LOG_LEVEL"
 	envTelemetryEndpoint = "OCPP_TELEMETRY_ENDPOINT"
+	envTelemetryPayloads = "OCPP_TELEMETRY_PAYLOADS"
 )
 
 // DefaultAPIListenAddress is the API listener address when
@@ -78,6 +79,10 @@ type Core struct {
 	// TelemetryEndpoint is the base URL of the OTLP/HTTP collector that takes
 	// the traces, metrics and logs. Nil: the core sends none.
 	TelemetryEndpoint *url.URL
+	// TelemetryPayloads adds the payloads, with their idTags, and the arguments
+	// of the queries to the traces. Passwords, tokens and keys show as "***"
+	// (docs/adr/0038).
+	TelemetryPayloads bool
 	// LogLevel is the lowest level the core logs.
 	LogLevel slog.Level
 }
@@ -107,6 +112,7 @@ func Load(lookup func(key string) (string, bool)) (Core, error) {
 		APITLSKeyFile:     get(envAPITLSKeyFile),
 		DeciderAddress:    get(envDeciderAddress),
 		TelemetryEndpoint: nil,
+		TelemetryPayloads: false,
 		LogLevel:          slog.LevelInfo,
 	}
 
@@ -133,12 +139,26 @@ func Load(lookup func(key string) (string, bool)) (Core, error) {
 		}
 	}
 
-	core.TelemetryEndpoint, err = collector(get(envTelemetryEndpoint))
+	err = core.loadTelemetry(get)
 	if err != nil {
 		return Core{}, err
 	}
 
 	return core, nil
+}
+
+// loadTelemetry reads the settings of the telemetry with get.
+func (c *Core) loadTelemetry(get func(string) string) error {
+	var err error
+
+	c.TelemetryEndpoint, err = collector(get(envTelemetryEndpoint))
+	if err != nil {
+		return err
+	}
+
+	c.TelemetryPayloads, err = payloads(get(envTelemetryPayloads))
+
+	return err
 }
 
 // collector returns the URL of the telemetry collector, or nil when value is
@@ -158,6 +178,20 @@ func collector(value string) (*url.URL, error) {
 	}
 
 	return endpoint, nil
+}
+
+// payloads reads the switch for payloads in the traces: "true", or "false" or
+// nothing. Another value is an error, so that a slip records no payload.
+func payloads(value string) (bool, error) {
+	switch value {
+	case "", "false":
+		return false, nil
+	case "true":
+		return true, nil
+	default:
+		return false, fmt.Errorf("%s: want true or false: %w",
+			envTelemetryPayloads, ErrInvalid)
+	}
 }
 
 // checkAPI checks the token and the TLS files of the APIs.

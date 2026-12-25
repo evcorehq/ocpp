@@ -19,8 +19,9 @@ func TestMain(m *testing.M) { os.Exit(testdb.Run(m, migrations.Up)) }
 // noRecord returns providers that record nothing.
 func noRecord() apiserver.Telemetry {
 	return apiserver.Telemetry{
-		Tracers: tracenoop.NewTracerProvider(),
-		Meters:  metricnoop.NewMeterProvider(),
+		Tracers:  tracenoop.NewTracerProvider(),
+		Meters:   metricnoop.NewMeterProvider(),
+		Payloads: false,
 	}
 }
 

@@ -1,0 +1,334 @@
+// Package mask writes payloads for the traces, with every password, token and
+// key shown as "***" (docs/adr/0038).
+//
+// It fails closed. What it cannot read, it does not show: [JSON] gives only the
+// size of data that is not JSON, and [Arguments] hides every argument of a
+// query that names a secret.
+package mask
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// Hidden stands in place of a secret.
+const Hidden = "***"
+
+// maxLength is the most bytes of one payload. The rest is cut: a frame can
+// have 1 MiB, and a collector refuses a large span.
+const maxLength = 16 << 10
+
+// cut ends a payload that was too long.
+const cut = "…"
+
+// keyField is the field with the name of a value in OCPP 1.6, and with the
+// shared secret of a VPN in OCPP 2.
+const keyField = "key"
+
+// secretNames are the parts of a name that tell of a secret, in lower case and
+// without separators. An idToken is not one: it names a driver, and the
+// setting asks for it.
+//
+//nolint:gochecknoglobals // A constant list.
+var secretNames = []string{
+	"password", "passwd", "passphrase", "secret", "credential",
+	"authorizationkey", "privatekey", "apikey", "accesstoken", "sharedkey",
+	"simpin",
+}
+
+var (
+	// userInfo is the user and the password of a URL.
+	userInfo = regexp.MustCompile(`://[^/\s"@]*@`)
+	// signature is a parameter of a URL that gives access to a file.
+	signature = regexp.MustCompile(
+		`(?i)([?&][^=&\s]*(?:token|sig|signature|password|secret|key|` +
+			`credential)[^=&\s]*=)[^&#\s"]*`,
+	)
+	// privateKey is a key in PEM.
+	privateKey = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`)
+)
+
+// JSON returns data with its secrets masked. The fields of each object come
+// in the order of their names. For data that is not JSON it returns the size
+// only.
+func JSON(data []byte) string {
+	masked, ok := object(data)
+	if !ok {
+		return fmt.Sprintf("[%d bytes that are not JSON]", len(data))
+	}
+
+	return shorten(masked)
+}
+
+// Arguments returns the arguments of a query with their secrets masked. It
+// hides them all when the query names a column that holds a secret, or when an
+// argument is the name of one: the value is then in another argument.
+func Arguments(query string, arguments []any) []string {
+	hidden := isSecret(query)
+	shown := make([]string, len(arguments))
+
+	for index, argument := range arguments {
+		hidden = hidden || names(argument)
+		shown[index] = shorten(render(argument))
+	}
+
+	if hidden {
+		for index := range shown {
+			shown[index] = Hidden
+		}
+	}
+
+	return shown
+}
+
+// names reports whether argument is the name of a secret, or a list that has
+// one.
+func names(argument any) bool {
+	switch value := argument.(type) {
+	case string:
+		return isSecretName(value)
+	case []string:
+		return slices.ContainsFunc(value, isSecretName)
+	default:
+		return false
+	}
+}
+
+// isSecretName reports whether value is the name of a secret. JSON is no name:
+// it is masked by its fields.
+func isSecretName(value string) bool {
+	return !json.Valid([]byte(value)) && isSecret(value)
+}
+
+// render returns one argument of a query as text. It shows only the types that
+// it can mask: for another one it gives the name of the type.
+func render(argument any) string {
+	switch value := argument.(type) {
+	case nil:
+		return "NULL"
+	case string:
+		return text(value)
+	case []byte:
+		return JSON(value)
+	case json.RawMessage:
+		return JSON(value)
+	case time.Time:
+		return value.Format(time.RFC3339Nano)
+	case bool, int, int16, int32, int64, float32, float64:
+		return fmt.Sprint(value)
+	default:
+		return renderList(argument)
+	}
+}
+
+// renderList is render for the types that hold a list.
+func renderList(argument any) string {
+	switch value := argument.(type) {
+	case []string:
+		return list(value, text)
+	case [][]byte:
+		return list(value, JSON)
+	case []json.RawMessage:
+		return list(value, func(data json.RawMessage) string {
+			return JSON(data)
+		})
+	default:
+		return fmt.Sprintf("[%T]", argument)
+	}
+}
+
+// list returns values as text, each one masked with show.
+func list[T any](values []T, show func(T) string) string {
+	shown := make([]string, len(values))
+	for index, value := range values {
+		shown[index] = show(value)
+	}
+
+	return "[" + strings.Join(shown, ", ") + "]"
+}
+
+// object masks JSON data. It reports false when data is not JSON.
+func object(data []byte) (string, bool) {
+	if !json.Valid(data) {
+		return "", false
+	}
+
+	var value any
+
+	// Numbers stay as the sender wrote them.
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+
+	err := decoder.Decode(&value)
+	if err != nil {
+		return "", false
+	}
+
+	var masked strings.Builder
+
+	encoder := json.NewEncoder(&masked)
+	encoder.SetEscapeHTML(false)
+
+	err = encoder.Encode(walk(value, false))
+	if err != nil {
+		return "", false
+	}
+
+	return strings.TrimSuffix(masked.String(), "\n"), true
+}
+
+// walk masks value. named is true inside an object that names a secret, whose
+// values are then secrets.
+func walk(value any, named bool) any {
+	switch value := value.(type) {
+	case map[string]any:
+		return fields(value, named || namesSecret(value))
+	case []any:
+		for index := range value {
+			value[index] = walk(value[index], named)
+		}
+
+		return value
+	case string:
+		return text(value)
+	default:
+		return value
+	}
+}
+
+// fields masks the fields of one object. A boolean stays: it only tells whether
+// there is a secret.
+func fields(object map[string]any, named bool) map[string]any {
+	// The key next to a password is the shared secret of a VPN (OCPP 2.0.1
+	// Part 2, VPNType).
+	if hasPassword(object) {
+		object[keyField] = Hidden
+	}
+
+	for name, value := range object {
+		_, isBool := value.(bool)
+		holdsValue := named && strings.Contains(plain(name), "value")
+
+		switch {
+		case isSecret(name) && !isBool, holdsValue && isLeaf(value):
+			object[name] = Hidden
+		default:
+			object[name] = walk(value, named)
+		}
+	}
+
+	return object
+}
+
+// hasPassword reports whether object has a key and a password.
+func hasPassword(object map[string]any) bool {
+	_, hasKey := object[keyField]
+	_, hasPassword := object["password"]
+
+	return hasKey && hasPassword
+}
+
+// isLeaf reports whether value is one value, not a list or an object.
+func isLeaf(value any) bool {
+	switch value.(type) {
+	case string, json.Number:
+		return true
+	default:
+		return false
+	}
+}
+
+// namesSecret reports whether object has the name of a secret, and so its
+// value: {"key": "AuthorizationKey", "value": …} in OCPP 1.6, and {"variable":
+// {"name": "BasicAuthPassword"}, "attributeValue": …} in OCPP 2.
+func namesSecret(object map[string]any) bool {
+	for field, value := range object {
+		if isNameField(field) && isSecretText(value) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// isNameField reports whether field holds the name of the value next to it.
+func isNameField(field string) bool {
+	switch plain(field) {
+	case keyField, "name", "variable", "variablename":
+		return true
+	default:
+		return false
+	}
+}
+
+// isSecretText reports whether value is the name of a secret, or an object
+// with such a name.
+func isSecretText(value any) bool {
+	switch value := value.(type) {
+	case string:
+		return isSecret(value)
+	case map[string]any:
+		return namesSecret(value)
+	default:
+		return false
+	}
+}
+
+// text masks a string. A string that holds JSON, such as a frame that waits in
+// a session, is masked as JSON.
+func text(value string) string {
+	if strings.HasPrefix(value, "{") || strings.HasPrefix(value, "[") {
+		masked, ok := object([]byte(value))
+		if ok {
+			return masked
+		}
+	}
+
+	if privateKey.MatchString(value) {
+		return Hidden
+	}
+
+	value = userInfo.ReplaceAllString(value, "://"+Hidden+"@")
+
+	return signature.ReplaceAllString(value, "${1}"+Hidden)
+}
+
+// isSecret reports whether name tells of a secret.
+func isSecret(name string) bool {
+	name = plain(name)
+
+	for _, part := range secretNames {
+		if strings.Contains(name, part) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// plain returns name in lower case, without the separators that JSON, SQL and
+// the vendors of stations put in names.
+func plain(name string) string {
+	return strings.NewReplacer("_", "", "-", "", ".", "", " ", "").
+		Replace(strings.ToLower(name))
+}
+
+// shorten cuts masked at maxLength, between two characters.
+func shorten(masked string) string {
+	if len(masked) <= maxLength {
+		return masked
+	}
+
+	end := maxLength
+	for !utf8.RuneStart(masked[end]) {
+		end--
+	}
+
+	return masked[:end] + cut
+}

@@ -59,7 +59,8 @@ func startRecorded(t *testing.T) recorded {
 			Tracers: sdktrace.NewTracerProvider(
 				sdktrace.WithSpanProcessor(spans),
 			),
-			Meters: sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)),
+			Meters:   sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)),
+			Payloads: false,
 		},
 		register,
 	)

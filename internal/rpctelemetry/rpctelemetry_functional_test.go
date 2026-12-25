@@ -5,11 +5,13 @@ package rpctelemetry_test
 import (
 	"context"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/evcorehq/ocpp/internal/rpctelemetry"
 	"github.com/evcorehq/ocppapi/admin"
+	"go.opentelemetry.io/otel/attribute"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -94,6 +96,7 @@ func TestRecorder_clientToServer(t *testing.T) {
 	calls := rpctelemetry.New(
 		sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)),
 		metricnoop.NewMeterProvider(),
+		false,
 	)
 	failures := make(chan failure, oneFailure)
 
@@ -134,4 +137,48 @@ func checkSpans(t *testing.T, ended []sdktrace.ReadOnlySpan) {
 	if server.Parent().SpanID() != client.SpanContext().SpanID() {
 		t.Error("the span of the server is no child of the client")
 	}
+}
+
+// The spans hold the request only when the operator asks for it, and never the
+// password in it.
+func TestRecorder_payloads(t *testing.T) {
+	t.Parallel()
+
+	want := attribute.String("ocpp.rpc.request",
+		`{"basicAuthPassword":"***","stationId":"CP001"}`)
+
+	for _, payloads := range []bool{true, false} {
+		for _, span := range createStation(t, payloads) {
+			if slices.Contains(span.Attributes(), want) != payloads {
+				t.Errorf("payloads %v: attributes = %v",
+					payloads, span.Attributes())
+			}
+		}
+	}
+}
+
+// createStation sends a password in a CreateStation, and returns the spans of
+// the client and the server.
+func createStation(t *testing.T, payloads bool) []sdktrace.ReadOnlySpan {
+	t.Helper()
+
+	spans := tracetest.NewSpanRecorder()
+	calls := rpctelemetry.New(
+		sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)),
+		metricnoop.NewMeterProvider(),
+		payloads,
+	)
+
+	request := new(admin.CreateStationRequest)
+	request.StationId = "CP001"
+	request.BasicAuthPassword = new(personal)
+
+	_, err := admin.NewAdministrationServiceClient(
+		dial(t, calls, make(chan failure, oneFailure)),
+	).CreateStation(t.Context(), request)
+	if status.Code(err) != codes.Unimplemented {
+		t.Fatalf("CreateStation: %v, want Unimplemented", err)
+	}
+
+	return spans.Ended()
 }

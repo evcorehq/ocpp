@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/apiserver"
+	"github.com/evcorehq/ocpp/internal/mask"
 	"go.opentelemetry.io/otel/attribute"
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
@@ -24,6 +25,8 @@ const (
 	subprotocolAttr attribute.Key = "ocpp.subprotocol"
 	directionAttr   attribute.Key = "ocpp.direction"
 	outcomeAttr     attribute.Key = "ocpp.outcome"
+	requestAttr     attribute.Key = "ocpp.request"
+	responseAttr    attribute.Key = "ocpp.response"
 )
 
 // The directions of a CALL, seen from the core.
@@ -92,6 +95,8 @@ type message struct {
 	messageID string
 	// known reports whether the OCPP version defines the action.
 	known bool
+	// payload is the payload of the CALL, as it is on the wire.
+	payload []byte
 }
 
 // reply is what a CALL got: the code and description of a CALLERROR, or the
@@ -100,6 +105,9 @@ type reply struct {
 	err         error
 	code        string
 	description string
+	// payload is the payload of the CALLRESULT, or the details of the
+	// CALLERROR.
+	payload []byte
 }
 
 // messages records each OCPP message of one version: the CALLs of the
@@ -113,6 +121,8 @@ type messages struct {
 	// waiting has the span context of each command without an answer, by
 	// commandKey.
 	waiting sync.Map
+	// payloads adds the payloads to the spans (docs/adr/0038).
+	payloads bool
 }
 
 // commandKey names a command that waits for its answer.
@@ -144,6 +154,7 @@ func newMessages(
 		subprotocol: subprotocol,
 		failures:    failures,
 		waiting:     sync.Map{},
+		payloads:    record.Payloads,
 	}
 }
 
@@ -170,8 +181,12 @@ func (m *messages) receive(
 	)
 	defer span.End()
 
+	m.payload(span, requestAttr, call.payload)
+
 	got := work(ctx)
 	result := answered
+
+	m.payload(span, responseAttr, got.payload)
 
 	switch {
 	case got.err != nil:
@@ -211,6 +226,8 @@ func (m *messages) take(
 		trace.WithSpanKind(trace.SpanKindInternal), attributesOf(call),
 	)
 	defer span.End()
+
+	m.payload(span, requestAttr, call.payload)
 
 	breach, err := work(ctx)
 	result := taken
@@ -264,8 +281,12 @@ func (m *messages) send(
 	m.waiting.Store(key, span.SpanContext())
 	defer m.waiting.Delete(key)
 
+	m.payload(span, requestAttr, call.payload)
+
 	got := work(ctx)
 	result := answered
+
+	m.payload(span, responseAttr, got.payload)
 
 	switch {
 	case got.err != nil:
@@ -281,6 +302,19 @@ func (m *messages) send(
 		took: time.Since(start),
 	})
 }
+
+// payload adds data to span under key, if there is any and the operator asked
+// for it.
+func (m *messages) payload(
+	span trace.Span, key attribute.Key, data []byte,
+) {
+	if m.payloads && len(data) > noBytes {
+		span.SetAttributes(key.String(mask.JSON(data)))
+	}
+}
+
+// noBytes is the length of a payload that is not there.
+const noBytes = 0
 
 // warn logs a command that got no answer. It has the text of a fault of the
 // core only: the one of a value that breaks a rule can have the value.

@@ -36,6 +36,7 @@ func TestLoad_AllSettings(t *testing.T) {
 		envDeciderAddress:    "csms:7000",
 		envLogLevel:          "debug",
 		envTelemetryEndpoint: "http://otel:4318",
+		envTelemetryPayloads: "true",
 		envAPIToken:          apiToken,
 		envAPITLSCertFile:    certFile,
 		envAPITLSKeyFile:     keyFile,
@@ -55,6 +56,7 @@ func TestLoad_AllSettings(t *testing.T) {
 		APIListenAddress:  ":9090",
 		DeciderAddress:    "csms:7000",
 		TelemetryEndpoint: collector,
+		TelemetryPayloads: true,
 		APIToken:          apiToken,
 		APITLSCertFile:    certFile,
 		APITLSKeyFile:     keyFile,
@@ -82,6 +84,7 @@ func TestLoad_Defaults(t *testing.T) {
 		APIListenAddress:  DefaultAPIListenAddress,
 		DeciderAddress:    "",
 		TelemetryEndpoint: nil,
+		TelemetryPayloads: false,
 		APIToken:          apiToken,
 		APITLSCertFile:    "",
 		APITLSKeyFile:     "",
@@ -175,5 +178,31 @@ func TestLoad_InvalidTelemetryEndpoint(t *testing.T) {
 		if !errors.Is(err, ErrInvalid) {
 			t.Errorf("Load with %q: error %v, want ErrInvalid", endpoint, err)
 		}
+	}
+}
+
+// Only "true" turns the payloads on, and a slip stops the start.
+func TestLoad_TelemetryPayloads(t *testing.T) {
+	t.Parallel()
+
+	for _, value := range []string{"", "false"} {
+		got, err := Load(lookupFrom(map[string]string{
+			envDatabaseURL:       databaseURL,
+			envAPIToken:          apiToken,
+			envTelemetryPayloads: value,
+		}))
+		if err != nil || got.TelemetryPayloads {
+			t.Errorf("Load with %q: %v, %v; want no payloads",
+				value, got.TelemetryPayloads, err)
+		}
+	}
+
+	_, err := Load(lookupFrom(map[string]string{
+		envDatabaseURL:       databaseURL,
+		envAPIToken:          apiToken,
+		envTelemetryPayloads: "yes",
+	}))
+	if !errors.Is(err, ErrInvalid) {
+		t.Errorf("Load with yes: error %v, want ErrInvalid", err)
 	}
 }

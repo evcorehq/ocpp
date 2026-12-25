@@ -53,6 +53,7 @@ services:
       <<: *settings
       OCPP_API_TOKEN: "${OCPP_API_TOKEN:?set it to a secret, for example the output of openssl rand -hex 32}"
       OCPP_DECIDER_ADDRESS: "${OCPP_DECIDER_ADDRESS:-}"
+      OCPP_TELEMETRY_PAYLOADS: "${OCPP_TELEMETRY_PAYLOADS:-}"
     depends_on:
       database:
         condition: service_healthy

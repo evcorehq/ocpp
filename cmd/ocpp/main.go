@@ -121,11 +121,16 @@ func run(
 	}
 	defer stopTelemetry(ctx, record)
 
-	database, err := openDatabase(config.DatabaseURL, providers(record))
+	database, err := openDatabase(config.DatabaseURL, providers(record, config))
 	if err != nil {
 		return err
 	}
 	defer database.Close() //nolint:errcheck // the process ends after this
+
+	if config.TelemetryPayloads {
+		record.Logger().WarnContext(ctx, "the traces hold payloads and "+
+			"personal data")
+	}
 
 	return runOn(ctx, database, config, record)
 }
@@ -147,14 +152,17 @@ func runOn(
 	}
 
 	csms, closeDecider, err := dialDecider(
-		config.DeciderAddress, decidersRecorded(providers(record), logger),
+		config.DeciderAddress,
+		decidersRecorded(providers(record, config), logger),
 	)
 	if err != nil {
 		return err
 	}
 	defer closeDecider() //nolint:errcheck // the process ends after this
 
-	composed := newDatabaseCore(database, csms, logger, providers(record))
+	composed := newDatabaseCore(
+		database, csms, logger, providers(record, config),
+	)
 
 	return serve(ctx, composed, config, logger)
 }
@@ -173,6 +181,10 @@ func openDatabase(
 	config.Tracer, err = telemetry.NewQueryTracer(record.Tracers, record.Meters)
 	if err != nil {
 		return nil, fmt.Errorf(databaseFailed, err)
+	}
+
+	if record.Payloads {
+		config.Tracer = argumentTracer{QueryTracer: config.Tracer}
 	}
 
 	database := stdlib.OpenDB(*config)

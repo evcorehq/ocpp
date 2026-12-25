@@ -3,7 +3,8 @@
 The core and the gateway record what they do with
 [OpenTelemetry](https://opentelemetry.io/). This page is for the operator: how
 to turn it on, and what to look for. The reasons are in
-[ADR 0037](adr/0037-opentelemetry.md).
+[ADR 0037](adr/0037-opentelemetry.md) and
+[ADR 0038](adr/0038-payloads-in-traces.md).
 
 ## Try it
 
@@ -107,10 +108,31 @@ Prometheus writes the names with `_` and adds the unit, for example
 `ocpp_core_message_duration_seconds_count`. No metric has a station id: search
 the traces or the logs for one station.
 
+## Payloads
+
+By default the traces hold no payload. To see them, give the core:
+
+```sh
+OCPP_TELEMETRY_PAYLOADS=true
+```
+
+| Attribute | What it holds |
+| --- | --- |
+| `ocpp.request`, `ocpp.response` | The payload of a CALL and of its answer |
+| `ocpp.rpc.request`, `ocpp.rpc.response` | A request of the CSMS or to its Decider, and the answer |
+| `db.query.parameter.0`, `.1`, … | The arguments of a query |
+
+- Passwords, tokens and keys show as `***`. The core knows them by the name of
+  their field, key or variable, so a secret in free text, such as the data of a
+  DataTransfer, can show.
+- Data that is not JSON shows its size only. A payload is cut at 16 KiB.
+- Metrics and logs never hold a payload.
+
 ## Personal data
 
-The telemetry holds station ids. It holds no payload, idTag, meter value,
-password, token or argument of a query. When the CSMS deletes a station, the
-engine makes its own history anonymous
+The telemetry always holds station ids. With `OCPP_TELEMETRY_PAYLOADS=true`, the
+traces also hold idTags, which name drivers. Limit who can read them.
+
+When the CSMS deletes a station, the engine makes its own history anonymous
 ([ADR 0033](adr/0033-soft-delete-of-stations.md)), but it cannot reach what the
 collector already has. Set the retention there.
