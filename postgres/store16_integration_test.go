@@ -4,7 +4,9 @@ package postgres_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -217,6 +219,65 @@ func TestStore16_Transaction(t *testing.T) {
 	wantError(t, err, store.ErrNotFound)
 }
 
+// Transactions gives the highest transactionId first, by number and not by
+// text, and without the rows of another version or Charge Point.
+func TestStore16_Transactions(t *testing.T) {
+	t.Parallel()
+
+	const (
+		lowId    = 2
+		middleId = 9
+		highId   = 10
+		pageSize = 2
+	)
+
+	ctx := t.Context()
+	database := testdb.Pool(t)
+	charge := postgres.NewStore16(database)
+
+	for _, id := range []int{lowId, middleId, highId} {
+		saved, _ := transaction.Start(
+			identity,
+			message[starttransaction.Req](t, startReq),
+			message[starttransaction.Conf](t, fmt.Sprintf(
+				`{"transactionId":%d,"idTagInfo":{"status":"Accepted"}}`, id,
+			)),
+		)
+		check(t, charge.SaveTransaction(ctx, saved))
+	}
+
+	_, err := database.ExecContext(ctx, `INSERT INTO transaction
+SELECT identity_key, identity, 'ocpp2.0.1', 'AB-12',
+    start_request, start_response, stop_request
+FROM transaction WHERE transaction_id = '2'`)
+	check(t, err)
+
+	wantPage := func(
+		station chargepoint.Identity, before *types.Integer, want ...int,
+	) {
+		t.Helper()
+
+		found, err := charge.Transactions(ctx, station, before, pageSize)
+		check(t, err)
+
+		got := make([]int, len(found))
+
+		for index, one := range found {
+			got[index] = int(one.TransactionId().Value())
+		}
+
+		if !slices.Equal(got, want) {
+			t.Errorf("Transactions = %v, want %v", got, want)
+		}
+	}
+
+	last := integer(t, middleId)
+
+	wantPage(identityLower, nil, highId, middleId)
+	wantPage(identity, &last, lowId)
+	wantPage(otherStation, nil)
+}
+
 // The ids are positive and never given twice, and end with the highest
 // OCPP 1.6 integer.
 func TestStore16_NextTransactionId(t *testing.T) {
@@ -346,5 +407,8 @@ func TestStore16_ClosedDatabase(t *testing.T) {
 	wantFault(t, charge.SaveTransaction(ctx, started))
 
 	_, err = charge.Transaction(ctx, identity, started.TransactionId())
+	wantFault(t, err)
+
+	_, err = charge.Transactions(ctx, identity, nil, firstTransactionId)
 	wantFault(t, err)
 }

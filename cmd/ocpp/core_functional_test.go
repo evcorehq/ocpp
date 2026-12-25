@@ -28,6 +28,7 @@ import (
 	adminpb "github.com/evcorehq/ocppapi/admin"
 	"github.com/evcorehq/ocppapi/gateway"
 	commandpb "github.com/evcorehq/ocppapi/ocpp16/command"
+	datapb "github.com/evcorehq/ocppapi/ocpp16/data"
 	eventspb "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppcore"
 	"google.golang.org/grpc"
@@ -68,6 +69,7 @@ type fixture struct {
 	gateway *memory.Gateway
 	command commandpb.CommandServiceClient
 	admin   adminpb.AdministrationServiceClient
+	data    datapb.DataServiceClient
 	address string
 }
 
@@ -148,6 +150,7 @@ func newFixture(t *testing.T) fixture {
 		gateway: node,
 		command: commandpb.NewCommandServiceClient(conn),
 		admin:   adminpb.NewAdministrationServiceClient(conn),
+		data:    datapb.NewDataServiceClient(conn),
 		address: listener.Addr().String(),
 	}
 }
@@ -301,6 +304,30 @@ func TestCore_AnswersBootNotification(t *testing.T) {
 
 // A frame that is not OCPP-J is dropped; the next CALL still gets its
 // answer.
+// The Data API gives what the station reported.
+func TestCore_ServesData(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.connect(t)
+	fix.frame(t, bootCall)
+	fix.sent(t)
+
+	answer, err := fix.data.GetChargePoint(
+		t.Context(), &datapb.GetChargePointRequest{StationId: stationID},
+	)
+	if err != nil {
+		t.Fatalf("GetChargePoint: %v", err)
+	}
+
+	const want = "VendorX"
+
+	boot := answer.GetChargePoint().GetBootNotification()
+	if got := boot.GetChargePointVendor(); got != want {
+		t.Errorf("chargePointVendor = %q, want %q", got, want)
+	}
+}
+
 func TestCore_DropsMalformedFrame(t *testing.T) {
 	t.Parallel()
 

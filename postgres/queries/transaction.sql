@@ -8,6 +8,22 @@ WHERE identity_key = lower(sqlc.arg(identity)::text)
     AND subprotocol = sqlc.arg(subprotocol)
     AND transaction_id = sqlc.arg(transaction_id);
 
+-- The highest transactionId comes first. The ids of OCPP 1.6 are positive
+-- integers, so the longer text is the higher id; a cast would fail on the
+-- text ids of the other versions. An empty before sets no bound.
+-- name: ListTransactions :many
+SELECT identity, start_request, start_response, stop_request
+FROM transaction
+WHERE identity_key = lower(sqlc.arg(identity)::text)
+    AND subprotocol = sqlc.arg(subprotocol)
+    AND (
+        sqlc.arg(before)::text = ''
+        OR (length(transaction_id), transaction_id COLLATE "C")
+            < (length(sqlc.arg(before)::text), sqlc.arg(before)::text)
+    )
+ORDER BY length(transaction_id) DESC, transaction_id COLLATE "C" DESC
+LIMIT sqlc.arg(max_count);
+
 -- A transaction starts once, so only the stop can change.
 -- name: PutTransaction :exec
 INSERT INTO transaction (
