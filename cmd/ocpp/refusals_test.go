@@ -104,7 +104,7 @@ func TestLoggingRefusals16(t *testing.T) {
 
 	var logged bytes.Buffer
 
-	handle := loggingRefusals16(jsonLogger(&logged),
+	handle := record16(noRecord(), jsonLogger(&logged)).received16(
 		handle16(memstore.New(), nil))
 
 	for _, payload := range []string{validPayload, refusedPayload} {
@@ -126,7 +126,7 @@ func TestLoggingRefusals16_CoreFault(t *testing.T) {
 
 	var logged bytes.Buffer
 
-	handle := loggingRefusals16(jsonLogger(&logged), func(
+	handle := record16(noRecord(), jsonLogger(&logged)).received16(func(
 		ctx context.Context,
 		identity chargepoint.Identity,
 		call ocpp16j.Call,
@@ -152,7 +152,7 @@ func TestLoggingRefusals201(t *testing.T) {
 
 	var logged bytes.Buffer
 
-	handle := loggingRefusals201(jsonLogger(&logged),
+	handle := record201(noRecord(), jsonLogger(&logged)).received201(
 		handle201(memstore201.New(), nil))
 
 	identity, err := ocpp201j.NewChargingStationIdentity(refusedStation)

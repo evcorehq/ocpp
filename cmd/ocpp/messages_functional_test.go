@@ -1,0 +1,434 @@
+//go:build !unit && !integration
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/evcorehq/ocpp/apiserver"
+	command16 "github.com/evcorehq/ocppapi/ocpp16/command"
+	command201 "github.com/evcorehq/ocppapi/ocpp201/command"
+	command21 "github.com/evcorehq/ocppapi/ocpp21/command"
+	"go.opentelemetry.io/otel/attribute"
+	otelcodes "go.opentelemetry.io/otel/codes"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"google.golang.org/grpc"
+)
+
+const (
+	// unknownCall has an Action that no version of OCPP defines.
+	unknownCall = `[2,"odd-1","DriverSecret",{}]`
+	// clearAccepted is the CALLRESULT of ClearCache, without its message id.
+	clearAccepted = `[3,%q,{"status":"Accepted"}]`
+
+	bootAnswer  = "answer BootNotification"
+	otherAnswer = "answer other"
+	clearCall   = "call ClearCache"
+	pollEvery   = 10 * time.Millisecond
+
+	// valueInError stands for a password in the text of an error.
+	valueInError = "PASSWORD-7"
+)
+
+var (
+	errValue      = errors.New("rule broken by " + valueInError)
+	errGone       = errors.New("offline")
+	errSilent     = errors.New("silent")
+	errPending    = errors.New("pending")
+	errStoreFault = errors.New("store away")
+)
+
+// syncBuffer is a log that many goroutines write.
+type syncBuffer struct {
+	text bytes.Buffer
+	mu   sync.Mutex
+}
+
+func (b *syncBuffer) Write(line []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.text.Write(line) //nolint:wrapcheck // A Buffer never fails.
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.text.String()
+}
+
+// recording keeps the telemetry of a core.
+type recording struct {
+	spans  *tracetest.SpanRecorder
+	reader *sdkmetric.ManualReader
+	logs   *syncBuffer
+}
+
+func newRecording() recording {
+	return recording{
+		spans:  tracetest.NewSpanRecorder(),
+		reader: sdkmetric.NewManualReader(),
+		logs:   &syncBuffer{text: bytes.Buffer{}, mu: sync.Mutex{}},
+	}
+}
+
+func (r recording) providers() apiserver.Telemetry {
+	return apiserver.Telemetry{
+		Tracers: sdktrace.NewTracerProvider(
+			sdktrace.WithSpanProcessor(r.spans),
+		),
+		Meters: sdkmetric.NewMeterProvider(sdkmetric.WithReader(r.reader)),
+	}
+}
+
+func (r recording) logger() *slog.Logger {
+	return slog.New(slog.NewJSONHandler(r.logs, &slog.HandlerOptions{
+		AddSource: false, Level: slog.LevelDebug, ReplaceAttr: nil,
+	}))
+}
+
+// span waits for the span that match takes.
+//
+//nolint:ireturn // The SDK gives spans as an interface.
+func (r recording) span(
+	t *testing.T, name string, match func(sdktrace.ReadOnlySpan) bool,
+) sdktrace.ReadOnlySpan {
+	t.Helper()
+
+	for end := time.Now().Add(waitTimeout); time.Now().Before(end); {
+		ended := r.spans.Ended()
+
+		index := slices.IndexFunc(ended, match)
+		if index >= noMessage {
+			return ended[index]
+		}
+
+		time.Sleep(pollEvery)
+	}
+
+	t.Fatalf("no span %q", name)
+
+	return nil
+}
+
+// named waits for the span with the given name.
+//
+//nolint:ireturn // The SDK gives spans as an interface.
+func (r recording) named(t *testing.T, name string) sdktrace.ReadOnlySpan {
+	t.Helper()
+
+	return r.span(t, name, func(span sdktrace.ReadOnlySpan) bool {
+		return span.Name() == name
+	})
+}
+
+// series returns the action, direction and outcome of each series of the
+// message metric, for the version of subprotocol.
+func (r recording) series(t *testing.T, subprotocol string) []string {
+	t.Helper()
+
+	var (
+		all  metricdata.ResourceMetrics
+		seen []string
+	)
+
+	err := r.reader.Collect(t.Context(), &all)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, scoped := range all.ScopeMetrics {
+		for _, kept := range scoped.Metrics {
+			for _, set := range messageSets(kept) {
+				seen = append(seen, seriesOf(t, set, subprotocol))
+			}
+		}
+	}
+
+	slices.Sort(seen)
+
+	return seen
+}
+
+// messageSets returns the attributes of each series of the message metric, and
+// none of another metric.
+func messageSets(kept metricdata.Metrics) []attribute.Set {
+	data, ok := kept.Data.(metricdata.Histogram[float64])
+	if !ok || kept.Name != "ocpp.core.message.duration" {
+		return nil
+	}
+
+	var sets []attribute.Set
+
+	for _, point := range data.DataPoints {
+		sets = append(sets, point.Attributes)
+	}
+
+	return sets
+}
+
+func seriesOf(t *testing.T, set attribute.Set, subprotocol string) string {
+	t.Helper()
+
+	if set.HasValue(stationAttr) {
+		t.Error("the metric has the station id")
+	}
+
+	version, _ := set.Value(subprotocolAttr)
+	if version.AsString() != subprotocol {
+		t.Errorf("subprotocol = %s, want %s", version.AsString(), subprotocol)
+	}
+
+	action, _ := set.Value(actionAttr)
+	direction, _ := set.Value(directionAttr)
+	result, _ := set.Value(outcomeAttr)
+
+	return strings.Join([]string{
+		action.AsString(), direction.AsString(), result.AsString(),
+	}, " ")
+}
+
+// recordedVersion is one OCPP version for the tests of the telemetry.
+type recordedVersion struct {
+	clear   func(context.Context, *grpc.ClientConn) error
+	version string
+	boot    string
+}
+
+func recordedVersions() []recordedVersion {
+	return []recordedVersion{
+		{
+			version: ocpp16, boot: bootCall,
+			clear: func(ctx context.Context, conn *grpc.ClientConn) error {
+				_, err := command16.NewCommandServiceClient(conn).ClearCache(
+					ctx, &command16.ClearCacheRequest{StationId: stationID},
+				)
+
+				return err //nolint:wrapcheck // The test shows it.
+			},
+		},
+		{
+			version: ocpp201, boot: bootCall201,
+			clear: func(ctx context.Context, conn *grpc.ClientConn) error {
+				_, err := command201.NewCommandServiceClient(conn).ClearCache(
+					ctx, &command201.ClearCacheRequest{
+						StationId: stationID, CustomData: nil,
+					},
+				)
+
+				return err //nolint:wrapcheck // The test shows it.
+			},
+		},
+		{
+			version: ocpp21, boot: bootCall21,
+			clear: func(ctx context.Context, conn *grpc.ClientConn) error {
+				_, err := command21.NewCommandServiceClient(conn).ClearCache(
+					ctx, &command21.ClearCacheRequest{
+						StationId: stationID, CustomData: nil,
+					},
+				)
+
+				return err //nolint:wrapcheck // The test shows it.
+			},
+		},
+	}
+}
+
+// clearCache sends a ClearCache, answers it as the station and returns the
+// message id that the core gave it.
+func (v recordedVersion) clearCache(t *testing.T, fix fixture) string {
+	t.Helper()
+
+	results := make(chan error, oneAnswer)
+
+	go func() { results <- v.clear(t.Context(), fix.conn) }()
+
+	// Each version has the message id between the first two quotes that
+	// follow the message type.
+	_, rest, _ := strings.Cut(fix.sent(t), `[2,"`)
+	messageID, _, _ := strings.Cut(rest, `"`)
+
+	fix.frame(t, fmt.Sprintf(clearAccepted, messageID))
+
+	err := <-results
+	if err != nil {
+		t.Fatalf("ClearCache: %v", err)
+	}
+
+	return messageID
+}
+
+// In each version, a CALL of the station and a command have a span with their
+// action and message id, a count in the metric and a debug line. The answer of
+// the station links to its command. The Action that a station made up is in no
+// metric.
+func TestCore_RecordsMessages(t *testing.T) {
+	t.Parallel()
+
+	for _, version := range recordedVersions() {
+		t.Run(version.version, func(t *testing.T) {
+			t.Parallel()
+
+			record := newRecording()
+			fix := newRecordedFixture(t, record.providers(), record.logger())
+			fix.offered = []string{version.version}
+			fix.version = version.version
+			fix.connect(t)
+
+			fix.frame(t, version.boot)
+			fix.sent(t)
+
+			id := version.clearCache(t, fix)
+
+			fix.frame(t, unknownCall)
+			fix.sent(t)
+
+			checkMessages(t, record, id)
+
+			want := []string{
+				"BootNotification received answered",
+				"ClearCache sent answered",
+				"other received refused",
+			}
+
+			got := record.series(t, version.version)
+			if !slices.Equal(got, want) {
+				t.Errorf("series = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// checkMessages checks the spans and the log of TestCore_RecordsMessages.
+func checkMessages(t *testing.T, record recording, commandID string) {
+	t.Helper()
+
+	boot := record.named(t, bootAnswer)
+	if !slices.Contains(boot.Attributes(), messageAttr.String("boot-1")) {
+		t.Errorf("attributes = %v, want boot-1", boot.Attributes())
+	}
+
+	refused := record.named(t, otherAnswer).Status().Code
+	if refused != otelcodes.Error {
+		t.Errorf("status of a refused CALL = %v, want Error", refused)
+	}
+
+	checkLink(t, record, commandID)
+
+	logs := record.logs.String()
+	for _, want := range []string{
+		`"msg":"call refused"`, `"action":"DriverSecret"`,
+		`"msg":"message handled"`, `"outcome":"answered"`,
+		`"connection_id":"` + connID + `"`, `"message_id":"` + commandID,
+	} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("log has no %s: %s", want, logs)
+		}
+	}
+}
+
+// checkLink checks that the answer of the station links to its command.
+func checkLink(t *testing.T, record recording, commandID string) {
+	t.Helper()
+
+	command := record.named(t, clearCall).SpanContext()
+	answer := record.span(t, "answer to the command",
+		func(span sdktrace.ReadOnlySpan) bool {
+			return span.Name() == "handle frame" && slices.Contains(
+				span.Attributes(), messageAttr.String(commandID),
+			)
+		})
+
+	if !slices.ContainsFunc(answer.Links(), func(link sdktrace.Link) bool {
+		return link.SpanContext.SpanID() == command.SpanID()
+	}) {
+		t.Errorf("links = %v, want the command", answer.Links())
+	}
+}
+
+// A frame that is not OCPP-J marks its span.
+func TestCore_RecordsMalformedFrame(t *testing.T) {
+	t.Parallel()
+
+	record := newRecording()
+	fix := newRecordedFixture(t, record.providers(), record.logger())
+	fix.connect(t)
+	fix.frame(t, malformed)
+
+	span := record.named(t, "handle frame")
+	if got := span.Status().Description; got != "malformed frame dropped" {
+		t.Errorf("status = %q, want the dropped frame", got)
+	}
+}
+
+// Each way in which a command fails has its outcome. The log line has the text
+// of a fault of the core only.
+func TestMessages_CommandFails(t *testing.T) {
+	t.Parallel()
+
+	failures := commandErrors{
+		offline: errGone, noAnswer: errSilent,
+		invalid: errValue, notAccepted: errPending,
+	}
+
+	for _, test := range []struct {
+		err     error
+		outcome outcome
+		logged  string
+	}{
+		{errGone, offline, "offline"},
+		{errSilent, noAnswer, "no_answer"},
+		{errValue, notAllowed, "not_allowed"},
+		{errPending, notAllowed, "not_allowed"},
+		{context.Canceled, canceled, "canceled"},
+		{context.DeadlineExceeded, canceled, "canceled"},
+		{errStoreFault, failed, "store away"},
+	} {
+		t.Run(test.err.Error(), func(t *testing.T) {
+			t.Parallel()
+
+			checkFailure(t, failures, test.err, test.outcome, test.logged)
+		})
+	}
+}
+
+func checkFailure(
+	t *testing.T, failures commandErrors, err error, want outcome,
+	logged string,
+) {
+	t.Helper()
+
+	record := newRecording()
+	newMessages(
+		record.providers(), record.logger(), ocpp16, failures,
+	).send(t.Context(), message{
+		stationID: stationID, action: "Reset", messageID: "r1", known: true,
+	}, func(context.Context) reply {
+		return reply{err: err, code: "", description: ""}
+	})
+
+	got := record.series(t, ocpp16)
+	if !slices.Equal(got, []string{"Reset sent " + string(want)}) {
+		t.Errorf("series = %q, want %q", got, want)
+	}
+
+	logs := record.logs.String()
+	if !strings.Contains(logs, `"msg":"command not answered"`) ||
+		!strings.Contains(logs, fmt.Sprintf(`"error":%q`, logged)) ||
+		strings.Contains(logs, valueInError) {
+		t.Errorf("log = %s, want the error %s", logs, logged)
+	}
+}

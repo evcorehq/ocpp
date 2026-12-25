@@ -276,7 +276,9 @@ func TestCaller201_Errors(t *testing.T) {
 		Timeout:  shortWait,
 		Now:      nil,
 	})
-	caller := caller201{runner: runner}
+	caller := caller201{
+		runner: runner, record: record201(noRecord(), quiet()),
+	}
 
 	station, err := ocpp201j.NewChargingStationIdentity(stationID)
 	if err != nil {

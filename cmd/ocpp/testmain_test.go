@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log/slog"
 	"os"
 	"testing"
 
@@ -21,4 +22,9 @@ func noRecord() apiserver.Telemetry {
 		Tracers: tracenoop.NewTracerProvider(),
 		Meters:  metricnoop.NewMeterProvider(),
 	}
+}
+
+// quiet returns a logger that writes nothing.
+func quiet() *slog.Logger {
+	return slog.New(slog.DiscardHandler)
 }
