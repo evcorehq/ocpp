@@ -673,7 +673,7 @@ func (s *Server) admit(
 	}
 
 	station, err := s.Registry.Station(ctx, conn.StationID)
-	if errors.Is(err, registry.ErrUnknownStation) {
+	if errors.Is(err, registry.ErrUnknownStation) || !s.allows(conn) {
 		return statusNotFound, nil
 	}
 
@@ -692,6 +692,16 @@ func (s *Server) admit(
 	}
 
 	return noStatus, s.recordAdmission(ctx, conn, request)
+}
+
+// allows reports whether the version of conn allows its station identity. The
+// registry serves every version, and one version can allow an identity that
+// another one does not. The CSMS cannot recognize such a station (OCPP 2.0.1
+// Part 4, section 3.2).
+func (s *Server) allows(conn Conn) bool {
+	engine, served := s.Engines[conn.Subprotocol]
+
+	return !served || engine.Allows(conn.StationID)
 }
 
 // The chain of client certificates starts with the one of the station.

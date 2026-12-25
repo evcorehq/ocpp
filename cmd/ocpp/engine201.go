@@ -74,8 +74,8 @@ func newServices201(config coreConfig, server *link.Server) *services201 {
 			config.Stations, handle201(ports.Store, ports.Decider),
 		),
 		Sending: bothSending(
-			credentials.Sending(changes),
 			dispatcher201(ports.Store, ports.Decider, nil).Sending,
+			credentials.Sending(changes),
 		),
 		Answered: credentials.Answered(changes),
 		Lock:     config.Queue.LockStation,
@@ -156,6 +156,14 @@ type engine201 struct {
 	logger *slog.Logger
 }
 
+// Allows reports whether stationID is an identity of OCPP 2.0.1: up to 48
+// characters of an identifierString, without a colon (Part 4, section 3.1.1).
+func (engine201) Allows(stationID string) bool {
+	_, err := ocpp201j.NewChargingStationIdentity(stationID)
+
+	return err == nil
+}
+
 // Open starts the session, then saves the event of the new connection.
 func (e engine201) Open(ctx context.Context, conn link.Conn) error {
 	current, ok := e.connection(ctx, conn)
@@ -222,9 +230,9 @@ func (e engine201) Closed(
 
 // connection returns the session connection of a link connection.
 //
-// The registry takes an identity that OCPP 2.0.1 does not allow, because OCPP
-// 1.6 may allow it. Such a station gets no session, and the log tells why: an
-// error would only make the queue deliver the message again.
+// The server opens no connection for an identity that Allows refuses. A message
+// that still has one is logged and dropped: an error would only make the queue
+// deliver it again.
 func (e engine201) connection(
 	ctx context.Context,
 	conn link.Conn,
@@ -290,8 +298,9 @@ type caller201 struct {
 // Call maps the errors of the session to the ones of the Command service: no
 // open connection gives command.ErrNotConnected (Unavailable), no answer in
 // time gives command.ErrNoAnswer (DeadlineExceeded), a password or profile
-// that may not be sent gives command.ErrInvalidCall (InvalidArgument). The
-// error of ctx passes as it is.
+// that may not be sent gives command.ErrInvalidCall (InvalidArgument), and a
+// station that is not accepted gives command.ErrNotAccepted
+// (FailedPrecondition). The error of ctx passes as it is.
 //
 //nolint:ireturn // The answer is a CallResult or a CallError.
 func (c caller201) Call(
@@ -306,6 +315,8 @@ func (c caller201) Call(
 		return nil, fmt.Errorf(wrapRunner, command.ErrNotConnected, err)
 	case errors.Is(err, credentials.ErrInvalidValue):
 		return nil, fmt.Errorf(wrapRunner, command.ErrInvalidCall, err)
+	case errors.Is(err, dispatch.ErrNotAccepted):
+		return nil, fmt.Errorf(wrapRunner, command.ErrNotAccepted, err)
 	case errors.Is(err, session.ErrNoAnswer):
 		return nil, fmt.Errorf(wrapRunner, command.ErrNoAnswer, err)
 	case err != nil:

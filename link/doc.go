@@ -12,7 +12,9 @@
 //
 //   - answers Connect: it looks the station up in the registry, picks the
 //     version [Engine] by the first subprotocol the station offered that
-//     the core serves (OCPP-J 1.6 section 3.2), and sends ConnectResult;
+//     the core serves (OCPP-J 1.6 section 3.2), and sends ConnectResult. It
+//     refuses a station with HTTP 404 when the registry does not have it, or
+//     when the engine does not allow its identity;
 //   - closes the older connection when a station connects again, because
 //     the newest connection wins (docs/adr/0013);
 //   - passes each Frame of the open connection to its engine, and drops

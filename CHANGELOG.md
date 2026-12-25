@@ -44,6 +44,13 @@ with the section names of Conventional Changelog. The project follows
   profile 3 whose BootNotificationRequest holds another serial number than its
   certificate (Part 2, B01.FR.11 and B01.FR.12). A version engine closes a
   connection with the new error `link.ErrRefused`.
+- The core sends no command to a station of OCPP 2.0.1 that it answered
+  Rejected (Part 2, B03.FR.03), and starts or stops no transaction in status
+  Pending (B02.FR.05). The Command API answers FailedPrecondition, HTTP 400 in
+  REST.
+- A station that offers OCPP 2.0.1 with an identity that this version does not
+  allow gets HTTP 404 (Part 4, sections 3.1.1 and 3.2). Before, it got a
+  connection without answers. `link.Engine` has the new method `Allows`.
 - Passwords of OCPP 2.0.1: `CreateStation` and `SetAuthorizationKey` take
   `basic_auth_password`, a text of 16 to 64 characters (Part 2, A00.FR.205).
   A SetVariablesRequest of `SecurityCtrlr.BasicAuthPassword` changes the
