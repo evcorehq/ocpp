@@ -99,7 +99,7 @@ func (s *Store16) SaveChargePoint(
 			return err
 		}
 
-		return addEvents16(ctx, queries, saved)
+		return addEvents(ctx, queries, saved, encodeEvent16)
 	})
 }
 
@@ -144,6 +144,7 @@ func toStationState(
 		Subprotocol:        session.Subprotocol,
 		RegistrationStatus: string(chargePoint.RegistrationStatus()),
 		BootRequest:        boot,
+		Triggered:          json.RawMessage(noTriggers),
 	}, nil
 }
 
@@ -167,6 +168,7 @@ func putStatus(
 	err = queries.PutConnectorStatus(ctx, gen.PutConnectorStatusParams{
 		Identity:    string(chargePoint.Identity()),
 		Subprotocol: session.Subprotocol,
+		EvseID:      noEvse,
 		ConnectorID: connectorId.Value(),
 		Request:     request,
 		ReceivedAt:  report.ReceivedAt,
@@ -199,6 +201,7 @@ func putMeterValue(
 	err = queries.PutConnectorMeterValue(ctx, gen.PutConnectorMeterValueParams{
 		Identity:    string(chargePoint.Identity()),
 		Subprotocol: session.Subprotocol,
+		EvseID:      noEvse,
 		ConnectorID: connectorId.Value(),
 		Request:     request,
 	})

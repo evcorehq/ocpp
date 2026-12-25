@@ -1,0 +1,85 @@
+//nolint:dupl // each OCPP version has its own Go types.
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+
+	domain "github.com/evcorehq/ocpp201/events"
+	"github.com/evcorehq/ocpp201/grpc/events"
+	"github.com/evcorehq/ocpp201/session"
+	pb "github.com/evcorehq/ocppapi/ocpp201/events"
+)
+
+// EventLog201 is the [events.Log] of the OCPP 2.0.1 Events API on the table
+// event, which [Store201] writes. Build it with [NewEventLog201]. It is safe
+// for concurrent use.
+//
+// The engine keeps every event for ever. The events of a deleted station stay
+// too, without its personal data (docs/adr/0033).
+type EventLog201 struct {
+	log eventLog[*pb.Event]
+}
+
+var _ events.Log = (*EventLog201)(nil)
+
+// NewEventLog201 returns the event log of OCPP 2.0.1 on database.
+func NewEventLog201(database *sql.DB) *EventLog201 {
+	return &EventLog201{log: eventLog[*pb.Event]{
+		database:     database,
+		subprotocol:  session.Subprotocol,
+		errInvalidId: events.ErrInvalidEventId,
+		newEvent: func(eventId string) *pb.Event {
+			event := new(pb.Event)
+			event.EventId = eventId
+
+			return event
+		},
+	}}
+}
+
+// After implements [events.Log].
+func (l *EventLog201) After(
+	ctx context.Context,
+	eventId string,
+	limit int,
+) ([]*pb.Event, error) {
+	return l.log.After(ctx, eventId, limit)
+}
+
+// SaveConnectionEvent saves the event of a connection that opened or closed,
+// once: a second event with the same name for the same connection changes
+// nothing, because the queue can deliver its message twice.
+func (s *Store201) SaveConnectionEvent(
+	ctx context.Context,
+	connectionID string,
+	record domain.Record,
+) error {
+	event, err := encodeEvent201(record)
+	if err != nil {
+		return err
+	}
+
+	return saveConnectionEvent(ctx, s.database, connectionID, event)
+}
+
+// encodeEvent201 returns the row of an event.
+func encodeEvent201(record domain.Record) (storedEvent, error) {
+	event, err := events.NewEvent(record)
+	if err != nil {
+		return storedEvent{}, fmt.Errorf("postgres: %w", err)
+	}
+
+	payload, err := encodeEvent(event)
+	if err != nil {
+		return storedEvent{}, err
+	}
+
+	return storedEvent{
+		identity:    event.GetStationId(),
+		subprotocol: session.Subprotocol,
+		name:        record.Event.EventName(),
+		payload:     payload,
+	}, nil
+}

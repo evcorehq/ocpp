@@ -149,7 +149,7 @@ func (s *Store16) SaveTransaction(
 			return err
 		}
 
-		return addEvents16(ctx, queries, records)
+		return addEvents(ctx, queries, records, encodeEvent16)
 	})
 }
 

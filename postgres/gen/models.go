@@ -15,6 +15,7 @@ type ConnectorMeterValue struct {
 	Subprotocol string
 	ConnectorID int32
 	Request     json.RawMessage
+	EvseID      int32
 }
 
 type ConnectorStatus struct {
@@ -23,6 +24,14 @@ type ConnectorStatus struct {
 	ConnectorID int32
 	Request     json.RawMessage
 	ReceivedAt  time.Time
+	EvseID      int32
+}
+
+type DeviceVariable struct {
+	IdentityKey string
+	Subprotocol string
+	VariableKey string
+	Report      json.RawMessage
 }
 
 type Event struct {
@@ -80,6 +89,7 @@ type StationState struct {
 	Subprotocol        string
 	RegistrationStatus string
 	BootRequest        json.RawMessage
+	Triggered          json.RawMessage
 }
 
 type Transaction struct {
@@ -90,6 +100,13 @@ type Transaction struct {
 	StartRequest  json.RawMessage
 	StartResponse json.RawMessage
 	StopRequest   json.RawMessage
+	Position      int64
+}
+
+type TransactionEvent struct {
+	TransactionPosition int64
+	SeqNo               int32
+	Request             json.RawMessage
 }
 
 type TransactionMeterValue struct {

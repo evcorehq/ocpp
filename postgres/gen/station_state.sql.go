@@ -12,7 +12,7 @@ import (
 )
 
 const getStationState = `-- name: GetStationState :one
-SELECT identity, registration_status, boot_request
+SELECT identity, registration_status, boot_request, triggered
 FROM station_state
 WHERE identity_key = lower($1::text)
     AND subprotocol = $2
@@ -27,12 +27,18 @@ type GetStationStateRow struct {
 	Identity           string
 	RegistrationStatus string
 	BootRequest        json.RawMessage
+	Triggered          json.RawMessage
 }
 
 func (q *Queries) GetStationState(ctx context.Context, arg GetStationStateParams) (GetStationStateRow, error) {
 	row := q.db.QueryRowContext(ctx, getStationState, arg.Identity, arg.Subprotocol)
 	var i GetStationStateRow
-	err := row.Scan(&i.Identity, &i.RegistrationStatus, &i.BootRequest)
+	err := row.Scan(
+		&i.Identity,
+		&i.RegistrationStatus,
+		&i.BootRequest,
+		&i.Triggered,
+	)
 	return i, err
 }
 
@@ -41,7 +47,7 @@ SELECT request
 FROM connector_meter_value
 WHERE identity_key = lower($1::text)
     AND subprotocol = $2
-ORDER BY connector_id
+ORDER BY evse_id, connector_id
 `
 
 type ListConnectorMeterValuesParams struct {
@@ -77,7 +83,7 @@ SELECT request, received_at
 FROM connector_status
 WHERE identity_key = lower($1::text)
     AND subprotocol = $2
-ORDER BY connector_id
+ORDER BY evse_id, connector_id
 `
 
 type ListConnectorStatusesParams struct {
@@ -115,15 +121,16 @@ func (q *Queries) ListConnectorStatuses(ctx context.Context, arg ListConnectorSt
 
 const putConnectorMeterValue = `-- name: PutConnectorMeterValue :exec
 INSERT INTO connector_meter_value AS kept (
-    identity_key, subprotocol, connector_id, request
+    identity_key, subprotocol, evse_id, connector_id, request
 )
 VALUES (
     lower($1::text),
     $2,
     $3,
-    $4
+    $4,
+    $5
 )
-ON CONFLICT (identity_key, subprotocol, connector_id) DO UPDATE
+ON CONFLICT (identity_key, subprotocol, evse_id, connector_id) DO UPDATE
 SET request = excluded.request
 WHERE kept.request::text IS DISTINCT FROM excluded.request::text
 `
@@ -131,6 +138,7 @@ WHERE kept.request::text IS DISTINCT FROM excluded.request::text
 type PutConnectorMeterValueParams struct {
 	Identity    string
 	Subprotocol string
+	EvseID      int32
 	ConnectorID int32
 	Request     json.RawMessage
 }
@@ -140,6 +148,7 @@ func (q *Queries) PutConnectorMeterValue(ctx context.Context, arg PutConnectorMe
 	_, err := q.db.ExecContext(ctx, putConnectorMeterValue,
 		arg.Identity,
 		arg.Subprotocol,
+		arg.EvseID,
 		arg.ConnectorID,
 		arg.Request,
 	)
@@ -148,16 +157,17 @@ func (q *Queries) PutConnectorMeterValue(ctx context.Context, arg PutConnectorMe
 
 const putConnectorStatus = `-- name: PutConnectorStatus :exec
 INSERT INTO connector_status AS kept (
-    identity_key, subprotocol, connector_id, request, received_at
+    identity_key, subprotocol, evse_id, connector_id, request, received_at
 )
 VALUES (
     lower($1::text),
     $2,
     $3,
     $4,
-    $5
+    $5,
+    $6
 )
-ON CONFLICT (identity_key, subprotocol, connector_id) DO UPDATE
+ON CONFLICT (identity_key, subprotocol, evse_id, connector_id) DO UPDATE
 SET request = excluded.request,
     received_at = excluded.received_at
 WHERE (kept.request::text, kept.received_at)
@@ -167,6 +177,7 @@ WHERE (kept.request::text, kept.received_at)
 type PutConnectorStatusParams struct {
 	Identity    string
 	Subprotocol string
+	EvseID      int32
 	ConnectorID int32
 	Request     json.RawMessage
 	ReceivedAt  time.Time
@@ -178,6 +189,7 @@ func (q *Queries) PutConnectorStatus(ctx context.Context, arg PutConnectorStatus
 	_, err := q.db.ExecContext(ctx, putConnectorStatus,
 		arg.Identity,
 		arg.Subprotocol,
+		arg.EvseID,
 		arg.ConnectorID,
 		arg.Request,
 		arg.ReceivedAt,
@@ -187,20 +199,23 @@ func (q *Queries) PutConnectorStatus(ctx context.Context, arg PutConnectorStatus
 
 const putStationState = `-- name: PutStationState :exec
 INSERT INTO station_state (
-    identity_key, identity, subprotocol, registration_status, boot_request
+    identity_key, identity, subprotocol, registration_status, boot_request,
+    triggered
 )
 VALUES (
     lower($1::text),
     $1,
     $2,
     $3,
-    $4
+    $4,
+    $5
 )
 ON CONFLICT (identity_key) DO UPDATE
 SET identity = excluded.identity,
     subprotocol = excluded.subprotocol,
     registration_status = excluded.registration_status,
-    boot_request = excluded.boot_request
+    boot_request = excluded.boot_request,
+    triggered = excluded.triggered
 `
 
 type PutStationStateParams struct {
@@ -208,6 +223,7 @@ type PutStationStateParams struct {
 	Subprotocol        string
 	RegistrationStatus string
 	BootRequest        json.RawMessage
+	Triggered          json.RawMessage
 }
 
 func (q *Queries) PutStationState(ctx context.Context, arg PutStationStateParams) error {
@@ -216,6 +232,7 @@ func (q *Queries) PutStationState(ctx context.Context, arg PutStationStateParams
 		arg.Subprotocol,
 		arg.RegistrationStatus,
 		arg.BootRequest,
+		arg.Triggered,
 	)
 	return err
 }

@@ -13,6 +13,12 @@ import (
 // yet.
 const noMessage = "null"
 
+// noTriggers is the column triggered of OCPP 1.6, which does not use it.
+const noTriggers = "[]"
+
+// noEvse is the evse_id of OCPP 1.6, which has no EVSE.
+const noEvse = 0
+
 // encode16 returns the stored form of an OCPP 1.6 message.
 func encode16[P ocpp16j.Payload](message P) (json.RawMessage, error) {
 	payload, err := ocpp16j.EncodePayload(message)
