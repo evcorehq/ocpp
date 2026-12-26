@@ -4,25 +4,31 @@
 SELECT pg_advisory_xact_lock(sqlc.arg(lock_key)::bigint);
 
 -- name: AddEvent :exec
-INSERT INTO event (identity_key, subprotocol, payload)
+INSERT INTO event (operator_id, identity_key, subprotocol, payload)
 VALUES (
-    lower(sqlc.arg(identity)::text), sqlc.arg(subprotocol), sqlc.arg(payload)
+    sqlc.arg(operator_id),
+    lower(sqlc.arg(identity)::text),
+    sqlc.arg(subprotocol),
+    sqlc.arg(payload)
 );
 
 -- name: AddEventOnce :exec
-INSERT INTO event (identity_key, subprotocol, source, payload)
+INSERT INTO event (operator_id, identity_key, subprotocol, source, payload)
 VALUES (
+    sqlc.arg(operator_id),
     lower(sqlc.arg(identity)::text),
     sqlc.arg(subprotocol),
     sqlc.arg(source)::text,
     sqlc.arg(payload)
 )
-ON CONFLICT (source) DO NOTHING;
+ON CONFLICT (operator_id, source) DO NOTHING;
 
 -- name: ListEventsAfter :many
 SELECT event_id, payload
 FROM event
-WHERE event_id > sqlc.arg(event_id) AND subprotocol = sqlc.arg(subprotocol)
+WHERE operator_id = sqlc.arg(operator_id)
+    AND subprotocol = sqlc.arg(subprotocol)
+    AND event_id > sqlc.arg(event_id)
 ORDER BY event_id
 LIMIT sqlc.arg(max_events);
 
@@ -30,6 +36,7 @@ LIMIT sqlc.arg(max_events);
 SELECT EXISTS (
     SELECT 1
     FROM event
-    WHERE event_id = sqlc.arg(event_id)
+    WHERE operator_id = sqlc.arg(operator_id)
+        AND event_id = sqlc.arg(event_id)
         AND subprotocol = sqlc.arg(subprotocol)
 );

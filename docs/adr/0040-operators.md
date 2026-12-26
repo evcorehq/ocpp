@@ -51,7 +51,9 @@ its identity, so an identity is unique per operator.
 - A self-hosted engine uses only this operator. It needs no setup and no new
   setting, and its URLs, API requests and token stay as they are.
 - `OCPP_API_TOKEN` and `OCPP_DECIDER_ADDRESS` are the token and the Decider of
-  the default operator.
+  the default operator. The core writes the hash of the token and the address
+  of the Decider to the database at each start, so every operator is looked up
+  in the same way.
 - There is no mode without operators. One operator and many operators run the
   same code.
 
@@ -104,6 +106,8 @@ it.
 - The Administration API gets calls to create, read, change and delete
   operators, and to replace a token. Only `OCPP_API_TOKEN` may use them.
 - The engine makes the token, returns it once and stores only its hash.
+- The core looks the token up for each request, so a new token counts at once in
+  every instance. An event stream that is already open goes on.
 - Each operator can have its own Decider. Without one, its stations get the
   fallback of the spec ([ADR 0017](0017-decider-fallback-per-message.md)).
 

@@ -2,6 +2,7 @@
 // or later, so the core holds no state in memory and any core instance can
 // serve any station (docs/adr/0012).
 //
+//   - [Operators] is the [operator.Store] on the table operator.
 //   - [Stations] is the [registry.Store] on the table station.
 //   - [Connections] is the [link.Routes] store on the table
 //     station_connection.
@@ -11,6 +12,10 @@
 //     Points, the transactions and their events. The Data API of OCPP 1.6
 //     reads the same tables through it.
 //   - [EventLog16] is the log of the OCPP 1.6 Events API on the table event.
+//
+// Every store but Operators works for one operator, whose id its constructor
+// takes. It reads and writes only the rows of that operator, so two operators
+// can use the same station identity (docs/adr/0040).
 //
 // The tables are part of the shared data model of every OCPP version
 // (docs/adr/0027). Package migrations creates them: run migrations.Up on the

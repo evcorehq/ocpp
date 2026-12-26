@@ -3,7 +3,8 @@ SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
     key_changes, profile_changes, serial_number, organization_name
 FROM station
-WHERE identity_key = lower(sqlc.arg(identity)::text)
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
     AND deleted_at IS NULL;
 
 -- LockStation reads the station and keeps every other change of it waiting
@@ -13,7 +14,8 @@ SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
     key_changes, profile_changes, serial_number, organization_name
 FROM station
-WHERE identity_key = lower(sqlc.arg(identity)::text)
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
     AND deleted_at IS NULL
 FOR UPDATE;
 
@@ -22,18 +24,20 @@ SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
     key_changes, profile_changes, serial_number, organization_name
 FROM station
-WHERE identity_key > lower(sqlc.arg(after)::text)
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key > lower(sqlc.arg(after)::text)
     AND deleted_at IS NULL
 ORDER BY identity_key
 LIMIT sqlc.arg(max_stations);
 
 -- name: AddStation :execrows
 INSERT INTO station (
-    identity_key, identity, subprotocol, security_profile,
+    operator_id, identity_key, identity, subprotocol, security_profile,
     authorization_key_hash, key_changes, profile_changes, serial_number,
     organization_name
 )
 VALUES (
+    sqlc.arg(operator_id),
     lower(sqlc.arg(identity)::text),
     sqlc.arg(identity),
     sqlc.arg(subprotocol),
@@ -44,7 +48,7 @@ VALUES (
     sqlc.arg(serial_number),
     sqlc.arg(organization_name)
 )
-ON CONFLICT (identity_key) DO NOTHING;
+ON CONFLICT (operator_id, identity_key) DO NOTHING;
 
 -- name: SetStation :exec
 UPDATE station
@@ -55,7 +59,8 @@ SET subprotocol = sqlc.arg(subprotocol),
     profile_changes = sqlc.arg(profile_changes),
     serial_number = sqlc.arg(serial_number),
     organization_name = sqlc.arg(organization_name)
-WHERE identity_key = lower(sqlc.arg(identity)::text);
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text);
 
 -- DeleteStation marks the station as deleted. The row takes the pseudonym,
 -- so the identity is free for a new station.
@@ -69,7 +74,8 @@ SET identity_key = sqlc.arg(pseudonym)::text,
     serial_number = '',
     organization_name = '',
     deleted_at = now()
-WHERE identity_key = lower(sqlc.arg(identity)::text)
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
     AND deleted_at IS NULL;
 
 -- MoveStationData removes the live connection of a station, and gives its
@@ -80,44 +86,54 @@ WITH
 name AS (SELECT lower(sqlc.arg(identity)::text) AS identity_key),
 connection AS (
     DELETE FROM station_connection
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = sqlc.arg(operator_id)
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 session AS (
     DELETE FROM station_session
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = sqlc.arg(operator_id)
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 message_id AS (
     DELETE FROM station_message_id
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = sqlc.arg(operator_id)
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 device_model AS (
     DELETE FROM device_variable
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = sqlc.arg(operator_id)
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 state AS (
     UPDATE station_state
     SET identity_key = sqlc.arg(pseudonym)::text,
         identity = sqlc.arg(pseudonym)::text
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = sqlc.arg(operator_id)
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 status AS (
     UPDATE connector_status SET identity_key = sqlc.arg(pseudonym)::text
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = sqlc.arg(operator_id)
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 meter_value AS (
     UPDATE connector_meter_value SET identity_key = sqlc.arg(pseudonym)::text
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = sqlc.arg(operator_id)
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 transaction_value AS (
     UPDATE transaction_meter_value
     SET identity_key = sqlc.arg(pseudonym)::text
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = sqlc.arg(operator_id)
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 charging AS (
     UPDATE transaction
     SET identity_key = sqlc.arg(pseudonym)::text,
         identity = sqlc.arg(pseudonym)::text
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = sqlc.arg(operator_id)
+        AND identity_key = (SELECT identity_key FROM name)
 )
 UPDATE event SET identity_key = sqlc.arg(pseudonym)::text
-WHERE identity_key = (SELECT identity_key FROM name);
+WHERE event.operator_id = sqlc.arg(operator_id)
+    AND event.identity_key = (SELECT identity_key FROM name);

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	domain "github.com/evcorehq/ocpp16/events"
@@ -72,8 +73,8 @@ func TestEventLog16(t *testing.T) {
 
 	ctx := t.Context()
 	database := testdb.Pool(t)
-	charge := postgres.NewStore16(database)
-	log := postgres.NewEventLog16(database)
+	charge := postgres.NewStore16(database, operator.DefaultID)
+	log := postgres.NewEventLog16(database, operator.DefaultID)
 
 	eventsAfter(t, log, "", allEvents, noEvents)
 
@@ -122,7 +123,7 @@ func TestEventLog16_ProgressReports(t *testing.T) {
 
 	database := testdb.Pool(t)
 
-	check(t, postgres.NewStore16(database).SaveChargePoint(
+	check(t, postgres.NewStore16(database, operator.DefaultID).SaveChargePoint(
 		t.Context(), chargepoint.New(identity),
 		record(t, chargepoint.DiagnosticsStatusReported{
 			Identity: identity,
@@ -139,7 +140,8 @@ func TestEventLog16_ProgressReports(t *testing.T) {
 	))
 
 	got := eventsAfter(
-		t, postgres.NewEventLog16(database), "", allEvents, twoEvents,
+		t, postgres.NewEventLog16(database, operator.DefaultID),
+		"", allEvents, twoEvents,
 	)
 
 	upload := got[noEvents].GetDiagnosticsStatusNotification().GetStatus()
@@ -161,7 +163,7 @@ func TestEventLog16_CallRefused(t *testing.T) {
 
 	database := testdb.Pool(t)
 
-	check(t, postgres.NewStore16(database).SaveChargePoint(
+	check(t, postgres.NewStore16(database, operator.DefaultID).SaveChargePoint(
 		t.Context(), chargepoint.New(identity),
 		record(t, chargepoint.CallRefused{
 			Identity: identity, Action: "Authorize", UniqueId: "7",
@@ -171,7 +173,8 @@ func TestEventLog16_CallRefused(t *testing.T) {
 	))
 
 	got := eventsAfter(
-		t, postgres.NewEventLog16(database), "", allEvents, oneEvent,
+		t, postgres.NewEventLog16(database, operator.DefaultID),
+		"", allEvents, oneEvent,
 	)[noEvents].GetCallRefused()
 	if got.GetAction() != "Authorize" || got.GetPayload() != payload {
 		t.Errorf("event = %v, want the refused Authorize", got)
@@ -181,7 +184,7 @@ func TestEventLog16_CallRefused(t *testing.T) {
 func TestEventLog16_InvalidEventId(t *testing.T) {
 	t.Parallel()
 
-	log := postgres.NewEventLog16(testdb.Pool(t))
+	log := postgres.NewEventLog16(testdb.Pool(t), operator.DefaultID)
 
 	// The log is empty, so it never gave the id 7.
 	for _, eventId := range []string{"abc", "-1", "0", "7"} {
@@ -200,7 +203,7 @@ func TestStore16_UnknownEvent(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	charge := postgres.NewStore16(testdb.Pool(t))
+	charge := postgres.NewStore16(testdb.Pool(t), operator.DefaultID)
 	other := record(t, otherEvent{})
 
 	err := charge.SaveChargePoint(ctx, chargepoint.New(identity), other)
@@ -248,8 +251,8 @@ func TestEventLog16_ConcurrentWriters(t *testing.T) {
 
 	ctx := t.Context()
 	database := testdb.Pool(t)
-	charge := postgres.NewStore16(database)
-	log := postgres.NewEventLog16(database)
+	charge := postgres.NewStore16(database, operator.DefaultID)
+	log := postgres.NewEventLog16(database, operator.DefaultID)
 	event := connected(t)
 	errs := make([]error, writers)
 
@@ -290,19 +293,24 @@ func TestEventLog16_Faults(t *testing.T) {
 	ctx := t.Context()
 	closed := closedDatabase(t)
 
-	_, err := postgres.NewEventLog16(closed).After(ctx, "", allEvents)
+	_, err := postgres.NewEventLog16(closed, operator.DefaultID).
+		After(ctx, "", allEvents)
 	wantFault(t, err)
 
-	wantFault(t, postgres.NewStore16(closed).SaveConnectionEvent(
+	wantFault(t, postgres.NewStore16(
+		closed, operator.DefaultID,
+	).SaveConnectionEvent(
 		ctx, connectionOne, connected(t),
 	))
 
 	database := testdb.Pool(t)
 
 	_, err = database.ExecContext(ctx,
-		`INSERT INTO event (subprotocol, payload) VALUES ('ocpp1.6', '\xff')`)
+		`INSERT INTO event (subprotocol, payload, operator_id)
+			VALUES ('ocpp1.6', '\xff', $1)`, operator.DefaultID)
 	check(t, err)
 
-	_, err = postgres.NewEventLog16(database).After(ctx, "", allEvents)
+	_, err = postgres.NewEventLog16(database, operator.DefaultID).
+		After(ctx, "", allEvents)
 	wantFault(t, err)
 }

@@ -23,10 +23,11 @@ type EventLog21 struct {
 
 var _ events.Log = (*EventLog21)(nil)
 
-// NewEventLog21 returns the event log of OCPP 2.1 on database.
-func NewEventLog21(database *sql.DB) *EventLog21 {
+// NewEventLog21 returns the event log of OCPP 2.1 on database
+// for the operator with the id.
+func NewEventLog21(database *sql.DB, operatorID string) *EventLog21 {
 	return &EventLog21{log: &eventLog[*pb.Event]{
-		database:     database,
+		scope:        scope{database: database, operatorID: operatorID},
 		subprotocol:  session.Subprotocol,
 		errInvalidId: events.ErrInvalidEventId,
 		newEvent: func(eventId string) *pb.Event {
@@ -60,7 +61,7 @@ func (s *Store21) SaveConnectionEvent(
 		return err
 	}
 
-	return saveConnectionEvent(ctx, s.database, connectionID, event)
+	return saveConnectionEvent(ctx, s.scope, connectionID, event)
 }
 
 // encodeEvent21 returns the row of an event.

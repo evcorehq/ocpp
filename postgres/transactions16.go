@@ -25,7 +25,7 @@ import (
 func (s *Store16) NextTransactionId(
 	ctx context.Context,
 ) (types.Integer, error) {
-	next, err := gen.New(s.database).NextTransactionId(ctx)
+	next, err := s.queries().NextTransactionId(ctx)
 	if err != nil {
 		return types.Integer{}, fmt.Errorf(
 			"postgres: next transactionId: %w", err,
@@ -48,9 +48,10 @@ func (s *Store16) Transaction(
 	chargePoint chargepoint.Identity,
 	transactionId types.Integer,
 ) (transaction.Transaction, error) {
-	queries := gen.New(s.database)
+	queries := s.queries()
 
 	row, err := queries.GetTransaction(ctx, gen.GetTransactionParams{
+		OperatorID:    queries.operatorID,
 		Identity:      string(chargePoint),
 		Subprotocol:   session.Subprotocol,
 		TransactionID: transactionId.String(),
@@ -95,8 +96,9 @@ func (s *Store16) Transactions(
 		bound = before.String()
 	}
 
-	rows, err := gen.New(s.database).ListTransactions(
+	rows, err := s.queries().ListTransactions(
 		ctx, gen.ListTransactionsParams{
+			OperatorID:  s.operatorID,
 			Identity:    string(chargePoint),
 			Subprotocol: session.Subprotocol,
 			Before:      bound,
@@ -133,12 +135,12 @@ func (s *Store16) SaveTransaction(
 	saved transaction.Transaction,
 	records ...events.Record,
 ) error {
-	row, err := toTransactionRow(saved)
+	row, err := toTransactionRow(s.operatorID, saved)
 	if err != nil {
 		return err
 	}
 
-	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+	return s.inTransaction(ctx, func(queries scopedQueries) error {
 		err := queries.PutTransaction(ctx, row)
 		if err != nil {
 			return fmt.Errorf("postgres: put transaction: %w", err)
@@ -155,6 +157,7 @@ func (s *Store16) SaveTransaction(
 
 // toTransactionRow returns the row of saved.
 func toTransactionRow(
+	operatorID string,
 	saved transaction.Transaction,
 ) (gen.PutTransactionParams, error) {
 	stop := json.RawMessage(noMessage)
@@ -177,6 +180,7 @@ func toTransactionRow(
 	}
 
 	return gen.PutTransactionParams{
+		OperatorID:    operatorID,
 		Identity:      string(saved.ChargePoint()),
 		Subprotocol:   session.Subprotocol,
 		TransactionID: saved.TransactionId().String(),
@@ -190,11 +194,12 @@ func toTransactionRow(
 // stored ones.
 func addMeterValues(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	saved transaction.Transaction,
 ) error {
 	stored, err := queries.CountTransactionMeterValues(
 		ctx, gen.CountTransactionMeterValuesParams{
+			OperatorID:    queries.operatorID,
 			Identity:      string(saved.ChargePoint()),
 			Subprotocol:   session.Subprotocol,
 			TransactionID: saved.TransactionId().String(),
@@ -221,7 +226,7 @@ func addMeterValues(
 // addMeterValue stores the meter value of saved at position.
 func addMeterValue(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	saved transaction.Transaction,
 	position int,
 	value types.MeterValue,
@@ -237,6 +242,7 @@ func addMeterValue(
 
 	err = queries.AddTransactionMeterValue(
 		ctx, gen.AddTransactionMeterValueParams{
+			OperatorID:    queries.operatorID,
 			Identity:      string(saved.ChargePoint()),
 			Subprotocol:   session.Subprotocol,
 			TransactionID: transactionId.String(),
@@ -273,11 +279,12 @@ func startedTransaction(
 // withRecordedValues returns running with its stored meter values.
 func withRecordedValues(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	running transaction.Transaction,
 ) (transaction.Transaction, error) {
 	rows, err := queries.ListTransactionMeterValues(
 		ctx, gen.ListTransactionMeterValuesParams{
+			OperatorID:    queries.operatorID,
 			Identity:      string(running.ChargePoint()),
 			Subprotocol:   session.Subprotocol,
 			TransactionID: running.TransactionId().String(),

@@ -12,25 +12,27 @@ import (
 
 const addStation = `-- name: AddStation :execrows
 INSERT INTO station (
-    identity_key, identity, subprotocol, security_profile,
+    operator_id, identity_key, identity, subprotocol, security_profile,
     authorization_key_hash, key_changes, profile_changes, serial_number,
     organization_name
 )
 VALUES (
-    lower($1::text),
     $1,
+    lower($2::text),
     $2,
     $3,
     $4,
     $5,
     $6,
     $7,
-    $8
+    $8,
+    $9
 )
-ON CONFLICT (identity_key) DO NOTHING
+ON CONFLICT (operator_id, identity_key) DO NOTHING
 `
 
 type AddStationParams struct {
+	OperatorID           string
 	Identity             string
 	Subprotocol          string
 	SecurityProfile      int16
@@ -43,6 +45,7 @@ type AddStationParams struct {
 
 func (q *Queries) AddStation(ctx context.Context, arg AddStationParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, addStation,
+		arg.OperatorID,
 		arg.Identity,
 		arg.Subprotocol,
 		arg.SecurityProfile,
@@ -68,19 +71,21 @@ SET identity_key = $1::text,
     serial_number = '',
     organization_name = '',
     deleted_at = now()
-WHERE identity_key = lower($2::text)
+WHERE operator_id = $2
+    AND identity_key = lower($3::text)
     AND deleted_at IS NULL
 `
 
 type DeleteStationParams struct {
-	Pseudonym string
-	Identity  string
+	Pseudonym  string
+	OperatorID string
+	Identity   string
 }
 
 // DeleteStation marks the station as deleted. The row takes the pseudonym,
 // so the identity is free for a new station.
 func (q *Queries) DeleteStation(ctx context.Context, arg DeleteStationParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteStation, arg.Pseudonym, arg.Identity)
+	result, err := q.db.ExecContext(ctx, deleteStation, arg.Pseudonym, arg.OperatorID, arg.Identity)
 	if err != nil {
 		return 0, err
 	}
@@ -92,9 +97,15 @@ SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
     key_changes, profile_changes, serial_number, organization_name
 FROM station
-WHERE identity_key = lower($1::text)
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
     AND deleted_at IS NULL
 `
+
+type GetStationParams struct {
+	OperatorID string
+	Identity   string
+}
 
 type GetStationRow struct {
 	Identity             string
@@ -107,8 +118,8 @@ type GetStationRow struct {
 	OrganizationName     string
 }
 
-func (q *Queries) GetStation(ctx context.Context, identity string) (GetStationRow, error) {
-	row := q.db.QueryRowContext(ctx, getStation, identity)
+func (q *Queries) GetStation(ctx context.Context, arg GetStationParams) (GetStationRow, error) {
+	row := q.db.QueryRowContext(ctx, getStation, arg.OperatorID, arg.Identity)
 	var i GetStationRow
 	err := row.Scan(
 		&i.Identity,
@@ -128,13 +139,15 @@ SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
     key_changes, profile_changes, serial_number, organization_name
 FROM station
-WHERE identity_key > lower($1::text)
+WHERE operator_id = $1
+    AND identity_key > lower($2::text)
     AND deleted_at IS NULL
 ORDER BY identity_key
-LIMIT $2
+LIMIT $3
 `
 
 type ListStationsParams struct {
+	OperatorID  string
 	After       string
 	MaxStations int32
 }
@@ -151,7 +164,7 @@ type ListStationsRow struct {
 }
 
 func (q *Queries) ListStations(ctx context.Context, arg ListStationsParams) ([]ListStationsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listStations, arg.After, arg.MaxStations)
+	rows, err := q.db.QueryContext(ctx, listStations, arg.OperatorID, arg.After, arg.MaxStations)
 	if err != nil {
 		return nil, err
 	}
@@ -187,10 +200,16 @@ SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
     key_changes, profile_changes, serial_number, organization_name
 FROM station
-WHERE identity_key = lower($1::text)
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
     AND deleted_at IS NULL
 FOR UPDATE
 `
+
+type LockStationParams struct {
+	OperatorID string
+	Identity   string
+}
 
 type LockStationRow struct {
 	Identity             string
@@ -205,8 +224,8 @@ type LockStationRow struct {
 
 // LockStation reads the station and keeps every other change of it waiting
 // until the end of the transaction.
-func (q *Queries) LockStation(ctx context.Context, identity string) (LockStationRow, error) {
-	row := q.db.QueryRowContext(ctx, lockStation, identity)
+func (q *Queries) LockStation(ctx context.Context, arg LockStationParams) (LockStationRow, error) {
+	row := q.db.QueryRowContext(ctx, lockStation, arg.OperatorID, arg.Identity)
 	var i LockStationRow
 	err := row.Scan(
 		&i.Identity,
@@ -223,62 +242,73 @@ func (q *Queries) LockStation(ctx context.Context, identity string) (LockStation
 
 const moveStationData = `-- name: MoveStationData :exec
 WITH
-name AS (SELECT lower($2::text) AS identity_key),
+name AS (SELECT lower($3::text) AS identity_key),
 connection AS (
     DELETE FROM station_connection
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = $2
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 session AS (
     DELETE FROM station_session
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = $2
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 message_id AS (
     DELETE FROM station_message_id
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = $2
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 device_model AS (
     DELETE FROM device_variable
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = $2
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 state AS (
     UPDATE station_state
     SET identity_key = $1::text,
         identity = $1::text
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = $2
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 status AS (
     UPDATE connector_status SET identity_key = $1::text
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = $2
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 meter_value AS (
     UPDATE connector_meter_value SET identity_key = $1::text
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = $2
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 transaction_value AS (
     UPDATE transaction_meter_value
     SET identity_key = $1::text
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = $2
+        AND identity_key = (SELECT identity_key FROM name)
 ),
 charging AS (
     UPDATE transaction
     SET identity_key = $1::text,
         identity = $1::text
-    WHERE identity_key = (SELECT identity_key FROM name)
+    WHERE operator_id = $2
+        AND identity_key = (SELECT identity_key FROM name)
 )
 UPDATE event SET identity_key = $1::text
-WHERE identity_key = (SELECT identity_key FROM name)
+WHERE event.operator_id = $2
+    AND event.identity_key = (SELECT identity_key FROM name)
 `
 
 type MoveStationDataParams struct {
-	Pseudonym string
-	Identity  string
+	Pseudonym  string
+	OperatorID string
+	Identity   string
 }
 
 // MoveStationData removes the live connection of a station, and gives its
 // history the pseudonym. The device model describes the station and is no
 // history, and its values can name the station and its owner, so it goes.
 func (q *Queries) MoveStationData(ctx context.Context, arg MoveStationDataParams) error {
-	_, err := q.db.ExecContext(ctx, moveStationData, arg.Pseudonym, arg.Identity)
+	_, err := q.db.ExecContext(ctx, moveStationData, arg.Pseudonym, arg.OperatorID, arg.Identity)
 	return err
 }
 
@@ -291,7 +321,8 @@ SET subprotocol = $1,
     profile_changes = $5,
     serial_number = $6,
     organization_name = $7
-WHERE identity_key = lower($8::text)
+WHERE operator_id = $8
+    AND identity_key = lower($9::text)
 `
 
 type SetStationParams struct {
@@ -302,6 +333,7 @@ type SetStationParams struct {
 	ProfileChanges       json.RawMessage
 	SerialNumber         string
 	OrganizationName     string
+	OperatorID           string
 	Identity             string
 }
 
@@ -314,6 +346,7 @@ func (q *Queries) SetStation(ctx context.Context, arg SetStationParams) error {
 		arg.ProfileChanges,
 		arg.SerialNumber,
 		arg.OrganizationName,
+		arg.OperatorID,
 		arg.Identity,
 	)
 	return err

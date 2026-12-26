@@ -54,7 +54,8 @@ func startRecorded(t *testing.T) recorded {
 	check(t, err)
 
 	served, err := apiserver.New(
-		t.Context(), token, slog.New(slog.DiscardHandler),
+		t.Context(), services(), apiserver.OneToken(token, services()),
+		slog.New(slog.DiscardHandler),
 		apiserver.Telemetry{
 			Tracers: sdktrace.NewTracerProvider(
 				sdktrace.WithSpanProcessor(spans),
@@ -62,7 +63,6 @@ func startRecorded(t *testing.T) recorded {
 			Meters:   sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)),
 			Payloads: false,
 		},
-		register,
 	)
 	check(t, err)
 
@@ -170,7 +170,7 @@ func TestTelemetry_gRPC(t *testing.T) {
 	t.Parallel()
 
 	for secret, continues := range map[string]bool{
-		token: true, "wrong": false,
+		token: true, wrongToken: false,
 	} {
 		server := startRecorded(t)
 		client := admin.NewAdministrationServiceClient(
@@ -197,7 +197,7 @@ func TestTelemetry_untrustedHTTP(t *testing.T) {
 	t.Parallel()
 
 	server := startRecorded(t)
-	server.send(t, http.MethodGet, stationPath+stationID, "wrong", "")
+	server.send(t, http.MethodGet, stationPath+stationID, wrongToken, "")
 
 	span := server.span(t, "HTTP GET")
 	if traceOf(span) == csmsTrace {

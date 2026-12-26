@@ -11,6 +11,7 @@ import (
 	"crypto/x509/pkix"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"slices"
 	"testing"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocpp-gateway/queue/memory"
+	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocppapi/gateway"
 	"github.com/evcorehq/ocppsecurity"
@@ -171,6 +173,7 @@ const (
 
 type fixture struct {
 	server   *Server
+	hub      *Hub
 	broker   *memory.Broker
 	queue    *brokenQueue
 	engine   *fakeEngine
@@ -186,6 +189,7 @@ func newFixture(t *testing.T) fixture {
 
 	fix := fixture{
 		server: nil,
+		hub:    nil,
 		broker: broker,
 		queue: &brokenQueue{
 			Core:       broker.Core(),
@@ -202,15 +206,39 @@ func newFixture(t *testing.T) fixture {
 	fix.add(t, registry.New(station))
 
 	fix.server = &Server{
-		Queue:     fix.queue,
-		Registry:  fix.registry,
-		Routes:    new(MemoryRoutes),
-		Engines:   map[string]Engine{ocpp16: fix.engine},
+		Queue:    fix.queue,
+		Registry: fix.registry,
+		Routes:   new(MemoryRoutes),
+		Engines:  map[string]Engine{ocpp16: fix.engine},
+		Now:      nil,
+		Operator: "",
+	}
+	fix.hub = &Hub{
+		Queue: fix.queue,
+		Operators: fakeOperators{
+			queue.DefaultOperator: fix.server,
+		},
 		Now:       nil,
 		Telemetry: nil,
 	}
 
 	return fix
+}
+
+// fakeOperators holds the server of each operator by its slug.
+type fakeOperators map[string]*Server
+
+func (o fakeOperators) Server(_ context.Context, slug string) (*Server, error) {
+	server, ok := o[slug]
+	if !ok {
+		return nil, fmt.Errorf("%q: %w", slug, operator.ErrUnknown)
+	}
+
+	return server, nil
+}
+
+func (o fakeOperators) OnNode(context.Context, string) ([]string, error) {
+	return slices.Sorted(maps.Keys(o)), nil
 }
 
 // add puts a station in the registry.
@@ -225,6 +253,7 @@ func (fix fixture) add(t *testing.T, added registry.Station) {
 
 func envelope(stationID, connID, gatewayID string) *gateway.GatewayMessage {
 	return &gateway.GatewayMessage{
+		OperatorSlug: "",
 		Traceparent:  "",
 		StationId:    stationID,
 		ConnectionId: connID,
@@ -315,11 +344,11 @@ func (fix fixture) next(t *testing.T, node string) *gateway.CoreMessage {
 	return &msg
 }
 
-// none checks that the core sent nothing more to the gateway node.
-func (fix fixture) none(t *testing.T, node string) {
+// none checks that the core sent nothing more to gatewayA.
+func (fix fixture) none(t *testing.T) {
 	t.Helper()
 
-	end, err := fix.broker.Gateway(node)
+	end, err := fix.broker.Gateway(gatewayA)
 	if err != nil {
 		t.Fatalf(gatewayEndFailed, err)
 	}
@@ -329,7 +358,7 @@ func (fix fixture) none(t *testing.T, node string) {
 
 	delivery, err := end.Receive(ctx)
 	if err == nil {
-		t.Errorf("unexpected message for %s: %v", node, delivery.Message())
+		t.Errorf("unexpected message for %s: %v", gatewayA, delivery.Message())
 	}
 }
 
@@ -382,7 +411,7 @@ func TestHandle_ConnectAcceptsKnownStation(t *testing.T) {
 			msg.GetConnectionId())
 	}
 
-	fix.none(t, gatewayA)
+	fix.none(t)
 	fix.wantMethods(t, opened+firstConn)
 
 	want := Conn{
@@ -676,7 +705,7 @@ func TestHandle_ConnectWithoutServedSubprotocol(t *testing.T) {
 	fix.handle(t, connectMsg(station, firstConn, gatewayA, "ocpp1.5"))
 
 	wantAccepted(t, fix.next(t, gatewayA), "")
-	fix.none(t, gatewayA)
+	fix.none(t)
 	fix.wantMethods(t)
 
 	_, err := fix.server.Route(context.Background(), station)
@@ -759,7 +788,7 @@ func TestHandle_RepeatedConnectRetriesOpen(t *testing.T) {
 		t.Fatalf(wantBroken, err)
 	}
 
-	fix.none(t, gatewayA)
+	fix.none(t)
 
 	fix.engine.err = nil
 	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
@@ -992,7 +1021,7 @@ func TestCheckNodes(t *testing.T) {
 
 	beat(t, fix, gatewayA, bootID)
 
-	err := fix.server.CheckNodes(context.Background())
+	err := fix.hub.CheckNodes(context.Background())
 	if err != nil {
 		t.Fatalf("CheckNodes: %v", err)
 	}
@@ -1013,7 +1042,7 @@ func TestCheckNode_Gone(t *testing.T) {
 	fix := newFixture(t)
 	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
 
-	err := fix.server.checkNode(context.Background(), queue.Node{
+	err := fix.hub.checkNode(context.Background(), queue.Node{
 		ID: gatewayA, Boot: bootID, Age: NodeTimeout,
 	})
 	if err != nil {
@@ -1024,7 +1053,7 @@ func TestCheckNode_Gone(t *testing.T) {
 
 	fix.queue.forgetErr = errBroken
 
-	err = fix.server.checkNode(context.Background(), queue.Node{
+	err = fix.hub.checkNode(context.Background(), queue.Node{
 		ID: gatewayA, Boot: bootID, Age: NodeTimeout,
 	})
 	if !errors.Is(err, errBroken) {
@@ -1052,7 +1081,7 @@ func TestCheckNodes_QueueFails(t *testing.T) {
 	fix := newFixture(t)
 	fix.queue.nodesErr = errBroken
 
-	err := fix.server.CheckNodes(context.Background())
+	err := fix.hub.CheckNodes(context.Background())
 	if !errors.Is(err, errBroken) {
 		t.Errorf("CheckNodes: %v, want errBroken", err)
 	}
@@ -1197,7 +1226,10 @@ func publishTo(t *testing.T, fix fixture, msgs ...*gateway.GatewayMessage) {
 		}
 
 		err = end.Publish(context.Background(), queue.Message{
-			StationID: msg.GetStationId(), Node: "", Body: body,
+			StationID: queue.StationID(
+				msg.GetOperatorSlug(), msg.GetStationId(),
+			),
+			Node: "", Body: body,
 		})
 		if err != nil {
 			t.Fatalf("Publish: %v", err)
@@ -1219,7 +1251,8 @@ func TestRun(t *testing.T) {
 	}
 
 	err = end.Publish(context.Background(), queue.Message{
-		StationID: station, Node: "", Body: []byte("not a message"),
+		StationID: queue.StationID("", station), Node: "",
+		Body: []byte("not a message"),
 	})
 	if err != nil {
 		t.Fatalf("Publish: %v", err)
@@ -1231,7 +1264,7 @@ func TestRun(t *testing.T) {
 	reported := make(chan error, reports)
 	done := make(chan error)
 
-	go func() { done <- fix.server.Run(ctx, reportTo(reported)) }()
+	go func() { done <- fix.hub.Run(ctx, reportTo(reported)) }()
 
 	err = <-reported
 	if !errors.Is(err, ErrBadMessage) {

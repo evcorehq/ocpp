@@ -8,6 +8,40 @@ import (
 	"github.com/evcorehq/ocpp/postgres/gen"
 )
 
+// scope is the database with the id of the operator whose rows a store reads
+// and writes.
+type scope struct {
+	database   *sql.DB
+	operatorID string
+}
+
+// queries returns the queries of the operator outside a transaction.
+func (s scope) queries() scopedQueries {
+	return scopedQueries{
+		Queries: gen.New(s.database), operatorID: s.operatorID,
+	}
+}
+
+// scopedQueries is the queries with the id of the operator that they need.
+type scopedQueries struct {
+	*gen.Queries
+
+	operatorID string
+}
+
+// inTransaction runs work in one transaction, and commits it when work
+// returns nil.
+func (s scope) inTransaction(
+	ctx context.Context,
+	work func(scopedQueries) error,
+) error {
+	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+		return work(scopedQueries{
+			Queries: queries, operatorID: s.operatorID,
+		})
+	})
+}
+
 // inTransaction runs work in one transaction, and commits it when work
 // returns nil.
 func inTransaction(

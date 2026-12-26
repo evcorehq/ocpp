@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp/registry"
 	store16 "github.com/evcorehq/ocpp16/store"
@@ -96,8 +97,9 @@ func addEvent(t *testing.T, database *sql.DB, stationId, text string) {
 	check(t, err)
 
 	_, err = database.ExecContext(t.Context(),
-		`INSERT INTO event (subprotocol, payload, identity_key)
-			VALUES ($1, $2, lower($3))`, subprotocol, payload, stationId)
+		`INSERT INTO event (subprotocol, payload, identity_key, operator_id)
+			VALUES ($1, $2, lower($3), $4)`,
+		subprotocol, payload, stationId, operator.DefaultID)
 	check(t, err)
 }
 
@@ -105,42 +107,12 @@ func addEvent(t *testing.T, database *sql.DB, stationId, text string) {
 func fillPersonal(t *testing.T, database *sql.DB, name string) {
 	t.Helper()
 
-	for _, statement := range []string{
-		`INSERT INTO station_connection
-			VALUES (lower($1), $1, 'c', 'g', 'ocpp1.6', false)`,
-		`INSERT INTO station_session
-			VALUES (lower($1), $1, 'c', '', now(), 0, 'null', '[]', '[]')`,
-		`INSERT INTO station_message_id VALUES (lower($1), 'c', 1, 'm')`,
-		`INSERT INTO station_state VALUES (lower($1), $1, 'ocpp1.6',
-			'Accepted', '{"chargePointVendor":"Vendor",
-			"chargePointModel":"Model","chargeBoxSerialNumber":"secret",
-			"chargePointSerialNumber":"secret","iccid":"secret",
-			"imsi":"secret","meterSerialNumber":"secret"}')`,
-		`INSERT INTO connector_status VALUES (lower($1), 'ocpp1.6', 1,
-			'{"connectorId":1,"errorCode":"NoError","status":"Available",
-			"info":"secret","vendorErrorCode":"secret"}', now())`,
-		`INSERT INTO connector_meter_value VALUES (lower($1), 'ocpp1.6', 1,
-			'{"connectorId":1,"meterValue":[{"sampledValue":[
-			{"value":"secret","format":"SignedData"}]}]}')`,
-		`INSERT INTO transaction VALUES (lower($1), $1, 'ocpp1.6', '41',
-			'{"connectorId":1,"idTag":"DRIVER-7","meterStart":7,
-			"timestamp":"2026-12-25T06:00:00Z"}',
-			'{"idTagInfo":{"status":"Accepted","parentIdTag":"FLEET-9"},
-			"transactionId":41}',
-			'{"idTag":"driver-7","meterStop":1500,"transactionId":41,
-			"timestamp":"2026-12-25T07:00:00Z"}')`,
-		`INSERT INTO transaction VALUES (lower($1), $1, 'ocpp1.6', '42',
-			'{"connectorId":1,"idTag":"DRIVER-7","meterStart":1500,
-			"timestamp":"2026-12-25T08:00:00Z"}',
-			'{"idTagInfo":{"status":"Accepted"},"transactionId":42}',
-			'null')`,
-		`INSERT INTO transaction_meter_value
-			VALUES (lower($1), 'ocpp1.6', '41', 0, '{"connectorId":1}'),
-			(lower($1), 'ocpp1.6', '41', 1, '{"connectorId":1,
-			"meterValue":[{"sampledValue":[{"value":"9"},
-			{"value":"secret","format":"SignedData"}]}]}')`,
-	} {
-		_, err := database.ExecContext(t.Context(), statement, name)
+	for _, statement := range slices.Concat(
+		personalState(), personalTransactions(),
+	) {
+		_, err := database.ExecContext(
+			t.Context(), statement, name, operator.DefaultID,
+		)
 		if err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
@@ -148,6 +120,76 @@ func fillPersonal(t *testing.T, database *sql.DB, name string) {
 
 	for _, event := range personalEvents() {
 		addEvent(t, database, name, event)
+	}
+}
+
+// personalState returns the statements that add the connection, the session
+// and the state of a station.
+func personalState() []string {
+	return []string{
+		`INSERT INTO station_connection
+			(identity_key, identity, connection_id, gateway_id, subprotocol,
+			open, operator_id)
+			VALUES (lower($1), $1, 'c', 'g', 'ocpp1.6', false, $2)`,
+		`INSERT INTO station_session
+			(identity_key, identity, connection_id, subprotocol, connected_at,
+			call_timeout_ms, to_station, from_station, outbox, operator_id)
+			VALUES (lower($1), $1, 'c', '', now(), 0, 'null', '[]', '[]', $2)`,
+		`INSERT INTO station_message_id
+			(identity_key, connection_id, sender, message_id, operator_id)
+			VALUES (lower($1), 'c', 1, 'm', $2)`,
+		`INSERT INTO station_state
+			(identity_key, identity, subprotocol, registration_status,
+			boot_request, operator_id)
+			VALUES (lower($1), $1, 'ocpp1.6',
+			'Accepted', '{"chargePointVendor":"Vendor",
+			"chargePointModel":"Model","chargeBoxSerialNumber":"secret",
+			"chargePointSerialNumber":"secret","iccid":"secret",
+			"imsi":"secret","meterSerialNumber":"secret"}', $2)`,
+		`INSERT INTO connector_status
+			(identity_key, subprotocol, connector_id, request, received_at,
+			operator_id)
+			VALUES (lower($1), 'ocpp1.6', 1,
+			'{"connectorId":1,"errorCode":"NoError","status":"Available",
+			"info":"secret","vendorErrorCode":"secret"}', now(), $2)`,
+		`INSERT INTO connector_meter_value
+			(identity_key, subprotocol, connector_id, request, operator_id)
+			VALUES (lower($1), 'ocpp1.6', 1,
+			'{"connectorId":1,"meterValue":[{"sampledValue":[
+			{"value":"secret","format":"SignedData"}]}]}', $2)`,
+	}
+}
+
+// personalTransactions returns the statements that add two transactions, the
+// second one still open.
+func personalTransactions() []string {
+	return []string{
+		`INSERT INTO transaction
+			(identity_key, identity, subprotocol, transaction_id,
+			start_request, start_response, stop_request, operator_id)
+			VALUES (lower($1), $1, 'ocpp1.6', '41',
+			'{"connectorId":1,"idTag":"DRIVER-7","meterStart":7,
+			"timestamp":"2026-12-25T06:00:00Z"}',
+			'{"idTagInfo":{"status":"Accepted","parentIdTag":"FLEET-9"},
+			"transactionId":41}',
+			'{"idTag":"driver-7","meterStop":1500,"transactionId":41,
+			"timestamp":"2026-12-25T07:00:00Z"}', $2)`,
+		`INSERT INTO transaction
+			(identity_key, identity, subprotocol, transaction_id,
+			start_request, start_response, stop_request, operator_id)
+			VALUES (lower($1), $1, 'ocpp1.6', '42',
+			'{"connectorId":1,"idTag":"DRIVER-7","meterStart":1500,
+			"timestamp":"2026-12-25T08:00:00Z"}',
+			'{"idTagInfo":{"status":"Accepted"},"transactionId":42}',
+			'null', $2)`,
+		`INSERT INTO transaction_meter_value
+			(identity_key, subprotocol, transaction_id, position, request,
+			operator_id)
+			VALUES (lower($1), 'ocpp1.6', '41', 0, '{"connectorId":1}',
+			$2),
+			(lower($1), 'ocpp1.6', '41', 1, '{"connectorId":1,
+			"meterValue":[{"sampledValue":[{"value":"9"},
+			{"value":"secret","format":"SignedData"}]}]}', $2)`,
 	}
 }
 
@@ -200,7 +242,7 @@ func personalStation(t *testing.T) (*sql.DB, *postgres.Stations) {
 	t.Helper()
 
 	database := testdb.Pool(t)
-	store := postgres.NewStations(database)
+	store := postgres.NewStations(database, operator.DefaultID)
 
 	check(t, store.Create(
 		t.Context(), registry.New(identity).SetKey(keyHash(t)),
@@ -273,8 +315,9 @@ func TestStations_DeleteKeepsTheReadings(t *testing.T) {
 		t.Errorf("%d drivers, readings %d to %d", drivers, first, final)
 	}
 
-	events := eventsAfter(t, postgres.NewEventLog16(database), "",
-		allEvents, len(personalEvents()))
+	events := eventsAfter(t,
+		postgres.NewEventLog16(database, operator.DefaultID), "", allEvents,
+		len(personalEvents()))
 
 	tags := make([]string, noRows, len(events)+len(events))
 
@@ -297,7 +340,7 @@ func TestStations_DeleteManyEvents(t *testing.T) {
 	t.Parallel()
 
 	database := testdb.Pool(t)
-	store := postgres.NewStations(database)
+	store := postgres.NewStations(database, operator.DefaultID)
 
 	check(t, store.Create(t.Context(), registry.New(identity)))
 	check(t, store.Create(t.Context(), registry.New(otherStation)))
@@ -351,6 +394,7 @@ func TestStations_DeleteFreesTheIdentity(t *testing.T) {
 
 	check(t, store.Create(ctx, registry.New(identity)))
 
-	_, err = postgres.NewStore16(database).ChargePoint(ctx, identity)
+	_, err = postgres.NewStore16(database, operator.DefaultID).
+		ChargePoint(ctx, identity)
 	wantError(t, err, store16.ErrNotFound)
 }

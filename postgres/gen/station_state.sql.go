@@ -14,11 +14,13 @@ import (
 const getStationState = `-- name: GetStationState :one
 SELECT identity, registration_status, boot_request, triggered
 FROM station_state
-WHERE identity_key = lower($1::text)
-    AND subprotocol = $2
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND subprotocol = $3
 `
 
 type GetStationStateParams struct {
+	OperatorID  string
 	Identity    string
 	Subprotocol string
 }
@@ -31,7 +33,7 @@ type GetStationStateRow struct {
 }
 
 func (q *Queries) GetStationState(ctx context.Context, arg GetStationStateParams) (GetStationStateRow, error) {
-	row := q.db.QueryRowContext(ctx, getStationState, arg.Identity, arg.Subprotocol)
+	row := q.db.QueryRowContext(ctx, getStationState, arg.OperatorID, arg.Identity, arg.Subprotocol)
 	var i GetStationStateRow
 	err := row.Scan(
 		&i.Identity,
@@ -45,18 +47,20 @@ func (q *Queries) GetStationState(ctx context.Context, arg GetStationStateParams
 const listConnectorMeterValues = `-- name: ListConnectorMeterValues :many
 SELECT request
 FROM connector_meter_value
-WHERE identity_key = lower($1::text)
-    AND subprotocol = $2
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND subprotocol = $3
 ORDER BY evse_id, connector_id
 `
 
 type ListConnectorMeterValuesParams struct {
+	OperatorID  string
 	Identity    string
 	Subprotocol string
 }
 
 func (q *Queries) ListConnectorMeterValues(ctx context.Context, arg ListConnectorMeterValuesParams) ([]json.RawMessage, error) {
-	rows, err := q.db.QueryContext(ctx, listConnectorMeterValues, arg.Identity, arg.Subprotocol)
+	rows, err := q.db.QueryContext(ctx, listConnectorMeterValues, arg.OperatorID, arg.Identity, arg.Subprotocol)
 	if err != nil {
 		return nil, err
 	}
@@ -81,12 +85,14 @@ func (q *Queries) ListConnectorMeterValues(ctx context.Context, arg ListConnecto
 const listConnectorStatuses = `-- name: ListConnectorStatuses :many
 SELECT request, received_at
 FROM connector_status
-WHERE identity_key = lower($1::text)
-    AND subprotocol = $2
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND subprotocol = $3
 ORDER BY evse_id, connector_id
 `
 
 type ListConnectorStatusesParams struct {
+	OperatorID  string
 	Identity    string
 	Subprotocol string
 }
@@ -97,7 +103,7 @@ type ListConnectorStatusesRow struct {
 }
 
 func (q *Queries) ListConnectorStatuses(ctx context.Context, arg ListConnectorStatusesParams) ([]ListConnectorStatusesRow, error) {
-	rows, err := q.db.QueryContext(ctx, listConnectorStatuses, arg.Identity, arg.Subprotocol)
+	rows, err := q.db.QueryContext(ctx, listConnectorStatuses, arg.OperatorID, arg.Identity, arg.Subprotocol)
 	if err != nil {
 		return nil, err
 	}
@@ -121,21 +127,25 @@ func (q *Queries) ListConnectorStatuses(ctx context.Context, arg ListConnectorSt
 
 const putConnectorMeterValue = `-- name: PutConnectorMeterValue :exec
 INSERT INTO connector_meter_value AS kept (
-    identity_key, subprotocol, evse_id, connector_id, request
+    operator_id, identity_key, subprotocol, evse_id, connector_id, request
 )
 VALUES (
-    lower($1::text),
-    $2,
+    $1,
+    lower($2::text),
     $3,
     $4,
-    $5
+    $5,
+    $6
 )
-ON CONFLICT (identity_key, subprotocol, evse_id, connector_id) DO UPDATE
+ON CONFLICT (
+    operator_id, identity_key, subprotocol, evse_id, connector_id
+) DO UPDATE
 SET request = excluded.request
 WHERE kept.request::text IS DISTINCT FROM excluded.request::text
 `
 
 type PutConnectorMeterValueParams struct {
+	OperatorID  string
 	Identity    string
 	Subprotocol string
 	EvseID      int32
@@ -146,6 +156,7 @@ type PutConnectorMeterValueParams struct {
 // PutConnectorMeterValue writes nothing when the row is the same.
 func (q *Queries) PutConnectorMeterValue(ctx context.Context, arg PutConnectorMeterValueParams) error {
 	_, err := q.db.ExecContext(ctx, putConnectorMeterValue,
+		arg.OperatorID,
 		arg.Identity,
 		arg.Subprotocol,
 		arg.EvseID,
@@ -157,17 +168,21 @@ func (q *Queries) PutConnectorMeterValue(ctx context.Context, arg PutConnectorMe
 
 const putConnectorStatus = `-- name: PutConnectorStatus :exec
 INSERT INTO connector_status AS kept (
-    identity_key, subprotocol, evse_id, connector_id, request, received_at
+    operator_id, identity_key, subprotocol, evse_id, connector_id, request,
+    received_at
 )
 VALUES (
-    lower($1::text),
-    $2,
+    $1,
+    lower($2::text),
     $3,
     $4,
     $5,
-    $6
+    $6,
+    $7
 )
-ON CONFLICT (identity_key, subprotocol, evse_id, connector_id) DO UPDATE
+ON CONFLICT (
+    operator_id, identity_key, subprotocol, evse_id, connector_id
+) DO UPDATE
 SET request = excluded.request,
     received_at = excluded.received_at
 WHERE (kept.request::text, kept.received_at)
@@ -175,6 +190,7 @@ WHERE (kept.request::text, kept.received_at)
 `
 
 type PutConnectorStatusParams struct {
+	OperatorID  string
 	Identity    string
 	Subprotocol string
 	EvseID      int32
@@ -187,6 +203,7 @@ type PutConnectorStatusParams struct {
 // save holds every connector and mostly one has changed.
 func (q *Queries) PutConnectorStatus(ctx context.Context, arg PutConnectorStatusParams) error {
 	_, err := q.db.ExecContext(ctx, putConnectorStatus,
+		arg.OperatorID,
 		arg.Identity,
 		arg.Subprotocol,
 		arg.EvseID,
@@ -199,18 +216,19 @@ func (q *Queries) PutConnectorStatus(ctx context.Context, arg PutConnectorStatus
 
 const putStationState = `-- name: PutStationState :exec
 INSERT INTO station_state (
-    identity_key, identity, subprotocol, registration_status, boot_request,
-    triggered
+    operator_id, identity_key, identity, subprotocol, registration_status,
+    boot_request, triggered
 )
 VALUES (
-    lower($1::text),
     $1,
+    lower($2::text),
     $2,
     $3,
     $4,
-    $5
+    $5,
+    $6
 )
-ON CONFLICT (identity_key) DO UPDATE
+ON CONFLICT (operator_id, identity_key) DO UPDATE
 SET identity = excluded.identity,
     subprotocol = excluded.subprotocol,
     registration_status = excluded.registration_status,
@@ -219,6 +237,7 @@ SET identity = excluded.identity,
 `
 
 type PutStationStateParams struct {
+	OperatorID         string
 	Identity           string
 	Subprotocol        string
 	RegistrationStatus string
@@ -228,6 +247,7 @@ type PutStationStateParams struct {
 
 func (q *Queries) PutStationState(ctx context.Context, arg PutStationStateParams) error {
 	_, err := q.db.ExecContext(ctx, putStationState,
+		arg.OperatorID,
 		arg.Identity,
 		arg.Subprotocol,
 		arg.RegistrationStatus,

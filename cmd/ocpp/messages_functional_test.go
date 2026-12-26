@@ -414,7 +414,7 @@ func checkFailure(
 
 	record := newRecording()
 	newMessages(
-		record.providers(), record.logger(), ocpp16, failures,
+		portsOf(record.providers(), record.logger()), ocpp16, failures,
 	).send(t.Context(), message{
 		stationID: stationID, action: "Reset", messageID: "r1", known: true,
 		payload: nil,
@@ -446,7 +446,7 @@ func TestMessages_Payloads(t *testing.T) {
 		providers.Payloads = payloads
 
 		newMessages(
-			providers, record.logger(), ocpp16, commandErrors{
+			portsOf(providers, record.logger()), ocpp16, commandErrors{
 				offline: nil, noAnswer: nil, invalid: nil, notAccepted: nil,
 			},
 		).send(t.Context(), message{

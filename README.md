@@ -201,6 +201,9 @@ curl -H "$auth" -X POST localhost:8080/v1/stations/CP001/ocpp16/Reset \
     -d '{"type":"RESET_TYPE_SOFT"}'
 ```
 
+The engine starts with one operator, `default`, and a self-hosted engine needs no
+other. [Several operators](#several-operators) can also share one engine.
+
 A station of OCPP 2.0.1 has the same paths under `ocpp201`, and one of OCPP
 2.1 under `ocpp21`:
 
@@ -227,18 +230,60 @@ a warning: keep `:8080` on this host or on a private network
 
 [docs/design.md](docs/design.md#settings) lists every setting.
 
+### Several operators
+
+One engine can serve several operators, the companies that run the stations.
+Two operators can use the same station identity, because each one has its own
+subdomain ([ADR 0040](docs/adr/0040-operators.md)). Create an operator with the
+token of `OCPP_API_TOKEN`:
+
+```sh
+curl -H "$auth" -X POST localhost:8080/v1/operators \
+    -d '{"name":"Energía Sur","deciderAddress":"csms.example.org:9090"}'
+```
+
+```json
+{
+  "operator": {
+    "operatorId": "5c0b8a52-9a0e-4c0e-8f6e-2f7d3f0c1b1a",
+    "name": "Energía Sur",
+    "slug": "energia-sur",
+    "deciderAddress": "csms.example.org:9090"
+  },
+  "apiToken": "…"
+}
+```
+
+- **The slug** is the form of the name that is valid in a host name. With
+  `OCPP_STATION_DOMAIN=example.com` in the gateway, the stations connect to
+  `wss://energia-sur.example.com/CP001`. The slug never changes. Give a `slug`
+  in the request to choose another one.
+- **The token** is in this answer only: the core keeps its hash. The CSMS of the
+  operator sends it with every request, and gets only the stations, events and
+  commands of its operator. `POST /v1/operators/{operatorId}/token` makes a new
+  one.
+- **The Decider** is the one of the operator's CSMS. Without it, the stations get
+  the fallback answers of the spec.
+- **The certificate.** Each subdomain needs one of its own, because the spec
+  refuses wildcards. Put it in the folder `OCPP_TLS_CERT_DIR` of the gateway.
+  You also make the DNS record.
+
+An operator has no limits yet, so a busy one can slow down the others. The link
+to the Decider has no TLS: keep it on a private network.
+
 ## Packages
 
 | Package | What it holds |
 | --- | --- |
 | [`cmd/ocpp`](cmd/ocpp) | The core program: reads the settings, runs the migrations, composes the gateway link, the engines of OCPP 1.6, 2.0.1 and 2.1 and the API services (Administration, Command, Data and Events) |
-| [`admin`](admin) | The Administration API: the stations that may connect, their password and their security profile |
-| [`apiserver`](apiserver) | Serves the services of a gRPC server on one address as gRPC, REST and MCP |
+| [`admin`](admin) | The Administration API: the stations that may connect, their password and their security profile, and the operators |
+| [`apiserver`](apiserver) | Serves gRPC services on one address as gRPC, REST and MCP, and finds the operator behind each API token |
+| [`operator`](operator) | The operators: their slug, their API token, the `Store` port and an in-memory store |
 | [`settings`](settings) | The core settings, read from `OCPP_*` environment variables |
 | [`migrations`](migrations) | The SQL migrations of the shared data model of every OCPP version, and `Up`, which applies them |
-| [`postgres`](postgres) | The store ports of the core on PostgreSQL: the station registry, the connections, the OCPP-J sessions, and the state and events of OCPP 1.6, 2.0.1 and 2.1 |
+| [`postgres`](postgres) | The store ports of the core on PostgreSQL: the operators, the station registry, the connections, the OCPP-J sessions, and the state and events of OCPP 1.6, 2.0.1 and 2.1 |
 | [`registry`](registry) | The station registry: the stations with their password hash and security profile, the check of a connection request, the `Store` port and an in-memory store |
-| [`link`](link) | The core side of the gateway contract: answers Connect after the check of the registry, picks the version engine by subprotocol, passes frames, lets the newest connection win, ends the connections of a gone gateway node |
+| [`link`](link) | The core side of the gateway contract: answers Connect after the check of the registry, picks the version engine by subprotocol, passes frames to the operator of the station, lets the newest connection win, ends the connections of a gone gateway node |
 
 ## Dependencies
 
@@ -258,6 +303,7 @@ modules:
 | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | The API server, the Decider client and the health service (ADR 0014). |
 | [github.com/grpc-ecosystem/grpc-gateway/v2](https://github.com/grpc-ecosystem/grpc-gateway) | The REST form of the gRPC services (ADR 0014). Only `apiserver` imports it. |
 | [github.com/modelcontextprotocol/go-sdk](https://github.com/modelcontextprotocol/go-sdk) | The MCP server, for every version of the protocol ([ADR 0032](docs/adr/0032-mcp-go-sdk.md)). Only `apiserver` imports it. |
+| [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | Takes the accents off a letter, for the slug of an operator ([ADR 0040](docs/adr/0040-operators.md)). The standard library cannot decompose a character. Only `operator` imports it. |
 | [go.opentelemetry.io/otel](https://github.com/open-telemetry/opentelemetry-go) | The OpenTelemetry API: traces and metrics ([ADR 0037](docs/adr/0037-opentelemetry.md)). The SDK comes in through package `telemetry` of the gateway. Tests also read OTLP with `go.opentelemetry.io/proto/otlp`. |
 | [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | The packages that the core and the gateway share: `queue`, `queue/memory` and `queue/postgres` for the queue port (ADR 0030 section 7, Proposal), and `telemetry` and `traceparent` for OpenTelemetry ([ADR 0037](docs/adr/0037-opentelemetry.md)). The core imports nothing else of the gateway. The `tool` line of `go.mod` pins the gateway program that the release packages hold ([ADR 0035](docs/adr/0035-linux-packages.md)). |
 | [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |

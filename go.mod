@@ -3,7 +3,7 @@ module github.com/evcorehq/ocpp
 go 1.26.0
 
 require (
-	github.com/evcorehq/ocpp-gateway v0.0.0-20261225225253-70a5f7d80963
+	github.com/evcorehq/ocpp-gateway v0.0.0-20261226104314-309696510171
 	github.com/evcorehq/ocpp16 v0.1.0
 	github.com/evcorehq/ocpp16j v1.2.0
 	github.com/evcorehq/ocpp16messages v1.3.0
@@ -16,7 +16,7 @@ require (
 	github.com/evcorehq/ocpp21j v1.0.1-0.20261225212835-8020441eb350
 	github.com/evcorehq/ocpp21messages v1.1.0
 	github.com/evcorehq/ocpp21types v1.1.0
-	github.com/evcorehq/ocppapi v0.1.1-0.20261226084836-16ac4897d95f
+	github.com/evcorehq/ocppapi v0.1.1-0.20261226103258-27a4ac7935bf
 	github.com/evcorehq/ocppcore v0.1.0
 	github.com/evcorehq/ocppsecurity v0.1.0
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
@@ -27,6 +27,7 @@ require (
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
 	go.opentelemetry.io/proto/otlp v1.11.0
+	golang.org/x/text v0.45.0
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 )
@@ -87,7 +88,7 @@ require (
 require (
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/coder/websocket v1.8.17 // indirect
-	github.com/evcorehq/ocppj-ws v0.1.0 // indirect
+	github.com/evcorehq/ocppj-ws v0.1.1-0.20261226102707-0dd60355f318 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/jackc/pgerrcode v0.0.0-20220416144525-469b46aa5efa // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
@@ -109,7 +110,6 @@ require (
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261214173527-5f09e1c32006 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect

@@ -30,7 +30,7 @@ const (
 	servers = 2
 )
 
-// Server serves the services of one gRPC server in three forms. Use [New].
+// Server serves gRPC services in three forms. Use [New].
 type Server struct {
 	grpc *grpc.Server
 	web  *http.Server
@@ -42,33 +42,37 @@ type Server struct {
 	logger    *slog.Logger
 }
 
-// New returns a Server for the services that register adds. Each request must
-// send token, as "Authorization: Bearer <token>". Only the gRPC health service
-// needs no token. The logger takes the faults that no client sees. The
-// telemetry records each request, and goes on with the trace of a client that
-// sends a traceparent and the token. Call [Server.Shutdown] in the end, also
-// when Serve was never called.
+// New returns a Server for services. Each request must send a token, as
+// "Authorization: Bearer <token>". It gets the implementation of the service
+// that access gives for the token, or the status PermissionDenied when access
+// gives none. So services names every service of the server. Only the gRPC
+// health service needs no token, and always has the implementation of
+// services.
+//
+// The logger takes the faults that no client sees. The telemetry records each
+// request, and goes on with the trace of a client that sends a traceparent and
+// a good token. Call [Server.Shutdown] in the end, also when Serve was never
+// called.
 func New(
 	ctx context.Context,
-	token string,
+	services *Services,
+	access Access,
 	logger *slog.Logger,
 	telemetry Telemetry,
-	register func(*grpc.Server),
 ) (*Server, error) {
-	access := newAuthenticator(token)
+	callers := authenticator{access: access, logger: logger}
 	telemetry = telemetry.orNone()
 	calls := rpctelemetry.New(
 		telemetry.Tracers, telemetry.Meters, telemetry.Payloads,
 	)
 	server := grpc.NewServer(
-		grpc.ChainUnaryInterceptor(
-			calls.UnaryServer(access.holds), access.unary,
-		),
+		grpc.ChainUnaryInterceptor(calls.UnaryServer(known), checkUnary),
 		grpc.ChainStreamInterceptor(
-			calls.StreamServer(access.holds), access.stream,
+			callers.identifyStream, calls.StreamServer(known), checkStream,
 		),
 	)
-	register(server)
+	//nolint:contextcheck // a stream has its own context.
+	offer(server, services, callers)
 
 	grpcConns := newListener()
 
@@ -76,7 +80,6 @@ func New(
 		"passthrough:///in-process",
 		grpc.WithContextDialer(grpcConns.dial),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithPerRPCCredentials(localToken(token)),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("apiserver: local connection: %w", err)
@@ -88,8 +91,9 @@ func New(
 	}
 
 	web := new(http.Server)
-	web.Handler = newWebRecorder(telemetry, access).
-		handler(access.handler(handler))
+	web.Handler = callers.handler(
+		newWebRecorder(telemetry).handler(checkWeb(handler)),
+	)
 	web.ReadHeaderTimeout = headerTimeout
 	web.ErrorLog = slog.NewLogLogger(logger.Handler(), slog.LevelWarn)
 

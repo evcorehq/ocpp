@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/evcorehq/ocpp-gateway/queue"
@@ -16,11 +15,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 )
-
-// NodeTimeout is how long a gateway node may go without a heartbeat before
-// the core takes it for gone: three missed beats of 10 seconds
-// (docs/adr/0030 section 5).
-const NodeTimeout = 30 * time.Second
 
 // closeNormal is the WebSocket close code of a connection that a newer
 // one of the same station replaced (RFC 6455 section 7.4.1,
@@ -83,7 +77,12 @@ var (
 
 // Server is the core side of the gateway contract. Set every field before
 // the first call; the zero value is not ready to use.
+//
+// A server serves the stations of one operator (docs/adr/0040). A [Hub] gives
+// it their messages.
 type Server struct {
+	// Operator is the slug of the operator. Empty: the default operator.
+	Operator string
 	// Queue is the core end of the queue port that carries the gateway
 	// contract.
 	Queue queue.Core
@@ -100,33 +99,6 @@ type Server struct {
 	// Now returns the current time. The server uses it as the time of
 	// receipt of a frame that carries none. Nil means time.Now.
 	Now func() time.Time
-	// Telemetry records the traces and metrics of the server. Nil: none.
-	Telemetry *Telemetry
-}
-
-// Run takes the gateway messages from the queue and handles each one with
-// [Server.Handle], until ctx ends or the queue fails.
-//
-// Run acknowledges a message once it is handled, and also a message that
-// breaks the gateway contract, which no retry can fix. It releases a
-// message whose handling failed otherwise, so the queue delivers it again
-// before any later message of the station. It passes every such error to
-// report, with the message and the context of its trace, and goes on. report
-// may be nil.
-//
-// Run returns the error of the queue, or the error of ctx.
-func (s *Server) Run(
-	ctx context.Context,
-	report func(context.Context, queue.Message, error),
-) error {
-	for {
-		delivery, err := s.receive(ctx)
-		if err != nil {
-			return err
-		}
-
-		s.take(ctx, delivery, report)
-	}
 }
 
 // Handle applies one gateway message: Connect, Frame or Closed.
@@ -146,12 +118,7 @@ func (s *Server) Handle(
 	ctx context.Context,
 	msg *gateway.GatewayMessage,
 ) error {
-	conn := Conn{
-		StationID:    msg.GetStationId(),
-		ConnectionID: msg.GetConnectionId(),
-		GatewayID:    msg.GetGatewayId(),
-		Subprotocol:  msg.GetSubprotocol(),
-	}
+	conn := connOf(msg)
 
 	err := checkEnvelope(conn)
 	if err != nil {
@@ -191,6 +158,7 @@ func (s *Server) Send(ctx context.Context, conn Conn, data []byte) error {
 	}
 
 	return s.publish(ctx, route, &gateway.CoreMessage{
+		OperatorSlug: "",
 		StationId:    "",
 		ConnectionId: "",
 		GatewayId:    "",
@@ -217,12 +185,23 @@ func (s *Server) Route(ctx context.Context, stationID string) (Conn, error) {
 	return link.Conn, nil
 }
 
+// Lock waits until no message of the station is in flight at the core, and
+// keeps its messages waiting until the caller calls the function that it
+// returns. See [queue.Core.LockStation].
+func (s *Server) Lock(
+	ctx context.Context,
+	stationID string,
+) (func(context.Context) error, error) {
+	//nolint:wrapcheck // the queue names its faults.
+	return s.Queue.LockStation(ctx, queue.StationID(s.Operator, stationID))
+}
+
 // Remove closes the connection of the station and deletes the station from
 // the registry. What stays of its history is the choice of the registry's
 // store: see [registry.Store]. It returns an error that wraps
 // [registry.ErrUnknownStation] when there is no such station.
 func (s *Server) Remove(ctx context.Context, stationID string) (err error) {
-	unlock, err := s.Queue.LockStation(ctx, stationID)
+	unlock, err := s.Lock(ctx, stationID)
 	if err != nil {
 		return fmt.Errorf("link: lock: %w", err)
 	}
@@ -252,69 +231,6 @@ func (s *Server) Remove(ctx context.Context, stationID string) (err error) {
 	return nil
 }
 
-// CheckNodes applies the gateway node heartbeats (docs/adr/0030 section
-// 5). A node with no heartbeat for [NodeTimeout] is gone: the server ends
-// all its connections and forgets the node. A node that restarted beats
-// with a new boot id: the server ends its connections that are older than
-// that boot id, since their sockets are gone. Connection ids and boot ids
-// are UUIDs of version 7 made by the node, so their text order is their
-// time order and the check needs no state.
-//
-// The core calls it at the heartbeat interval. A second call changes
-// nothing.
-func (s *Server) CheckNodes(ctx context.Context) error {
-	nodes, err := s.Queue.Nodes(ctx)
-	if err != nil {
-		return fmt.Errorf("link: nodes: %w", err)
-	}
-
-	var errs []error
-
-	for _, node := range nodes {
-		errs = append(errs, s.checkNode(ctx, node))
-	}
-
-	return errors.Join(errs...)
-}
-
-func (s *Server) checkNode(ctx context.Context, node queue.Node) error {
-	gone := node.Age >= NodeTimeout
-	boot := strings.ToLower(node.Boot)
-
-	err := s.endNode(ctx, node.ID, func(conn Conn) bool {
-		return gone || strings.ToLower(conn.ConnectionID) < boot
-	})
-	if err != nil || !gone {
-		return err
-	}
-
-	err = s.Queue.Forget(ctx, node.ID)
-	if err != nil {
-		return fmt.Errorf("link: forget: %w", err)
-	}
-
-	return nil
-}
-
-// receive returns the next delivery. It checks ctx first: a backend can
-// hand out a waiting message even after ctx ended, and a released message
-// comes back at once.
-//
-//nolint:ireturn // The port hands out a queue.Delivery.
-func (s *Server) receive(ctx context.Context) (queue.Delivery, error) {
-	err := ctx.Err()
-	if err != nil {
-		return nil, fmt.Errorf(wrapLink, err)
-	}
-
-	delivery, err := s.Queue.Receive(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("link: receive: %w", err)
-	}
-
-	return delivery, nil
-}
-
 // endNode ends every connection of the gateway node for which stale is
 // true.
 func (s *Server) endNode(
@@ -338,57 +254,6 @@ func (s *Server) endNode(
 	}
 
 	return errors.Join(errs...)
-}
-
-// take settles one delivery in the trace that its message carries, and
-// passes the error to report.
-func (s *Server) take(
-	ctx context.Context,
-	delivery queue.Delivery,
-	report func(context.Context, queue.Message, error),
-) {
-	var msg gateway.GatewayMessage
-
-	err := proto.Unmarshal(delivery.Message().Body, &msg)
-	if err != nil {
-		err = fmt.Errorf("%w: %w", ErrBadMessage, err)
-	}
-
-	telemetry := s.telemetry()
-	telemetry.waited(ctx, &msg, s.now())
-
-	ctx, span := telemetry.start(ctx, &msg)
-
-	err = s.settle(ctx, delivery, &msg, err)
-	if err != nil && report != nil {
-		report(ctx, delivery.Message(), err)
-	}
-
-	finish(span, err)
-}
-
-// settle handles msg, the message of delivery, and acknowledges or releases
-// the delivery. err tells that msg could not be decoded.
-func (s *Server) settle(
-	ctx context.Context,
-	delivery queue.Delivery,
-	msg *gateway.GatewayMessage,
-	err error,
-) error {
-	if err == nil {
-		err = s.Handle(ctx, msg)
-	}
-
-	if err != nil && !errors.Is(err, ErrBadMessage) {
-		return errors.Join(err, delivery.Release(ctx))
-	}
-
-	ackErr := delivery.Ack(ctx)
-	if ackErr != nil {
-		ackErr = fmt.Errorf("link: ack: %w", ackErr)
-	}
-
-	return errors.Join(err, ackErr)
 }
 
 func (s *Server) connect(
@@ -443,18 +308,10 @@ func (s *Server) connect(
 func (s *Server) toFrame(frame *gateway.Frame) Frame {
 	receivedAt := frame.GetReceivedAt()
 	if receivedAt == nil {
-		return Frame{Data: frame.GetData(), ReceivedAt: s.now()}
+		return Frame{Data: frame.GetData(), ReceivedAt: now(s.Now)}
 	}
 
 	return Frame{Data: frame.GetData(), ReceivedAt: receivedAt.AsTime()}
-}
-
-func (s *Server) now() time.Time {
-	if s.Now == nil {
-		return time.Now()
-	}
-
-	return s.Now()
 }
 
 func (s *Server) frame(ctx context.Context, conn Conn, frame Frame) error {
@@ -831,6 +688,19 @@ func (s *Server) publish(
 	conn Conn,
 	msg *gateway.CoreMessage,
 ) error {
+	return publish(ctx, s.Queue, s.Operator, conn, msg)
+}
+
+// publish sends msg to the gateway node of conn, a connection of a station of
+// the operator with the slug.
+func publish(
+	ctx context.Context,
+	target queue.Core,
+	slug string,
+	conn Conn,
+	msg *gateway.CoreMessage,
+) error {
+	msg.OperatorSlug = slug
 	msg.StationId = conn.StationID
 	msg.ConnectionId = conn.ConnectionID
 	msg.GatewayId = conn.GatewayID
@@ -841,8 +711,8 @@ func (s *Server) publish(
 		return fmt.Errorf("link: encode: %w", err)
 	}
 
-	err = s.Queue.Publish(ctx, queue.Message{
-		StationID: conn.StationID,
+	err = target.Publish(ctx, queue.Message{
+		StationID: queue.StationID(slug, conn.StationID),
 		Node:      conn.GatewayID,
 		Body:      body,
 	})
@@ -877,6 +747,7 @@ func sameConnection(a, b Conn) bool {
 // subprotocol.
 func accepted(subprotocol string) *gateway.CoreMessage {
 	return &gateway.CoreMessage{
+		OperatorSlug: "",
 		StationId:    "",
 		ConnectionId: "",
 		GatewayId:    "",
@@ -895,6 +766,7 @@ func accepted(subprotocol string) *gateway.CoreMessage {
 // status.
 func refused(status uint32) *gateway.CoreMessage {
 	return &gateway.CoreMessage{
+		OperatorSlug: "",
 		StationId:    "",
 		ConnectionId: "",
 		GatewayId:    "",
@@ -912,6 +784,7 @@ func refused(status uint32) *gateway.CoreMessage {
 // closeBody returns a Close with the WebSocket close code and reason.
 func closeBody(code uint32, reason string) *gateway.CoreMessage {
 	return &gateway.CoreMessage{
+		OperatorSlug: "",
 		StationId:    "",
 		ConnectionId: "",
 		GatewayId:    "",

@@ -13,18 +13,20 @@ import (
 
 const addMessageId = `-- name: AddMessageId :execrows
 INSERT INTO station_message_id (
-    identity_key, connection_id, sender, message_id
+    operator_id, identity_key, connection_id, sender, message_id
 )
 VALUES (
-    lower($1::text),
-    $2,
+    $1,
+    lower($2::text),
     $3,
-    $4
+    $4,
+    $5
 )
 ON CONFLICT DO NOTHING
 `
 
 type AddMessageIdParams struct {
+	OperatorID   string
 	Identity     string
 	ConnectionID string
 	Sender       int16
@@ -33,6 +35,7 @@ type AddMessageIdParams struct {
 
 func (q *Queries) AddMessageId(ctx context.Context, arg AddMessageIdParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, addMessageId,
+		arg.OperatorID,
 		arg.Identity,
 		arg.ConnectionID,
 		arg.Sender,
@@ -46,33 +49,37 @@ func (q *Queries) AddMessageId(ctx context.Context, arg AddMessageIdParams) (int
 
 const deleteMessageIds = `-- name: DeleteMessageIds :exec
 DELETE FROM station_message_id
-WHERE identity_key = lower($1::text)
-    AND connection_id = $2
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND connection_id = $3
 `
 
 type DeleteMessageIdsParams struct {
+	OperatorID   string
 	Identity     string
 	ConnectionID string
 }
 
 func (q *Queries) DeleteMessageIds(ctx context.Context, arg DeleteMessageIdsParams) error {
-	_, err := q.db.ExecContext(ctx, deleteMessageIds, arg.Identity, arg.ConnectionID)
+	_, err := q.db.ExecContext(ctx, deleteMessageIds, arg.OperatorID, arg.Identity, arg.ConnectionID)
 	return err
 }
 
 const deleteSession = `-- name: DeleteSession :execrows
 DELETE FROM station_session
-WHERE identity_key = lower($1::text)
-    AND connection_id = $2
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND connection_id = $3
 `
 
 type DeleteSessionParams struct {
+	OperatorID   string
 	Identity     string
 	ConnectionID string
 }
 
 func (q *Queries) DeleteSession(ctx context.Context, arg DeleteSessionParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteSession, arg.Identity, arg.ConnectionID)
+	result, err := q.db.ExecContext(ctx, deleteSession, arg.OperatorID, arg.Identity, arg.ConnectionID)
 	if err != nil {
 		return 0, err
 	}
@@ -84,8 +91,14 @@ SELECT
     identity, connection_id, subprotocol, connected_at, call_timeout_ms,
     to_station, from_station, outbox
 FROM station_session
-WHERE identity_key = lower($1::text)
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
 `
+
+type GetSessionParams struct {
+	OperatorID string
+	Identity   string
+}
 
 type GetSessionRow struct {
 	Identity      string
@@ -98,8 +111,8 @@ type GetSessionRow struct {
 	Outbox        json.RawMessage
 }
 
-func (q *Queries) GetSession(ctx context.Context, identity string) (GetSessionRow, error) {
-	row := q.db.QueryRowContext(ctx, getSession, identity)
+func (q *Queries) GetSession(ctx context.Context, arg GetSessionParams) (GetSessionRow, error) {
+	row := q.db.QueryRowContext(ctx, getSession, arg.OperatorID, arg.Identity)
 	var i GetSessionRow
 	err := row.Scan(
 		&i.Identity,
@@ -118,14 +131,16 @@ const hasMessageId = `-- name: HasMessageId :one
 SELECT EXISTS (
     SELECT 1
     FROM station_message_id
-    WHERE identity_key = lower($1::text)
-        AND connection_id = $2
-        AND sender = $3
-        AND message_id = $4
+    WHERE operator_id = $1
+        AND identity_key = lower($2::text)
+        AND connection_id = $3
+        AND sender = $4
+        AND message_id = $5
 )
 `
 
 type HasMessageIdParams struct {
+	OperatorID   string
 	Identity     string
 	ConnectionID string
 	Sender       int16
@@ -134,6 +149,7 @@ type HasMessageIdParams struct {
 
 func (q *Queries) HasMessageId(ctx context.Context, arg HasMessageIdParams) (bool, error) {
 	row := q.db.QueryRowContext(ctx, hasMessageId,
+		arg.OperatorID,
 		arg.Identity,
 		arg.ConnectionID,
 		arg.Sender,
@@ -146,21 +162,22 @@ func (q *Queries) HasMessageId(ctx context.Context, arg HasMessageIdParams) (boo
 
 const putSession = `-- name: PutSession :exec
 INSERT INTO station_session (
-    identity_key, identity, connection_id, subprotocol, connected_at,
-    call_timeout_ms, to_station, from_station, outbox
+    operator_id, identity_key, identity, connection_id, subprotocol,
+    connected_at, call_timeout_ms, to_station, from_station, outbox
 )
 VALUES (
-    lower($1::text),
     $1,
+    lower($2::text),
     $2,
     $3,
     $4,
     $5,
     $6,
     $7,
-    $8
+    $8,
+    $9
 )
-ON CONFLICT (identity_key) DO UPDATE
+ON CONFLICT (operator_id, identity_key) DO UPDATE
 SET identity = excluded.identity,
     connection_id = excluded.connection_id,
     subprotocol = excluded.subprotocol,
@@ -172,6 +189,7 @@ SET identity = excluded.identity,
 `
 
 type PutSessionParams struct {
+	OperatorID    string
 	Identity      string
 	ConnectionID  string
 	Subprotocol   string
@@ -184,6 +202,7 @@ type PutSessionParams struct {
 
 func (q *Queries) PutSession(ctx context.Context, arg PutSessionParams) error {
 	_, err := q.db.ExecContext(ctx, putSession,
+		arg.OperatorID,
 		arg.Identity,
 		arg.ConnectionID,
 		arg.Subprotocol,

@@ -72,7 +72,8 @@ func newHandler(
 	), nil
 }
 
-// newREST returns the REST form of every service that has REST paths.
+// newREST returns the REST form of every service that has REST paths. The
+// gateway passes the Authorization header on.
 func newREST(
 	ctx context.Context,
 	conn *grpc.ClientConn,
@@ -87,6 +88,7 @@ func newREST(
 		context.Context, *runtime.ServeMux, *grpc.ClientConn,
 	) error{
 		admin.RegisterAdministrationServiceHandler,
+		admin.RegisterOperatorServiceHandler,
 		command16.RegisterCommandServiceHandler,
 		data16.RegisterDataServiceHandler,
 		events16.RegisterEventsServiceHandler,

@@ -41,6 +41,7 @@ OCPP_TELEMETRY_ENDPOINT=http://collector.example:4318
 | --- | --- |
 | What happened to one message? | Search the logs for its `message_id`, then open the trace of its `trace_id` |
 | What did one station do? | Traces with `{span.ocpp.station_id="CP001"}`, logs with `station_id` |
+| What did the stations of one operator do? | Traces with `{span.ocpp.operator="energia-sur"}`, logs with `operator` |
 | Why did a station not connect? | The log line "station refused" of the gateway, with `http_status` |
 | Why did a station get `Pending` or a fallback? | The log line "decider gave no answer" of the core |
 | Why was a CALL refused? | The log line "call refused", with the field and the rule |
@@ -130,8 +131,9 @@ OCPP_TELEMETRY_PAYLOADS=true
 
 ## Personal data
 
-The telemetry always holds station ids. With `OCPP_TELEMETRY_PAYLOADS=true`, the
-traces also hold idTags, which name drivers. Limit who can read them.
+The telemetry always holds station ids and the slugs of the operators. With
+`OCPP_TELEMETRY_PAYLOADS=true`, the traces also hold idTags, which name drivers.
+Limit who can read them.
 
 When the CSMS deletes a station, the engine makes its own history anonymous
 ([ADR 0033](adr/0033-soft-delete-of-stations.md)), but it cannot reach what the

@@ -12,7 +12,7 @@ import (
 )
 
 // lastVersion is the version of the last migration.
-const lastVersion = 8
+const lastVersion = 9
 
 // checkViolation is the PostgreSQL error code of a CHECK constraint
 // violation.
@@ -35,7 +35,8 @@ const (
 )
 
 const insertStation = "INSERT INTO station " +
-	"(identity_key, identity, security_profile) VALUES ($1, $2, $3)"
+	"(operator_id, identity_key, identity, security_profile) " +
+	"SELECT operator_id, $1, $2, $3 FROM operator"
 
 // Up on a database that has every migration applies nothing and fails
 // nothing.

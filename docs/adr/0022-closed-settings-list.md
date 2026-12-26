@@ -36,6 +36,7 @@ engine's own timings are fixed values, each documented with its source.
   adds the gateway node id, and [ADR 0034](0034-api-token-over-tls.md) the API
   token with the certificate and key of the API.
   [ADR 0038](0038-payloads-in-traces.md) adds the switch for payloads in the
-  traces.
+  traces, and [ADR 0040](0040-operators.md) the domain of the stations and the
+  folder with a certificate for each host name.
 - No special case exists for one charger model.
 - The environment variables share the prefix `OCPP_`.

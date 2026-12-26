@@ -6,7 +6,8 @@ SELECT
     position, identity, transaction_id, start_request, start_response,
     stop_request
 FROM transaction
-WHERE identity_key = lower(sqlc.arg(identity)::text)
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
     AND subprotocol = sqlc.arg(subprotocol)
     AND lower(transaction_id) = lower(sqlc.arg(transaction_id)::text);
 
@@ -18,7 +19,8 @@ SELECT
     position, identity, transaction_id, start_request, start_response,
     stop_request
 FROM transaction
-WHERE identity_key = lower(sqlc.arg(identity)::text)
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
     AND subprotocol = sqlc.arg(subprotocol)
     AND (
         sqlc.arg(before)::text = ''
@@ -31,10 +33,11 @@ LIMIT sqlc.arg(max_count);
 -- A transaction starts once, so only the stop can change.
 -- name: PutTransaction :exec
 INSERT INTO transaction (
-    identity_key, identity, subprotocol, transaction_id,
+    operator_id, identity_key, identity, subprotocol, transaction_id,
     start_request, start_response, stop_request
 )
 VALUES (
+    sqlc.arg(operator_id),
     lower(sqlc.arg(identity)::text),
     sqlc.arg(identity),
     sqlc.arg(subprotocol),
@@ -43,13 +46,16 @@ VALUES (
     sqlc.arg(start_response),
     sqlc.arg(stop_request)
 )
-ON CONFLICT (identity_key, subprotocol, lower(transaction_id)) DO UPDATE
+ON CONFLICT (
+    operator_id, identity_key, subprotocol, lower(transaction_id)
+) DO UPDATE
 SET stop_request = excluded.stop_request;
 
 -- name: ListTransactionMeterValues :many
 SELECT request
 FROM transaction_meter_value
-WHERE identity_key = lower(sqlc.arg(identity)::text)
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
     AND subprotocol = sqlc.arg(subprotocol)
     AND transaction_id = sqlc.arg(transaction_id)
 ORDER BY position;
@@ -57,15 +63,17 @@ ORDER BY position;
 -- name: CountTransactionMeterValues :one
 SELECT count(*)
 FROM transaction_meter_value
-WHERE identity_key = lower(sqlc.arg(identity)::text)
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
     AND subprotocol = sqlc.arg(subprotocol)
     AND transaction_id = sqlc.arg(transaction_id);
 
 -- name: AddTransactionMeterValue :exec
 INSERT INTO transaction_meter_value (
-    identity_key, subprotocol, transaction_id, position, request
+    operator_id, identity_key, subprotocol, transaction_id, position, request
 )
 VALUES (
+    sqlc.arg(operator_id),
     lower(sqlc.arg(identity)::text),
     sqlc.arg(subprotocol),
     sqlc.arg(transaction_id),
@@ -79,7 +87,8 @@ VALUES (
 SELECT
     position, identity, transaction_id, start_request, stop_request
 FROM transaction
-WHERE identity_key = lower(sqlc.arg(identity)::text)
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
     AND subprotocol = sqlc.arg(subprotocol)
     AND (
         sqlc.arg(before)::bigint = 0
@@ -92,10 +101,11 @@ LIMIT sqlc.arg(max_count);
 -- leaves the request that is stored. The first transactionId stays.
 -- name: PutTransactionEvents :one
 INSERT INTO transaction AS kept (
-    identity_key, identity, subprotocol, transaction_id,
+    operator_id, identity_key, identity, subprotocol, transaction_id,
     start_request, start_response, stop_request
 )
 VALUES (
+    sqlc.arg(operator_id),
     lower(sqlc.arg(identity)::text),
     sqlc.arg(identity),
     sqlc.arg(subprotocol),
@@ -104,7 +114,9 @@ VALUES (
     'null',
     sqlc.arg(stop_request)
 )
-ON CONFLICT (identity_key, subprotocol, lower(transaction_id)) DO UPDATE
+ON CONFLICT (
+    operator_id, identity_key, subprotocol, lower(transaction_id)
+) DO UPDATE
 SET start_request = CASE excluded.start_request::text
         WHEN 'null' THEN kept.start_request
         ELSE excluded.start_request

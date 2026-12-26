@@ -10,35 +10,46 @@ import (
 )
 
 const addEvent = `-- name: AddEvent :exec
-INSERT INTO event (identity_key, subprotocol, payload)
+INSERT INTO event (operator_id, identity_key, subprotocol, payload)
 VALUES (
-    lower($1::text), $2, $3
+    $1,
+    lower($2::text),
+    $3,
+    $4
 )
 `
 
 type AddEventParams struct {
+	OperatorID  string
 	Identity    string
 	Subprotocol string
 	Payload     []byte
 }
 
 func (q *Queries) AddEvent(ctx context.Context, arg AddEventParams) error {
-	_, err := q.db.ExecContext(ctx, addEvent, arg.Identity, arg.Subprotocol, arg.Payload)
+	_, err := q.db.ExecContext(ctx, addEvent,
+		arg.OperatorID,
+		arg.Identity,
+		arg.Subprotocol,
+		arg.Payload,
+	)
 	return err
 }
 
 const addEventOnce = `-- name: AddEventOnce :exec
-INSERT INTO event (identity_key, subprotocol, source, payload)
+INSERT INTO event (operator_id, identity_key, subprotocol, source, payload)
 VALUES (
-    lower($1::text),
-    $2,
-    $3::text,
-    $4
+    $1,
+    lower($2::text),
+    $3,
+    $4::text,
+    $5
 )
-ON CONFLICT (source) DO NOTHING
+ON CONFLICT (operator_id, source) DO NOTHING
 `
 
 type AddEventOnceParams struct {
+	OperatorID  string
 	Identity    string
 	Subprotocol string
 	Source      string
@@ -47,6 +58,7 @@ type AddEventOnceParams struct {
 
 func (q *Queries) AddEventOnce(ctx context.Context, arg AddEventOnceParams) error {
 	_, err := q.db.ExecContext(ctx, addEventOnce,
+		arg.OperatorID,
 		arg.Identity,
 		arg.Subprotocol,
 		arg.Source,
@@ -59,18 +71,20 @@ const hasEvent = `-- name: HasEvent :one
 SELECT EXISTS (
     SELECT 1
     FROM event
-    WHERE event_id = $1
-        AND subprotocol = $2
+    WHERE operator_id = $1
+        AND event_id = $2
+        AND subprotocol = $3
 )
 `
 
 type HasEventParams struct {
+	OperatorID  string
 	EventID     int64
 	Subprotocol string
 }
 
 func (q *Queries) HasEvent(ctx context.Context, arg HasEventParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, hasEvent, arg.EventID, arg.Subprotocol)
+	row := q.db.QueryRowContext(ctx, hasEvent, arg.OperatorID, arg.EventID, arg.Subprotocol)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -79,14 +93,17 @@ func (q *Queries) HasEvent(ctx context.Context, arg HasEventParams) (bool, error
 const listEventsAfter = `-- name: ListEventsAfter :many
 SELECT event_id, payload
 FROM event
-WHERE event_id > $1 AND subprotocol = $2
+WHERE operator_id = $1
+    AND subprotocol = $2
+    AND event_id > $3
 ORDER BY event_id
-LIMIT $3
+LIMIT $4
 `
 
 type ListEventsAfterParams struct {
-	EventID     int64
+	OperatorID  string
 	Subprotocol string
+	EventID     int64
 	MaxEvents   int32
 }
 
@@ -96,7 +113,12 @@ type ListEventsAfterRow struct {
 }
 
 func (q *Queries) ListEventsAfter(ctx context.Context, arg ListEventsAfterParams) ([]ListEventsAfterRow, error) {
-	rows, err := q.db.QueryContext(ctx, listEventsAfter, arg.EventID, arg.Subprotocol, arg.MaxEvents)
+	rows, err := q.db.QueryContext(ctx, listEventsAfter,
+		arg.OperatorID,
+		arg.Subprotocol,
+		arg.EventID,
+		arg.MaxEvents,
+	)
 	if err != nil {
 		return nil, err
 	}

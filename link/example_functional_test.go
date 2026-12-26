@@ -37,18 +37,28 @@ func (e echoEngine) Frame(
 	return nil
 }
 
+// printAnswer prints a message of the core.
+func printAnswer(answer *gateway.CoreMessage) {
+	if result := answer.GetConnectResult(); result != nil {
+		fmt.Println("accepted", result.GetAccepted().GetSubprotocol())
+	} else {
+		fmt.Println("send", string(answer.GetSend().GetData()))
+	}
+}
+
 // answers is how many messages the core sends in ExampleServer.
 const answers = 2
 
 func ExampleServer() {
 	broker := memory.NewBroker()
 	server := &link.Server{
-		Queue:     broker.Core(),
-		Registry:  &registry.Memory{},
-		Routes:    &link.MemoryRoutes{},
-		Engines:   map[string]link.Engine{},
-		Now:       nil,
-		Telemetry: nil,
+		// No slug: the default operator.
+		Operator: "",
+		Queue:    broker.Core(),
+		Registry: &registry.Memory{},
+		Routes:   &link.MemoryRoutes{},
+		Engines:  map[string]link.Engine{},
+		Now:      nil,
 	}
 	server.Engines["ocpp1.6"] = echoEngine{server: server}
 
@@ -69,6 +79,7 @@ func ExampleServer() {
 		Authorization:      "",
 	}
 	connect := &gateway.GatewayMessage{
+		OperatorSlug: "",
 		Traceparent:  "",
 		StationId:    "CS001",
 		ConnectionId: "019b4000-0000-7000-8000-000000000001",
@@ -77,6 +88,7 @@ func ExampleServer() {
 		Body:         &gateway.GatewayMessage_Connect{Connect: offer},
 	}
 	frame := &gateway.GatewayMessage{
+		OperatorSlug: "",
 		Traceparent:  "",
 		StationId:    "CS001",
 		ConnectionId: "019b4000-0000-7000-8000-000000000001",
@@ -106,11 +118,7 @@ func ExampleServer() {
 		_ = proto.Unmarshal(delivery.Message().Body, &answer)
 		_ = delivery.Ack(ctx)
 
-		if result := answer.GetConnectResult(); result != nil {
-			fmt.Println("accepted", result.GetAccepted().GetSubprotocol())
-		} else {
-			fmt.Println("send", string(answer.GetSend().GetData()))
-		}
+		printAnswer(&answer)
 	}
 
 	// Output:

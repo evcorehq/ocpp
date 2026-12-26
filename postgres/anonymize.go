@@ -54,7 +54,7 @@ func newPseudonym() string {
 // row, so the transactions of one driver still belong together. The
 // pseudonyms are random, and nothing keeps their list.
 type anonymizer struct {
-	queries *gen.Queries
+	queries scopedQueries
 	station string
 	idTags  map[string]string
 }
@@ -63,7 +63,7 @@ type anonymizer struct {
 // pseudonym. It knows the messages of OCPP 1.6, 2.0.1 and 2.1.
 func anonymize(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	pseudonym string,
 ) error {
 	work := anonymizer{
@@ -85,7 +85,12 @@ func anonymize(
 }
 
 func (a anonymizer) boot(ctx context.Context) error {
-	requests, err := a.queries.ListBootRequests(ctx, a.station)
+	requests, err := a.queries.ListBootRequests(
+		ctx, gen.ListBootRequestsParams{
+			OperatorID:  a.queries.operatorID,
+			IdentityKey: a.station,
+		},
+	)
 	if err != nil {
 		return fmt.Errorf("list boots: %w", err)
 	}
@@ -98,7 +103,8 @@ func (a anonymizer) boot(ctx context.Context) error {
 		}
 
 		err = a.queries.SetBootRequest(ctx, gen.SetBootRequestParams{
-			Request: request, IdentityKey: a.station,
+			OperatorID: a.queries.operatorID,
+			Request:    request, IdentityKey: a.station,
 		})
 		if err != nil {
 			return fmt.Errorf("set boot: %w", err)
@@ -109,7 +115,12 @@ func (a anonymizer) boot(ctx context.Context) error {
 }
 
 func (a anonymizer) statuses(ctx context.Context) error {
-	rows, err := a.queries.ListStatusRequests(ctx, a.station)
+	rows, err := a.queries.ListStatusRequests(
+		ctx, gen.ListStatusRequestsParams{
+			OperatorID:  a.queries.operatorID,
+			IdentityKey: a.station,
+		},
+	)
 	if err != nil {
 		return fmt.Errorf("list statuses: %w", err)
 	}
@@ -121,7 +132,8 @@ func (a anonymizer) statuses(ctx context.Context) error {
 		}
 
 		err = a.queries.SetStatusRequest(ctx, gen.SetStatusRequestParams{
-			Request: request, IdentityKey: a.station,
+			OperatorID: a.queries.operatorID,
+			Request:    request, IdentityKey: a.station,
 			Subprotocol: row.Subprotocol, EvseID: row.EvseID,
 			ConnectorID: row.ConnectorID,
 		})
@@ -134,7 +146,12 @@ func (a anonymizer) statuses(ctx context.Context) error {
 }
 
 func (a anonymizer) connectorValues(ctx context.Context) error {
-	rows, err := a.queries.ListSignedConnectorMeterValues(ctx, a.station)
+	rows, err := a.queries.ListSignedConnectorMeterValues(
+		ctx, gen.ListSignedConnectorMeterValuesParams{
+			OperatorID:  a.queries.operatorID,
+			IdentityKey: a.station,
+		},
+	)
 	if err != nil {
 		return fmt.Errorf("list connector meter values: %w", err)
 	}
@@ -147,7 +164,8 @@ func (a anonymizer) connectorValues(ctx context.Context) error {
 
 		err = a.queries.SetConnectorMeterValue(
 			ctx, gen.SetConnectorMeterValueParams{
-				Request: request, IdentityKey: a.station,
+				OperatorID: a.queries.operatorID,
+				Request:    request, IdentityKey: a.station,
 				Subprotocol: row.Subprotocol, EvseID: row.EvseID,
 				ConnectorID: row.ConnectorID,
 			},
@@ -162,6 +180,7 @@ func (a anonymizer) connectorValues(ctx context.Context) error {
 
 func (a anonymizer) transactions(ctx context.Context) error {
 	next := gen.ListTransactionMessagesParams{
+		OperatorID:  a.queries.operatorID,
 		IdentityKey: a.station, AfterSubprotocol: "", AfterID: "",
 		MaxCount: anonymizeBatch,
 	}
@@ -220,6 +239,7 @@ func (a anonymizer) transaction(
 
 	err := a.queries.SetTransactionMessages(
 		ctx, gen.SetTransactionMessagesParams{
+			OperatorID:   a.queries.operatorID,
 			StartRequest: row.StartRequest, StartResponse: row.StartResponse,
 			StopRequest: row.StopRequest, IdentityKey: a.station,
 			Subprotocol: row.Subprotocol, TransactionID: row.TransactionID,
@@ -233,7 +253,12 @@ func (a anonymizer) transaction(
 }
 
 func (a anonymizer) transactionValues(ctx context.Context) error {
-	rows, err := a.queries.ListSignedTransactionMeterValues(ctx, a.station)
+	rows, err := a.queries.ListSignedTransactionMeterValues(
+		ctx, gen.ListSignedTransactionMeterValuesParams{
+			OperatorID:  a.queries.operatorID,
+			IdentityKey: a.station,
+		},
+	)
 	if err != nil {
 		return fmt.Errorf("list transaction meter values: %w", err)
 	}
@@ -246,7 +271,8 @@ func (a anonymizer) transactionValues(ctx context.Context) error {
 
 		err = a.queries.SetTransactionMeterValue(
 			ctx, gen.SetTransactionMeterValueParams{
-				Request: request, IdentityKey: a.station,
+				OperatorID: a.queries.operatorID,
+				Request:    request, IdentityKey: a.station,
 				Subprotocol:   row.Subprotocol,
 				TransactionID: row.TransactionID, Position: row.Position,
 			},
@@ -262,6 +288,7 @@ func (a anonymizer) transactionValues(ctx context.Context) error {
 // transactionEvents cleans the Updated events of OCPP 2.0.1 and 2.1.
 func (a anonymizer) transactionEvents(ctx context.Context) error {
 	next := gen.ListTransactionEventsParams{
+		OperatorID:  a.queries.operatorID,
 		IdentityKey: a.station, AfterPosition: newestTransaction,
 		AfterSeqNo: beforeFirstSeqNo, MaxCount: anonymizeBatch,
 	}
@@ -344,6 +371,7 @@ func (a anonymizer) events(
 	newEvent func() proto.Message,
 ) error {
 	next := gen.ListStationEventsParams{
+		OperatorID:  a.queries.operatorID,
 		IdentityKey: a.station, Subprotocol: subprotocol,
 		AfterID: oldestEvent, MaxCount: anonymizeBatch,
 	}

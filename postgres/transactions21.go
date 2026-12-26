@@ -30,6 +30,7 @@ func (s *Store21) SaveTransactionEvent(
 	}
 
 	row := gen.PutTransactionEventsParams{
+		OperatorID:    s.operatorID,
 		Identity:      station.Value(),
 		Subprotocol:   session.Subprotocol,
 		TransactionID: event.TransactionInfo().TransactionId().Value(),
@@ -48,7 +49,7 @@ func (s *Store21) SaveTransactionEvent(
 		// putUpdated21 saves an Updated event in its own table.
 	}
 
-	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+	return s.inTransaction(ctx, func(queries scopedQueries) error {
 		position, err := queries.PutTransactionEvents(ctx, row)
 		if err != nil {
 			return fmt.Errorf("postgres: put transaction: %w", err)
@@ -70,7 +71,7 @@ func (s *Store21) SaveTransactionEvent(
 // putUpdated21 saves the row of event when it is an Updated event.
 func putUpdated21(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	event transactionevent.Request,
 	updated gen.PutUpdatedEventParams,
 ) error {
@@ -92,7 +93,7 @@ func (s *Store21) Transaction(
 	station ocpp21j.ChargingStationIdentity,
 	transactionId types.IdentifierString36,
 ) (transaction.Transaction, error) {
-	queries := gen.New(s.database)
+	queries := s.queries()
 
 	row, err := getTransaction21(ctx, queries, station, transactionId)
 	if err != nil {
@@ -129,7 +130,7 @@ func (s *Store21) Transactions(
 	before *types.IdentifierString36,
 	limit int,
 ) ([]transaction.Transaction, error) {
-	queries := gen.New(s.database)
+	queries := s.queries()
 
 	bound := int64(newestTransaction)
 
@@ -144,6 +145,7 @@ func (s *Store21) Transactions(
 
 	rows, err := queries.ListNewestTransactions(
 		ctx, gen.ListNewestTransactionsParams{
+			OperatorID:  queries.operatorID,
 			Identity:    station.Value(),
 			Subprotocol: session.Subprotocol,
 			Before:      bound,
@@ -168,11 +170,12 @@ func (s *Store21) Transactions(
 
 func getTransaction21(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	station ocpp21j.ChargingStationIdentity,
 	transactionId types.IdentifierString36,
 ) (gen.GetTransactionRow, error) {
 	row, err := queries.GetTransaction(ctx, gen.GetTransactionParams{
+		OperatorID:    queries.operatorID,
 		Identity:      station.Value(),
 		Subprotocol:   session.Subprotocol,
 		TransactionID: transactionId.Value(),

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp201/chargingstation"
 	domain "github.com/evcorehq/ocpp201/events"
@@ -197,7 +198,8 @@ func read201(t *testing.T, source store201) []any {
 func TestStore201(t *testing.T) {
 	t.Parallel()
 
-	kept, memory := postgres.NewStore201(testdb.Pool(t)), memstore.New()
+	kept := postgres.NewStore201(testdb.Pool(t), operator.DefaultID)
+	memory := memstore.New()
 
 	fill201(t, kept)
 	fill201(t, memory)
@@ -214,7 +216,7 @@ func TestStore201_NotFound(t *testing.T) {
 	t.Parallel()
 
 	ctx, station := t.Context(), identity201(t, identity)
-	kept := postgres.NewStore201(testdb.Pool(t))
+	kept := postgres.NewStore201(testdb.Pool(t), operator.DefaultID)
 	unknown := transactionId201(t, "T9")
 
 	_, err := kept.ChargingStation(ctx, station)
@@ -249,8 +251,8 @@ func TestEventLog201(t *testing.T) {
 	t.Parallel()
 
 	ctx, database := t.Context(), testdb.Pool(t)
-	kept := postgres.NewStore201(database)
-	log := postgres.NewEventLog201(database)
+	kept := postgres.NewStore201(database, operator.DefaultID)
+	log := postgres.NewEventLog201(database, operator.DefaultID)
 	station, given := station201(t), connected201(t)
 
 	check(t, kept.SaveConnectionEvent(ctx, connectionOne, given))
@@ -276,7 +278,8 @@ func TestEventLog201(t *testing.T) {
 	_, err = log.After(ctx, "99", all)
 	wantError(t, err, events.ErrInvalidEventId)
 
-	old, err := postgres.NewEventLog16(database).After(ctx, "", all)
+	old, err := postgres.NewEventLog16(database, operator.DefaultID).
+		After(ctx, "", all)
 	if err != nil || len(old) != noRows {
 		t.Errorf("the log of OCPP 1.6 has %v, %v", old, err)
 	}
@@ -287,7 +290,7 @@ func TestStore201_ClosedDatabase(t *testing.T) {
 	t.Parallel()
 
 	ctx, station := t.Context(), station201(t)
-	kept := postgres.NewStore201(closedDatabase(t))
+	kept := postgres.NewStore201(closedDatabase(t), operator.DefaultID)
 	id := transactionId201(t, transaction201)
 
 	_, loadErr := kept.ChargingStation(ctx, station.Identity())
@@ -343,7 +346,7 @@ func TestStore201_RefusesBrokenRows(t *testing.T) {
 			t.Parallel()
 
 			database := testdb.Pool(t)
-			kept := postgres.NewStore201(database)
+			kept := postgres.NewStore201(database, operator.DefaultID)
 			fill201(t, kept)
 
 			_, err := database.ExecContext(t.Context(), statement)

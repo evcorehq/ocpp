@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp21/chargingstation"
 	domain "github.com/evcorehq/ocpp21/events"
@@ -194,7 +195,8 @@ func read21(t *testing.T, source store21) []any {
 func TestStore21(t *testing.T) {
 	t.Parallel()
 
-	kept, memory := postgres.NewStore21(testdb.Pool(t)), memstore.New()
+	kept := postgres.NewStore21(testdb.Pool(t), operator.DefaultID)
+	memory := memstore.New()
 
 	fill21(t, kept)
 	fill21(t, memory)
@@ -211,7 +213,7 @@ func TestStore21_NotFound(t *testing.T) {
 	t.Parallel()
 
 	ctx, station := t.Context(), identity21(t, identity)
-	kept := postgres.NewStore21(testdb.Pool(t))
+	kept := postgres.NewStore21(testdb.Pool(t), operator.DefaultID)
 	unknown := transactionId21(t, "T9")
 
 	_, err := kept.ChargingStation(ctx, station)
@@ -246,8 +248,8 @@ func TestEventLog21(t *testing.T) {
 	t.Parallel()
 
 	ctx, database := t.Context(), testdb.Pool(t)
-	kept := postgres.NewStore21(database)
-	log := postgres.NewEventLog21(database)
+	kept := postgres.NewStore21(database, operator.DefaultID)
+	log := postgres.NewEventLog21(database, operator.DefaultID)
 	station, given := station21(t), connected21(t)
 
 	check(t, kept.SaveConnectionEvent(ctx, connectionOne, given))
@@ -273,7 +275,8 @@ func TestEventLog21(t *testing.T) {
 	_, err = log.After(ctx, "99", all)
 	wantError(t, err, events.ErrInvalidEventId)
 
-	old, err := postgres.NewEventLog16(database).After(ctx, "", all)
+	old, err := postgres.NewEventLog16(database, operator.DefaultID).
+		After(ctx, "", all)
 	if err != nil || len(old) != noRows {
 		t.Errorf("the log of OCPP 1.6 has %v, %v", old, err)
 	}
@@ -284,7 +287,7 @@ func TestStore21_ClosedDatabase(t *testing.T) {
 	t.Parallel()
 
 	ctx, station := t.Context(), station21(t)
-	kept := postgres.NewStore21(closedDatabase(t))
+	kept := postgres.NewStore21(closedDatabase(t), operator.DefaultID)
 	id := transactionId21(t, transaction21)
 
 	_, loadErr := kept.ChargingStation(ctx, station.Identity())
@@ -340,7 +343,7 @@ func TestStore21_RefusesBrokenRows(t *testing.T) {
 			t.Parallel()
 
 			database := testdb.Pool(t)
-			kept := postgres.NewStore21(database)
+			kept := postgres.NewStore21(database, operator.DefaultID)
 			fill21(t, kept)
 
 			_, err := database.ExecContext(t.Context(), statement)

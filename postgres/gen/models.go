@@ -16,6 +16,7 @@ type ConnectorMeterValue struct {
 	ConnectorID int32
 	Request     json.RawMessage
 	EvseID      int32
+	OperatorID  string
 }
 
 type ConnectorStatus struct {
@@ -25,6 +26,7 @@ type ConnectorStatus struct {
 	Request     json.RawMessage
 	ReceivedAt  time.Time
 	EvseID      int32
+	OperatorID  string
 }
 
 type DeviceVariable struct {
@@ -32,6 +34,7 @@ type DeviceVariable struct {
 	Subprotocol string
 	VariableKey string
 	Report      json.RawMessage
+	OperatorID  string
 }
 
 type Event struct {
@@ -40,6 +43,15 @@ type Event struct {
 	Source      sql.NullString
 	Payload     []byte
 	IdentityKey string
+	OperatorID  string
+}
+
+type Operator struct {
+	OperatorID     string
+	Name           string
+	Slug           string
+	DeciderAddress string
+	TokenHash      []byte
 }
 
 type Station struct {
@@ -53,6 +65,7 @@ type Station struct {
 	DeletedAt            sql.NullTime
 	SerialNumber         string
 	OrganizationName     string
+	OperatorID           string
 }
 
 type StationConnection struct {
@@ -62,6 +75,7 @@ type StationConnection struct {
 	GatewayID    string
 	Subprotocol  string
 	Open         bool
+	OperatorID   string
 }
 
 type StationMessageID struct {
@@ -69,6 +83,7 @@ type StationMessageID struct {
 	ConnectionID string
 	Sender       int16
 	MessageID    []byte
+	OperatorID   string
 }
 
 type StationSession struct {
@@ -81,6 +96,7 @@ type StationSession struct {
 	ToStation     json.RawMessage
 	FromStation   json.RawMessage
 	Outbox        json.RawMessage
+	OperatorID    string
 }
 
 type StationState struct {
@@ -90,6 +106,7 @@ type StationState struct {
 	RegistrationStatus string
 	BootRequest        json.RawMessage
 	Triggered          json.RawMessage
+	OperatorID         string
 }
 
 type Transaction struct {
@@ -101,6 +118,7 @@ type Transaction struct {
 	StartResponse json.RawMessage
 	StopRequest   json.RawMessage
 	Position      int64
+	OperatorID    string
 }
 
 type TransactionEvent struct {
@@ -115,4 +133,5 @@ type TransactionMeterValue struct {
 	TransactionID string
 	Position      int32
 	Request       json.RawMessage
+	OperatorID    string
 }

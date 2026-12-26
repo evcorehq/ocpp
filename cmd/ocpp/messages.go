@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/internal/mask"
+	"github.com/evcorehq/ocpp/operator"
 	"go.opentelemetry.io/otel/attribute"
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
@@ -18,6 +18,7 @@ import (
 
 // The attributes of the spans and metrics of a message (docs/adr/0037).
 const (
+	operatorAttr    attribute.Key = "ocpp.operator"
 	stationAttr     attribute.Key = "ocpp.station_id"
 	messageAttr     attribute.Key = "ocpp.message_id"
 	errorCodeAttr   attribute.Key = "ocpp.error_code"
@@ -113,6 +114,8 @@ type reply struct {
 // messages records each OCPP message of one version: the CALLs of the
 // stations, the commands of the CSMS and their answers.
 type messages struct {
+	// slug names the operator of the stations.
+	slug        operator.Slug
 	tracer      trace.Tracer
 	duration    metric.Float64Histogram
 	logger      *slog.Logger
@@ -130,16 +133,15 @@ type commandKey struct {
 	stationID, messageID string
 }
 
-// newMessages returns the messages of the version of subprotocol, whose
-// commands fail with failures.
+// newMessages returns the messages of one operator and of the version of
+// subprotocol, whose commands fail with failures.
 func newMessages(
-	record apiserver.Telemetry,
-	logger *slog.Logger,
+	needed ports,
 	subprotocol string,
 	failures commandErrors,
 ) *messages {
 	// Only a bad name or unit gives an error, and these are fixed.
-	duration, _ := record.Meters.Meter(scope).Float64Histogram(
+	duration, _ := needed.Record.Meters.Meter(scope).Float64Histogram(
 		"ocpp.core.message.duration",
 		metric.WithUnit("s"),
 		metric.WithDescription("Time to handle a CALL or SEND of a station, "+
@@ -148,13 +150,14 @@ func newMessages(
 	)
 
 	return &messages{
-		tracer:      record.Tracers.Tracer(scope),
+		tracer:      needed.Record.Tracers.Tracer(scope),
 		duration:    duration,
-		logger:      logger,
+		logger:      needed.Logger,
+		slug:        needed.Slug,
 		subprotocol: subprotocol,
 		failures:    failures,
 		waiting:     sync.Map{},
-		payloads:    record.Payloads,
+		payloads:    needed.Record.Payloads,
 	}
 }
 
@@ -177,7 +180,7 @@ func (m *messages) receive(
 	start := time.Now()
 
 	ctx, span := m.tracer.Start(ctx, "answer CALL",
-		trace.WithSpanKind(trace.SpanKindInternal), attributesOf(call),
+		trace.WithSpanKind(trace.SpanKindInternal), m.attributesOf(call),
 	)
 	defer span.End()
 
@@ -223,7 +226,7 @@ func (m *messages) take(
 	start := time.Now()
 
 	ctx, span := m.tracer.Start(ctx, "take SEND",
-		trace.WithSpanKind(trace.SpanKindInternal), attributesOf(call),
+		trace.WithSpanKind(trace.SpanKindInternal), m.attributesOf(call),
 	)
 	defer span.End()
 
@@ -272,7 +275,7 @@ func (m *messages) send(
 	start := time.Now()
 
 	ctx, span := m.tracer.Start(ctx, "call "+call.action,
-		trace.WithSpanKind(trace.SpanKindClient), attributesOf(call),
+		trace.WithSpanKind(trace.SpanKindClient), m.attributesOf(call),
 	)
 	defer span.End()
 
@@ -399,8 +402,9 @@ func (m *messages) end(ctx context.Context, done ending) {
 // attributesOf names call on its span.
 //
 //nolint:ireturn // OpenTelemetry has options as an interface.
-func attributesOf(call message) trace.SpanStartEventOption {
+func (m *messages) attributesOf(call message) trace.SpanStartEventOption {
 	return trace.WithAttributes(
+		operatorAttr.String(string(m.slug)),
 		stationAttr.String(call.stationID),
 		actionAttr.String(call.action),
 		messageAttr.String(call.messageID),

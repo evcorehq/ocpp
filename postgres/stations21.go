@@ -31,7 +31,7 @@ import (
 // the microsecond. It saves the events of a change with the change, in the
 // table event, where [EventLog21] reads them.
 type Store21 struct {
-	database *sql.DB
+	scope
 }
 
 var (
@@ -39,9 +39,10 @@ var (
 	_ data.Reader = (*Store21)(nil)
 )
 
-// NewStore21 returns the store of the OCPP 2.1 engine on database.
-func NewStore21(database *sql.DB) *Store21 {
-	return &Store21{database: database}
+// NewStore21 returns the store of the OCPP 2.1 engine on database
+// for the operator with the id.
+func NewStore21(database *sql.DB, operatorID string) *Store21 {
+	return &Store21{scope{database: database, operatorID: operatorID}}
 }
 
 // ChargingStation implements [store.Store].
@@ -49,9 +50,10 @@ func (s *Store21) ChargingStation(
 	ctx context.Context,
 	identity ocpp21j.ChargingStationIdentity,
 ) (chargingstation.ChargingStation, error) {
-	queries := gen.New(s.database)
+	queries := s.queries()
 
 	row, err := queries.GetStationState(ctx, gen.GetStationStateParams{
+		OperatorID:  queries.operatorID,
 		Identity:    identity.Value(),
 		Subprotocol: session.Subprotocol,
 	})
@@ -81,12 +83,12 @@ func (s *Store21) SaveChargingStation(
 	station chargingstation.ChargingStation,
 	saved ...events.Record,
 ) error {
-	state, err := toStationState21(station)
+	state, err := toStationState21(s.operatorID, station)
 	if err != nil {
 		return err
 	}
 
-	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+	return s.inTransaction(ctx, func(queries scopedQueries) error {
 		err := queries.PutStationState(ctx, state)
 		if err != nil {
 			return fmt.Errorf("postgres: put station state: %w", err)
@@ -118,8 +120,9 @@ func (s *Store21) SaveReport(
 		return err
 	}
 
-	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+	return s.inTransaction(ctx, func(queries scopedQueries) error {
 		err := queries.PutVariables(ctx, gen.PutVariablesParams{
+			OperatorID:  queries.operatorID,
 			Identity:    station.Value(),
 			Subprotocol: session.Subprotocol,
 			Variables:   variables,
@@ -137,7 +140,7 @@ func (s *Store21) SaveEvents(
 	ctx context.Context,
 	saved ...events.Record,
 ) error {
-	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+	return s.inTransaction(ctx, func(queries scopedQueries) error {
 		return addEvents(ctx, queries, saved, encodeEvent21)
 	})
 }
@@ -149,8 +152,9 @@ func (s *Store21) Variables(
 	after devicemodel.Key,
 	limit int,
 ) ([]types.ReportDataType, error) {
-	rows, err := gen.New(s.database).ListVariables(
+	rows, err := s.queries().ListVariables(
 		ctx, gen.ListVariablesParams{
+			OperatorID:  s.operatorID,
 			Identity:    station.Value(),
 			Subprotocol: session.Subprotocol,
 			AfterKey:    string(after),
@@ -166,6 +170,7 @@ func (s *Store21) Variables(
 
 // toStationState21 returns the row of the boot of station.
 func toStationState21(
+	operatorID string,
 	station chargingstation.ChargingStation,
 ) (gen.PutStationStateParams, error) {
 	boot := json.RawMessage(noMessage)
@@ -189,6 +194,7 @@ func toStationState21(
 	}
 
 	return gen.PutStationStateParams{
+		OperatorID:         operatorID,
 		Identity:           station.Identity().Value(),
 		Subprotocol:        session.Subprotocol,
 		RegistrationStatus: string(station.RegistrationStatus()),
@@ -201,7 +207,7 @@ func toStationState21(
 // values of each EVSE.
 func putConnectors21(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	station chargingstation.ChargingStation,
 ) error {
 	for _, report := range station.Statuses() {
@@ -223,7 +229,7 @@ func putConnectors21(
 
 func putStatus21(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	station ocpp21j.ChargingStationIdentity,
 	report chargingstation.StatusReport,
 ) error {
@@ -233,6 +239,7 @@ func putStatus21(
 	}
 
 	err = queries.PutConnectorStatus(ctx, gen.PutConnectorStatusParams{
+		OperatorID:  queries.operatorID,
 		Identity:    station.Value(),
 		Subprotocol: session.Subprotocol,
 		EvseID:      report.Request.EvseId().Value(),
@@ -249,7 +256,7 @@ func putStatus21(
 
 func putMeterValues21(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	station ocpp21j.ChargingStationIdentity,
 	request metervalues.Request,
 ) error {
@@ -259,6 +266,7 @@ func putMeterValues21(
 	}
 
 	err = queries.PutConnectorMeterValue(ctx, gen.PutConnectorMeterValueParams{
+		OperatorID:  queries.operatorID,
 		Identity:    station.Value(),
 		Subprotocol: session.Subprotocol,
 		EvseID:      request.EvseId().Value(),
@@ -332,11 +340,12 @@ func withBoot21(
 // values.
 func withConnectors21(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	station chargingstation.ChargingStation,
 ) (chargingstation.ChargingStation, error) {
 	statuses, err := queries.ListConnectorStatuses(
 		ctx, gen.ListConnectorStatusesParams{
+			OperatorID:  queries.operatorID,
 			Identity:    station.Identity().Value(),
 			Subprotocol: session.Subprotocol,
 		},
@@ -356,6 +365,7 @@ func withConnectors21(
 
 	values, err := queries.ListConnectorMeterValues(
 		ctx, gen.ListConnectorMeterValuesParams{
+			OperatorID:  queries.operatorID,
 			Identity:    station.Identity().Value(),
 			Subprotocol: session.Subprotocol,
 		},

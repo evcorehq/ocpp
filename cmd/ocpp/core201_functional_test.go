@@ -57,10 +57,10 @@ func (memoryStore201) After(
 	return nil, nil
 }
 
-func memoryConfig201() config201 {
+func memoryStores201() stores201 {
 	store := memoryStore201{Store: memstore.New()}
 
-	return config201{Store: store, Events: store, Decider: nil}
+	return stores201{Store: store, Events: store}
 }
 
 // newFixture201 plays a station that offers both versions, OCPP 2.0.1 first.
@@ -324,7 +324,7 @@ func TestCaller201_Errors(t *testing.T) {
 		Now:      nil,
 	})
 	caller := caller201{
-		runner: runner, record: record201(noRecord(), quiet()),
+		runner: runner, record: record201(portsOf(noRecord(), quiet())),
 	}
 
 	station, err := ocpp201j.NewChargingStationIdentity(stationID)

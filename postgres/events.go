@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strconv"
 
@@ -29,7 +28,8 @@ const (
 // The engine keeps every event for ever. The events of a deleted station stay
 // too, without its personal data (docs/adr/0033).
 type eventLog[E proto.Message] struct {
-	database *sql.DB
+	scope
+
 	// errInvalidId is the error of the Events API for an id that the log
 	// never gave.
 	errInvalidId error
@@ -50,8 +50,9 @@ func (l *eventLog[E]) After(
 		return nil, err
 	}
 
-	rows, err := gen.New(l.database).ListEventsAfter(
+	rows, err := l.queries().ListEventsAfter(
 		ctx, gen.ListEventsAfterParams{
+			OperatorID:  l.operatorID,
 			EventID:     last,
 			Subprotocol: l.subprotocol,
 			MaxEvents:   int32(limit), //nolint:gosec // a batch size
@@ -75,7 +76,8 @@ func (l *eventLog[E]) checkId(ctx context.Context, eventId int64) error {
 		return nil
 	}
 
-	given, err := gen.New(l.database).HasEvent(ctx, gen.HasEventParams{
+	given, err := l.queries().HasEvent(ctx, gen.HasEventParams{
+		OperatorID:  l.operatorID,
 		EventID:     eventId,
 		Subprotocol: l.subprotocol,
 	})
@@ -145,17 +147,18 @@ type storedEvent struct {
 // nothing, because the queue can deliver its message twice.
 func saveConnectionEvent(
 	ctx context.Context,
-	database *sql.DB,
+	rows scope,
 	connectionID string,
 	event storedEvent,
 ) error {
-	return inTransaction(ctx, database, func(queries *gen.Queries) error {
+	return rows.inTransaction(ctx, func(queries scopedQueries) error {
 		err := lockEvents(ctx, queries)
 		if err != nil {
 			return err
 		}
 
 		err = queries.AddEventOnce(ctx, gen.AddEventOnceParams{
+			OperatorID:  queries.operatorID,
 			Identity:    event.identity,
 			Subprotocol: event.subprotocol,
 			Source:      event.name + " " + connectionID,
@@ -173,7 +176,7 @@ func saveConnectionEvent(
 // its transaction, so that the other writers wait only for the commit.
 func addEvents[R any](
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	records []R,
 	encode func(R) (storedEvent, error),
 ) error {
@@ -193,6 +196,7 @@ func addEvents[R any](
 		}
 
 		err = queries.AddEvent(ctx, gen.AddEventParams{
+			OperatorID:  queries.operatorID,
 			Identity:    event.identity,
 			Subprotocol: event.subprotocol,
 			Payload:     event.payload,
@@ -208,7 +212,7 @@ func addEvents[R any](
 // wrapAddEvent is the error format of an event that was not added.
 const wrapAddEvent = "postgres: add event: %w"
 
-func lockEvents(ctx context.Context, queries *gen.Queries) error {
+func lockEvents(ctx context.Context, queries scopedQueries) error {
 	err := queries.LockEvents(ctx, eventLock)
 	if err != nil {
 		return fmt.Errorf("postgres: lock events: %w", err)

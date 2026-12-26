@@ -13,9 +13,11 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp16/chargepoint"
+	"github.com/evcorehq/ocpp16/decider"
 	"github.com/evcorehq/ocpp16/dispatch"
 	"github.com/evcorehq/ocpp16/memstore"
 	"github.com/evcorehq/ocpp16j"
+	decider201 "github.com/evcorehq/ocpp201/decider"
 	memstore201 "github.com/evcorehq/ocpp201/memstore"
 	"github.com/evcorehq/ocpp201j"
 )
@@ -104,8 +106,8 @@ func TestLoggingRefusals16(t *testing.T) {
 
 	var logged bytes.Buffer
 
-	handle := record16(noRecord(), jsonLogger(&logged)).received16(
-		handle16(memstore.New(), nil))
+	handle := record16(portsOf(noRecord(), jsonLogger(&logged))).received16(
+		handle16(memstore.New(), none[decider.Decider]))
 
 	for _, payload := range []string{validPayload, refusedPayload} {
 		_, err := handle(
@@ -126,7 +128,8 @@ func TestLoggingRefusals16_CoreFault(t *testing.T) {
 
 	var logged bytes.Buffer
 
-	handle := record16(noRecord(), jsonLogger(&logged)).received16(func(
+	recorded := record16(portsOf(noRecord(), jsonLogger(&logged)))
+	handle := recorded.received16(func(
 		ctx context.Context,
 		identity chargepoint.Identity,
 		call ocpp16j.Call,
@@ -152,8 +155,8 @@ func TestLoggingRefusals201(t *testing.T) {
 
 	var logged bytes.Buffer
 
-	handle := record201(noRecord(), jsonLogger(&logged)).received201(
-		handle201(memstore201.New(), nil))
+	handle := record201(portsOf(noRecord(), jsonLogger(&logged))).received201(
+		handle201(memstore201.New(), none[decider201.Decider]))
 
 	identity, err := ocpp201j.NewChargingStationIdentity(refusedStation)
 	if err != nil {

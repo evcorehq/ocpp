@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	"github.com/evcorehq/ocpp16/credentials"
@@ -41,15 +40,12 @@ type store16 interface {
 	) error
 }
 
-// config16 holds the ports of the OCPP 1.6 engine.
-type config16 struct {
+// stores16 holds the stores of the OCPP 1.6 engine.
+type stores16 struct {
 	// Store keeps the Charge Points, transactions and events.
 	Store store16
 	// Events reads the events that Store keeps.
 	Events events.Log
-	// Decider gives the business answers of the CSMS. Nil: the spec
-	// fallback answers (ADR 0017).
-	Decider decider.Decider
 }
 
 // services16 is the OCPP 1.6 engine and its API services.
@@ -57,25 +53,26 @@ type services16 struct {
 	record *messages
 	engine link.Engine
 	caller *credentials.Caller
-	config config16
+	stores stores16
 }
 
 // newServices16 composes the OCPP 1.6 engine, which sends its frames through
 // server.
-func newServices16(config coreConfig, server *link.Server) *services16 {
+func newServices16(needed ports, server *link.Server) *services16 {
 	changes := credentials16{
-		changes: credentialChanges{stations: config.Stations},
+		changes: credentialChanges{stations: needed.Stations},
 	}
-	ports := config.OCPP16
+	kept := needed.OCPP16
+	decide := func() decider.Decider { return needed.Deciders().ocpp16 }
 
-	record := record16(config.Record, config.Logger)
+	record := record16(needed)
 
 	runner := session.New(session.Config{
-		Store:    config.Sessions,
+		Store:    needed.Sessions,
 		Sender:   sender16{server: server},
-		Handle:   record.received16(handle16(ports.Store, ports.Decider)),
+		Handle:   record.received16(handle16(kept.Store, decide)),
 		Answered: record.answered16(credentials.Answered(changes)),
-		Lock:     config.Queue.LockStation,
+		Lock:     server.Lock,
 		Timeout:  ocppcore.ResponseTimeout,
 		Now:      nil,
 	})
@@ -83,16 +80,16 @@ func newServices16(config coreConfig, server *link.Server) *services16 {
 	return &services16{
 		record: record,
 		engine: engine16{
-			runner: runner, store: ports.Store, logger: config.Logger,
+			runner: runner, store: kept.Store, logger: needed.Logger,
 		},
 		caller: credentials.NewCaller(runner, changes),
-		config: ports,
+		stores: kept,
 	}
 }
 
 // record16 returns the messages of OCPP 1.6.
-func record16(record apiserver.Telemetry, logger *slog.Logger) *messages {
-	return newMessages(record, logger, session.Subprotocol, commandErrors{
+func record16(needed ports) *messages {
+	return newMessages(needed, session.Subprotocol, commandErrors{
 		offline:     session.ErrOffline,
 		noAnswer:    session.ErrNoAnswer,
 		invalid:     credentials.ErrInvalidValue,
@@ -100,18 +97,18 @@ func record16(record apiserver.Telemetry, logger *slog.Logger) *messages {
 	})
 }
 
-// register adds the API services of OCPP 1.6 to server. The event streams end
+// register adds the API services of OCPP 1.6 to target. The event streams end
 // when stopped is closed.
 func (s *services16) register(
-	server *grpc.Server,
+	target grpc.ServiceRegistrar,
 	stopped <-chan struct{},
 ) {
 	commandpb.RegisterCommandServiceServer(
-		server, command.NewServer(caller16{sender: s.caller, record: s.record}),
+		target, command.NewServer(caller16{sender: s.caller, record: s.record}),
 	)
-	datapb.RegisterDataServiceServer(server, data.NewServer(s.config.Store))
-	eventspb.RegisterEventsServiceServer(server, events.NewServer(
-		openLog[*eventspb.Event]{log: s.config.Events, stopped: stopped},
+	datapb.RegisterDataServiceServer(target, data.NewServer(s.stores.Store))
+	eventspb.RegisterEventsServiceServer(target, events.NewServer(
+		openLog[*eventspb.Event]{log: s.stores.Events, stopped: stopped},
 	))
 }
 
@@ -121,7 +118,7 @@ func (s *services16) register(
 // frame.
 func handle16(
 	store dispatch.Store,
-	decide decider.Decider,
+	decide func() decider.Decider,
 ) session.HandleFunc {
 	return func(
 		ctx context.Context,
@@ -131,7 +128,7 @@ func handle16(
 	) (ocpp16j.Message, error) {
 		dispatcher := dispatch.New(dispatch.Config{
 			Store:   store,
-			Decider: decide,
+			Decider: decide(),
 			Now:     func() time.Time { return receivedAt },
 		})
 
