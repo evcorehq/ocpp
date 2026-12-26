@@ -5,6 +5,7 @@
 *.so
 *.dylib
 /bin/
+/ocpp
 
 # Test binary, built with `go test -c`
 *.test
