@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-26
+
 ### ⚠ BREAKING CHANGES
 
 - Every row of a station has the id of its operator (ADR 0040). Migration 0009
