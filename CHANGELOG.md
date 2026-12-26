@@ -39,6 +39,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Smart charging for OCPP 2.0.1. The Command API sends ClearChargingProfile,
+  GetChargingProfiles, GetCompositeSchedule and SetChargingProfile, and the core
+  answers ClearedChargingLimit, NotifyChargingLimit and ReportChargingProfiles,
+  which come through the Events API. The core keeps no charging profile.
 - The core reports each CALL of OCPP 1.6 and 2.0.1 that it refuses (ADR 0036).
   The Events API sends `CallRefused` with the payload as the station sent it,
   so the CSMS can find what a message reported that the station then discards.

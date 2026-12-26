@@ -21,6 +21,7 @@ import (
 	"github.com/evcorehq/ocppcore"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 const ocpp201 = "ocpp2.0.1"
@@ -34,6 +35,8 @@ const (
 	nextHeartbeat201 = `[2,"hb-2","Heartbeat",{}]`
 	triggerRequest   = "TriggerMessage"
 	bootAnswered     = `[3,"boot-1",{`
+	limitCall201     = `[2,"limit-1","NotifyChargingLimit",` +
+		`{"chargingLimit":{"chargingLimitSource":"EMS"}}]`
 )
 
 // memoryStore201 keeps the OCPP 2.0.1 state and events in memory.
@@ -169,6 +172,50 @@ func TestCore201_NoTransactionWhilePending(t *testing.T) {
 		RequestStartTransaction(t.Context(), request)
 	if status.Code(err) != codes.FailedPrecondition {
 		t.Errorf("RequestStartTransaction: %v, want FailedPrecondition", err)
+	}
+}
+
+// The CSMS sets a charging profile (K01), and the station tells of the limit of
+// an external system (K12).
+func TestCore201_SmartCharging(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture201(t)
+	fix.connect(t)
+	fix.frame(t, limitCall201)
+
+	if got, want := fix.sent(t), `[3,"limit-1",{}]`; got != want {
+		t.Errorf("sent %s, want %s", got, want)
+	}
+
+	request := new(commandpb.SetChargingProfileRequest)
+
+	err := protojson.Unmarshal([]byte(`{"stationId":"`+stationID+`",`+
+		`"evseId":1,"chargingProfile":{"id":1,"stackLevel":0,`+
+		`"chargingProfilePurpose":`+
+		`"CHARGING_PROFILE_PURPOSE_ENUM_TYPE_TX_DEFAULT_PROFILE",`+
+		`"chargingProfileKind":"CHARGING_PROFILE_KIND_ENUM_TYPE_RELATIVE",`+
+		`"chargingSchedule":[{"id":1,`+
+		`"chargingRateUnit":"CHARGING_RATE_UNIT_ENUM_TYPE_A",`+
+		`"chargingSchedulePeriod":[{"startPeriod":0,"limit":"6.0"}]}]}}`),
+		request)
+	if err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+
+	answers := make(chan error, oneAnswer)
+
+	go func() {
+		_, err := commandpb.NewCommandServiceClient(fix.conn).
+			SetChargingProfile(context.Background(), request)
+		answers <- err
+	}()
+
+	fix.accept(t, ocpp201j.ActionSetChargingProfile)
+
+	err = <-answers
+	if err != nil {
+		t.Errorf("SetChargingProfile: %v", err)
 	}
 }
 
