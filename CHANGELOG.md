@@ -8,6 +8,10 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Build System
+
+- A release tag needs a signature from the maintainer again (ADR 0041).
+
 ## [v0.1.0] - 2026-12-26
 
 The first release. The engine serves OCPP 1.6, 2.0.1 and 2.1. The breaking

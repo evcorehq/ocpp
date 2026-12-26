@@ -1,6 +1,6 @@
 # 0039. Release tags need no signature for now
 
-- Status: Accepted
+- Status: Superseded by [0041](0041-signed-release-tags.md)
 - Date: 2026-12-26
 
 ## Context

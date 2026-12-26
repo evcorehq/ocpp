@@ -5,12 +5,13 @@ usage() {
   cat >&2 <<'EOF'
 usage: scripts/release.sh vX.Y.Z ["tag message"]
 
-Runs release checks, creates an annotated tag, pushes it, and publishes a GitHub
+Runs release checks, creates a signed tag, pushes it, and publishes a GitHub
 release with notes extracted from CHANGELOG.md.
 
 Requirements:
 - Clean git working tree
 - On branch 'main' and up-to-date with origin/main
+- GPG configured for signed tags (git tag -s)
 - GitHub CLI authenticated (gh auth login)
 EOF
   exit 2
@@ -85,9 +86,8 @@ fi
 echo "running quality gates (make lint test)..." >&2
 make lint test
 
-echo "creating tag '${tag}'..." >&2
-# --no-sign also works where tag.gpgSign is on (ADR 0039).
-git tag -a --no-sign "${tag}" -m "${tag_message}"
+echo "creating signed tag '${tag}'..." >&2
+git tag -s "${tag}" -m "${tag_message}"
 
 echo "pushing tag '${tag}'..." >&2
 git push origin "${tag}"
