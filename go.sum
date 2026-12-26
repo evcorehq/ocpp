@@ -57,8 +57,8 @@ github.com/evcorehq/ocpp201messages v1.1.0 h1:HpW2FHaLrAWwhHDRQ0RDkWttdYJaFcoj2J
 github.com/evcorehq/ocpp201messages v1.1.0/go.mod h1:jisbxYY+ozZG3oidjhmwQU/kKM8jzoK1MgYw86QfOiQ=
 github.com/evcorehq/ocpp201types v1.2.0 h1:FlnY42ZJNuZJTBD3zHMAI4ZX3hSwF56fEYnuKn4IYFU=
 github.com/evcorehq/ocpp201types v1.2.0/go.mod h1:I8j/uSNguYnusCeYx3DDpcf6uBhDC1XKwdC+H12UOp0=
-github.com/evcorehq/ocpp21 v0.0.0-20261226090242-7d515a22b3db h1:wZXoa2/2PUkuefrStMlgWykSs1gyScB/aE0C8nwWX2I=
-github.com/evcorehq/ocpp21 v0.0.0-20261226090242-7d515a22b3db/go.mod h1:+TJ4/Tk5ZWStXRYR5dijx692t5pY6Gr95cN3kYe+Ruc=
+github.com/evcorehq/ocpp21 v0.0.0-20261226142157-1362b78fefdf h1:LfZlAdv0Mi89bhMNkPqfE1HdPhOwcQFKHTHJ2YZZ6QA=
+github.com/evcorehq/ocpp21 v0.0.0-20261226142157-1362b78fefdf/go.mod h1:+TJ4/Tk5ZWStXRYR5dijx692t5pY6Gr95cN3kYe+Ruc=
 github.com/evcorehq/ocpp21j v1.0.1-0.20261225212835-8020441eb350 h1:ITUn2k9T2jQHwZ7+PFJJsn3iITYF/nk+ljAiVkhc0BA=
 github.com/evcorehq/ocpp21j v1.0.1-0.20261225212835-8020441eb350/go.mod h1:9SCc1CMMdDO08edzS31UGpthgoZVm0JdbrPmOgbxTd8=
 github.com/evcorehq/ocpp21messages v1.1.0 h1:ima6u8JwArvbFw/pL6ThBlf8BzDbLnxu+MmPcDDefhE=

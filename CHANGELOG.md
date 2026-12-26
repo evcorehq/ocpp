@@ -34,6 +34,12 @@ with the section names of Conventional Changelog. The project follows
 - The Events API of OCPP 2.1 sends `CallRefused` for each CALL that the core
   refuses, as those of OCPP 1.6 and 2.0.1 (ADR 0036).
 
+### Bug Fixes
+
+- The Command API of OCPP 2.1 refuses a SetDERControlRequest with `isDefault`
+  false for `EnterService` or `Gradients`, with InvalidArgument. These exist
+  only as default controls, so a CSMS must not send it (R04.FR.14).
+
 ### Build System
 
 - A release tag needs a signature from the maintainer again (ADR 0041).
