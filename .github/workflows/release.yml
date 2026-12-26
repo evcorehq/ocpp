@@ -24,29 +24,27 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           if [ "$(git cat-file -t "$tag")" != "tag" ]; then
             echo "Tag '$tag' is not an annotated tag object."
-            echo "Create annotated tags via: git tag -a $tag -m \"...\""
+            echo "Create signed, annotated tags via: git tag -s $tag -m \"...\""
             exit 1
           fi
 
-      # A tag needs no signature for now (ADR 0039). When a tag has one, it
-      # must be good, and from a GPG key of the maintainer's GitHub account.
+      # The maintainer's public keys are the GPG keys of the maintainer's
+      # GitHub account, the same keys GitHub uses to mark a tag Verified.
       # The repository belongs to the evcorehq organization, which has no
       # GPG keys, so the account is named here.
-      - name: Verify the tag signature, if there is one
+      # git tag -v fails on an unsigned tag, a bad signature or a signature
+      # from any other key.
+      - name: Verify the tag signature
         env:
           OWNER: aasanchez
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          signature="$(git for-each-ref --format='%(contents:signature)' "refs/tags/${tag}")"
-          if [[ -z "${signature}" ]]; then
-            echo "::notice::Tag '${tag}' has no signature."
-            exit 0
-          fi
           curl -fsSL "https://github.com/${OWNER}.gpg" -o "${RUNNER_TEMP}/maintainer.asc"
           gpg --batch --import "${RUNNER_TEMP}/maintainer.asc"
-          if ! git tag -v "${tag}"; then
-            echo "Tag '${tag}' has a signature that is not from a GPG key of ${OWNER}."
+          if ! git tag -v "$tag"; then
+            echo "Tag '$tag' has no valid signature from a GPG key of ${OWNER}."
+            echo "Create signed tags via: git tag -s $tag -m \"...\""
             exit 1
           fi
 
