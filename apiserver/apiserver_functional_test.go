@@ -46,6 +46,8 @@ const (
 	noIndex   = 0
 	// token is the token of the API.
 	token = "0123456789abcdef0123456789abcdef"
+	// wrongToken is the token of nobody.
+	wrongToken = "wrong"
 	// bearer starts an Authorization header.
 	bearer = "Bearer "
 	// authorization is the header with the token.
@@ -96,11 +98,14 @@ func (stream) Subscribe(
 	return err //nolint:wrapcheck // a service returns a status as it is.
 }
 
-// register adds the two services and the health service.
-func register(server *grpc.Server) {
+// services returns the two services and the health service.
+func services() *apiserver.Services {
+	server := new(apiserver.Services)
 	admin.RegisterAdministrationServiceServer(server, new(station))
 	events.RegisterEventsServiceServer(server, new(stream))
 	healthpb.RegisterHealthServer(server, health.NewServer())
+
+	return server
 }
 
 // dial returns a gRPC connection to address that sends token.
@@ -155,11 +160,25 @@ func start(t *testing.T) string {
 func startOn(t *testing.T, source net.Listener) string {
 	t.Helper()
 
+	return serveOn(
+		t, source, services(), apiserver.OneToken(token, services()),
+	)
+}
+
+// serveOn serves all on source, to the clients that access knows, and returns
+// the address.
+func serveOn(
+	t *testing.T, source net.Listener,
+	all *apiserver.Services, access apiserver.Access,
+) string {
+	t.Helper()
+
 	served, err := apiserver.New(
-		t.Context(), token, slog.New(slog.DiscardHandler),
+		t.Context(), all, access,
+		slog.New(slog.DiscardHandler),
 		apiserver.Telemetry{
 			Tracers: nil, Meters: nil, Payloads: false,
-		}, register,
+		},
 	)
 	check(t, err)
 
@@ -262,7 +281,7 @@ func TestServer_GRPCAndREST(t *testing.T) {
 
 // wrongTokens are the tokens that the API refuses.
 func wrongTokens() []string {
-	return []string{"", "wrong", token + "0", strings.ToUpper(token)}
+	return []string{"", wrongToken, token + "0", strings.ToUpper(token)}
 }
 
 // A gRPC call needs the token, also a call that opens a stream.
@@ -462,11 +481,13 @@ func words(t *testing.T, result *mcp.CallToolResult) string {
 }
 
 // tokenTransport sends the token with each request.
-type tokenTransport struct{}
+type tokenTransport struct{ token string }
 
-func (tokenTransport) RoundTrip(sent *http.Request) (*http.Response, error) {
+func (transport tokenTransport) RoundTrip(
+	sent *http.Request,
+) (*http.Response, error) {
 	sent = sent.Clone(sent.Context())
-	sent.Header.Set(authorization, bearer+token)
+	sent.Header.Set(authorization, bearer+transport.token)
 
 	//nolint:wrapcheck // a RoundTripper returns the error as it is.
 	return http.DefaultTransport.RoundTrip(sent)
@@ -476,10 +497,18 @@ func (tokenTransport) RoundTrip(sent *http.Request) (*http.Response, error) {
 func connect(t *testing.T) *mcp.ClientSession {
 	t.Helper()
 
+	return connectAs(t, start(t), token)
+}
+
+// connectAs returns an MCP session with the server at address, for the client
+// with the token.
+func connectAs(t *testing.T, address, given string) *mcp.ClientSession {
+	t.Helper()
+
 	transport := new(mcp.StreamableClientTransport)
-	transport.Endpoint = scheme + start(t) + mcpPath
+	transport.Endpoint = scheme + address + mcpPath
 	transport.HTTPClient = new(http.Client)
-	transport.HTTPClient.Transport = tokenTransport{}
+	transport.HTTPClient.Transport = tokenTransport{token: given}
 
 	about := new(mcp.Implementation)
 	about.Name = "test"
@@ -586,10 +615,11 @@ func TestServer_ShutdownCutsStreams(t *testing.T) {
 	t.Parallel()
 
 	served, err := apiserver.New(
-		t.Context(), token, slog.New(slog.DiscardHandler),
+		t.Context(), services(), apiserver.OneToken(token, services()),
+		slog.New(slog.DiscardHandler),
 		apiserver.Telemetry{
 			Tracers: nil, Meters: nil, Payloads: false,
-		}, register,
+		},
 	)
 	check(t, err)
 
@@ -653,10 +683,11 @@ func TestServer_BrokenListener(t *testing.T) {
 	const wantCalls = 2
 
 	served, err := apiserver.New(
-		t.Context(), token, slog.New(slog.DiscardHandler),
+		t.Context(), services(), apiserver.OneToken(token, services()),
+		slog.New(slog.DiscardHandler),
 		apiserver.Telemetry{
 			Tracers: nil, Meters: nil, Payloads: false,
-		}, register,
+		},
 	)
 	check(t, err)
 

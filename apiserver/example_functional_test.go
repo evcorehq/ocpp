@@ -10,10 +10,9 @@ import (
 	"net/http"
 
 	"github.com/evcorehq/ocpp/apiserver"
-	"google.golang.org/grpc"
 )
 
-// Serve the services of a gRPC server as REST and MCP too, on one address.
+// Serve gRPC services as REST and MCP too, on one address.
 func ExampleServer() {
 	ctx := context.Background()
 
@@ -21,13 +20,13 @@ func ExampleServer() {
 	// from "openssl rand -hex 32".
 	const token = "0123456789abcdef0123456789abcdef"
 
+	// Register the services of ocppapi here.
+	services := new(apiserver.Services)
+
 	server, err := apiserver.New(
-		ctx, token, slog.Default(),
+		ctx, services, apiserver.OneToken(token, services), slog.Default(),
 		// The program gives its OpenTelemetry providers, or none.
 		apiserver.Telemetry{Tracers: nil, Meters: nil, Payloads: false},
-		func(*grpc.Server) {
-			// Register the services of ocppapi here.
-		},
 	)
 	if err != nil {
 		fmt.Println(err)

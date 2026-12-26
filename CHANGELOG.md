@@ -8,8 +8,29 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### ⚠ BREAKING CHANGES
+
+- Every row of a station has the id of its operator (ADR 0040). Migration 0009
+  gives the existing ones to the operator `default`. The gateway and the core
+  need this version together: stop both, then start both.
+- The constructors of `postgres` take the id of the operator:
+  `NewStations(database, operator.DefaultID)`.
+- `apiserver.New` takes the `Services` and an `Access`, which finds the services
+  that a token gives. `OneToken` is the `Access` for one token.
+- `link.Hub` takes the messages from the queue and passes each one to the
+  `link.Server` of its operator. `Run`, `CheckNodes` and `Telemetry` moved
+  from `Server` to `Hub`.
+
 ### Features
 
+- One engine can serve several operators (ADR 0040), so two operators can both
+  have a station `CP001`. Each operator has a subdomain, an API token and a
+  Decider of its own, and gets only its own stations and events. A
+  self-hosted engine uses the operator `default` and needs no new setting.
+- The Administration API creates, renames, lists and deletes operators, sets
+  their Decider and replaces their token. Only `OCPP_API_TOKEN` may do so.
+- Package `operator` has the operators, and makes a slug from a name.
+- Traces and logs name the operator of a station.
 - The Events API of OCPP 2.1 sends `CallRefused` for each CALL that the core
   refuses, as those of OCPP 1.6 and 2.0.1 (ADR 0036).
 

@@ -3,14 +3,16 @@ SELECT
     identity, connection_id, subprotocol, connected_at, call_timeout_ms,
     to_station, from_station, outbox
 FROM station_session
-WHERE identity_key = lower(sqlc.arg(identity)::text);
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text);
 
 -- name: PutSession :exec
 INSERT INTO station_session (
-    identity_key, identity, connection_id, subprotocol, connected_at,
-    call_timeout_ms, to_station, from_station, outbox
+    operator_id, identity_key, identity, connection_id, subprotocol,
+    connected_at, call_timeout_ms, to_station, from_station, outbox
 )
 VALUES (
+    sqlc.arg(operator_id),
     lower(sqlc.arg(identity)::text),
     sqlc.arg(identity),
     sqlc.arg(connection_id),
@@ -21,7 +23,7 @@ VALUES (
     sqlc.arg(from_station),
     sqlc.arg(outbox)
 )
-ON CONFLICT (identity_key) DO UPDATE
+ON CONFLICT (operator_id, identity_key) DO UPDATE
 SET identity = excluded.identity,
     connection_id = excluded.connection_id,
     subprotocol = excluded.subprotocol,
@@ -33,14 +35,16 @@ SET identity = excluded.identity,
 
 -- name: DeleteSession :execrows
 DELETE FROM station_session
-WHERE identity_key = lower(sqlc.arg(identity)::text)
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
     AND connection_id = sqlc.arg(connection_id);
 
 -- name: HasMessageId :one
 SELECT EXISTS (
     SELECT 1
     FROM station_message_id
-    WHERE identity_key = lower(sqlc.arg(identity)::text)
+    WHERE operator_id = sqlc.arg(operator_id)
+        AND identity_key = lower(sqlc.arg(identity)::text)
         AND connection_id = sqlc.arg(connection_id)
         AND sender = sqlc.arg(sender)
         AND message_id = sqlc.arg(message_id)
@@ -48,9 +52,10 @@ SELECT EXISTS (
 
 -- name: AddMessageId :execrows
 INSERT INTO station_message_id (
-    identity_key, connection_id, sender, message_id
+    operator_id, identity_key, connection_id, sender, message_id
 )
 VALUES (
+    sqlc.arg(operator_id),
     lower(sqlc.arg(identity)::text),
     sqlc.arg(connection_id),
     sqlc.arg(sender),
@@ -60,5 +65,6 @@ ON CONFLICT DO NOTHING;
 
 -- name: DeleteMessageIds :exec
 DELETE FROM station_message_id
-WHERE identity_key = lower(sqlc.arg(identity)::text)
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
     AND connection_id = sqlc.arg(connection_id);

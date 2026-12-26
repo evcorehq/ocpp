@@ -19,7 +19,7 @@ import (
 // PostgreSQL keeps ConnectedAt to the microsecond, and Sessions keeps
 // Timeout to the millisecond.
 type Sessions struct {
-	database *sql.DB
+	scope
 }
 
 var _ ocppcore.SessionStore = (*Sessions)(nil)
@@ -47,9 +47,10 @@ type outgoing struct {
 	Frame     string `json:"frame"`
 }
 
-// NewSessions returns the OCPP-J session store on database.
-func NewSessions(database *sql.DB) *Sessions {
-	return &Sessions{database: database}
+// NewSessions returns the OCPP-J session store on database
+// for the operator with the id.
+func NewSessions(database *sql.DB, operatorID string) *Sessions {
+	return &Sessions{scope{database: database, operatorID: operatorID}}
 }
 
 // Load implements [ocppcore.SessionStore].
@@ -57,7 +58,10 @@ func (s *Sessions) Load(
 	ctx context.Context,
 	identity string,
 ) (ocppcore.Session, error) {
-	row, err := gen.New(s.database).GetSession(ctx, identity)
+	row, err := s.queries().GetSession(ctx, gen.GetSessionParams{
+		OperatorID: s.operatorID,
+		Identity:   identity,
+	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return ocppcore.Session{}, fmt.Errorf(
 			"postgres: %q: %w", identity, ocppcore.ErrNoSession,
@@ -76,7 +80,8 @@ func (s *Sessions) Seen(
 	ctx context.Context,
 	key ocppcore.MessageKey,
 ) (bool, error) {
-	seen, err := gen.New(s.database).HasMessageId(ctx, gen.HasMessageIdParams{
+	seen, err := s.queries().HasMessageId(ctx, gen.HasMessageIdParams{
+		OperatorID:   s.operatorID,
 		Identity:     key.Identity,
 		ConnectionID: key.ConnectionId,
 		Sender:       senderCode(key.Sender),
@@ -95,12 +100,12 @@ func (s *Sessions) Save(
 	session ocppcore.Session,
 	taken ...ocppcore.MessageKey,
 ) error {
-	params, err := toSessionParams(session)
+	params, err := toSessionParams(s.operatorID, session)
 	if err != nil {
 		return err
 	}
 
-	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+	return s.inTransaction(ctx, func(queries scopedQueries) error {
 		err := takeMessageIDs(ctx, queries, taken)
 		if err != nil {
 			return err
@@ -122,8 +127,9 @@ func (s *Sessions) Delete(
 ) error {
 	var deleted int64
 
-	err := inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+	err := s.inTransaction(ctx, func(queries scopedQueries) error {
 		err := queries.DeleteMessageIds(ctx, gen.DeleteMessageIdsParams{
+			OperatorID:   queries.operatorID,
 			Identity:     identity,
 			ConnectionID: connectionId,
 		})
@@ -132,6 +138,7 @@ func (s *Sessions) Delete(
 		}
 
 		deleted, err = queries.DeleteSession(ctx, gen.DeleteSessionParams{
+			OperatorID:   queries.operatorID,
 			Identity:     identity,
 			ConnectionID: connectionId,
 		})
@@ -158,7 +165,7 @@ func (s *Sessions) Delete(
 // [ocppcore.ErrDuplicateMessageId] when one was recorded before.
 func takeMessageIDs(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	keys []ocppcore.MessageKey,
 ) error {
 	for _, key := range keys {
@@ -173,10 +180,11 @@ func takeMessageIDs(
 
 func takeMessageID(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	key ocppcore.MessageKey,
 ) error {
 	added, err := queries.AddMessageId(ctx, gen.AddMessageIdParams{
+		OperatorID:   queries.operatorID,
 		Identity:     key.Identity,
 		ConnectionID: key.ConnectionId,
 		Sender:       senderCode(key.Sender),
@@ -207,7 +215,10 @@ func senderCode(sender ocppcore.Direction) int16 {
 }
 
 // toSessionParams returns the row of session.
-func toSessionParams(session ocppcore.Session) (gen.PutSessionParams, error) {
+func toSessionParams(
+	operatorID string,
+	session ocppcore.Session,
+) (gen.PutSessionParams, error) {
 	var inFlight *pendingCall
 
 	if !session.ToStation.IsZero() {
@@ -237,6 +248,7 @@ func toSessionParams(session ocppcore.Session) (gen.PutSessionParams, error) {
 	}
 
 	return gen.PutSessionParams{
+		OperatorID:    operatorID,
 		Identity:      session.Identity,
 		ConnectionID:  session.ConnectionId,
 		Subprotocol:   session.Subprotocol,

@@ -21,6 +21,7 @@ import (
 	"github.com/evcorehq/ocpp-gateway/queue/memory"
 	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/link"
+	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocpp/settings"
 	domain "github.com/evcorehq/ocpp16/events"
@@ -37,6 +38,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -109,19 +111,51 @@ func newMemoryCore(end queue.Core) *core {
 
 // memoryConfig returns the config of a core whose stores live in memory.
 func memoryConfig(end queue.Core) coreConfig {
+	return coreConfig{
+		Queue:     end,
+		Operators: operator.NewMemory(),
+		OnNode: func(context.Context, string) ([]string, error) {
+			return []string{queue.DefaultOperator}, nil
+		},
+		Stores: memoryStores,
+		Dial:   noDecider,
+		Logger: quiet(),
+		Record: noRecord(),
+	}
+}
+
+// memoryStores returns new stores in memory.
+func memoryStores(string) stores {
 	store := memoryStore16{Store: memstore.New()}
 
-	return coreConfig{
-		Queue:    end,
+	return stores{
 		Stations: new(registry.Memory),
 		Routes:   new(link.MemoryRoutes),
 		Sessions: new(ocppcore.MemoryStore),
-		OCPP16:   config16{Store: store, Events: store, Decider: nil},
-		OCPP201:  memoryConfig201(),
-		OCPP21:   memoryConfig21(),
-		Logger:   quiet(),
-		Record:   noRecord(),
+		OCPP16:   stores16{Store: store, Events: store},
+		OCPP201:  memoryStores201(),
+		OCPP21:   memoryStores21(),
 	}
+}
+
+// noDecider is the dialFunc of a core without a CSMS.
+func noDecider(string) (deciders, func() error, error) {
+	return dialDecider("")
+}
+
+// registerDefault adds the API services of the default operator to server,
+// without a token.
+func registerDefault(t *testing.T, composed *core, server *grpc.Server) {
+	t.Helper()
+
+	_, err := composed.services(t.Context())
+	if err != nil {
+		t.Fatalf("services: %v", err)
+	}
+
+	composed.operators.cores[operator.DefaultID].
+		register(server, composed.stopped)
+	healthpb.RegisterHealthServer(server, composed.health)
 }
 
 func newFixture(t *testing.T) fixture {
@@ -157,7 +191,7 @@ func newRecordedFixture(
 	}
 
 	server := grpc.NewServer()
-	composed.register(server)
+	registerDefault(t, composed, server)
 
 	go func() { _ = server.Serve(listener) }()
 
@@ -211,6 +245,7 @@ func (fix fixture) create(t *testing.T, profile int32) string {
 
 func (fix fixture) envelope() *gateway.GatewayMessage {
 	return &gateway.GatewayMessage{
+		OperatorSlug: "",
 		Traceparent:  "",
 		StationId:    stationID,
 		ConnectionId: connID,
@@ -230,7 +265,7 @@ func (fix fixture) publish(t *testing.T, msg *gateway.GatewayMessage) {
 	}
 
 	err = fix.gateway.Publish(context.Background(), queue.Message{
-		StationID: stationID,
+		StationID: queue.StationID(msg.GetOperatorSlug(), stationID),
 		Node:      gatewayID,
 		Body:      body,
 	})
@@ -746,7 +781,7 @@ func TestCaller16_Errors(t *testing.T) {
 		Now:      nil,
 	})
 	caller := caller16{
-		sender: runner, record: record16(noRecord(), quiet()),
+		sender: runner, record: record16(portsOf(noRecord(), quiet())),
 	}
 
 	uniqueId, err := ocpp16j.NewUniqueId("reset-1")

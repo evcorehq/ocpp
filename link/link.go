@@ -91,8 +91,8 @@ type Link struct {
 	Open bool
 }
 
-// Routes keeps the last connection of each station, open or closed. The
-// key is the station identity, compared without regard to case. An
+// Routes keeps the last connection of each station of one operator, open or
+// closed. The key is the station identity, compared without regard to case. An
 // implementation is safe for concurrent use.
 type Routes interface {
 	// Link returns the last connection of the station, or an error that

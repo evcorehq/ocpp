@@ -30,12 +30,12 @@ const (
 	oldest    = 0
 )
 
-// record sets the telemetry of the server and returns what it keeps.
+// record sets the telemetry of the hub and returns what it keeps.
 func (fix fixture) record() (*tracetest.SpanRecorder, *sdkmetric.ManualReader) {
 	spans := tracetest.NewSpanRecorder()
 	reader := sdkmetric.NewManualReader()
 
-	fix.server.Telemetry = NewTelemetry(
+	fix.hub.Telemetry = NewTelemetry(
 		sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)),
 		sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)),
 	)
@@ -48,14 +48,14 @@ func (fix fixture) record() (*tracetest.SpanRecorder, *sdkmetric.ManualReader) {
 func (fix fixture) takeNext(t *testing.T) string {
 	t.Helper()
 
-	delivery, err := fix.server.receive(t.Context())
+	delivery, err := fix.hub.receive(t.Context())
 	if err != nil {
 		t.Fatalf("receive: %v", err)
 	}
 
 	var reported string
 
-	fix.server.take(t.Context(), delivery, func(
+	fix.hub.take(t.Context(), delivery, func(
 		ctx context.Context, _ queue.Message, _ error,
 	) {
 		reported = traceparent.FromContext(ctx)
@@ -136,10 +136,10 @@ func TestTelemetry_waited(t *testing.T) {
 	} {
 		message := frameMsg(station, firstConn, gatewayA)
 		message.GetFrame().ReceivedAt = timestamppb.New(receivedAt)
-		fix.server.Telemetry.waited(t.Context(), message, now)
+		fix.hub.Telemetry.waited(t.Context(), message, now)
 	}
 
-	fix.server.Telemetry.waited(t.Context(), new(gateway.GatewayMessage), now)
+	fix.hub.Telemetry.waited(t.Context(), new(gateway.GatewayMessage), now)
 
 	var data metricdata.ResourceMetrics
 

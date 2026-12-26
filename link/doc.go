@@ -7,8 +7,15 @@
 // answers with ConnectResult, Send and Close (docs/adr/0011). The messages
 // are those of package github.com/evcorehq/ocppapi/gateway.
 //
-// A [Server] takes the gateway messages from the core end of the queue
-// port (package github.com/evcorehq/ocpp-gateway/queue) and:
+// A [Hub] takes the gateway messages from the core end of the queue port
+// (package github.com/evcorehq/ocpp-gateway/queue). Each message names the
+// operator of the station by its slug, and the hub passes it to the [Server]
+// of that operator (docs/adr/0040). It refuses a station of an unknown
+// operator with HTTP 404. The hub also ends the connections of a gateway node
+// that is gone.
+//
+// A Server has the stations of one operator, so two operators can use the same
+// station identity. It:
 //
 //   - answers Connect: it looks the station up in the registry, picks the
 //     version [Engine] by the first subprotocol the station offered that
@@ -35,7 +42,7 @@
 // queue (docs/adr/0037). The trace comes from the gateway in the traceparent
 // of the message, and goes back to it with each answer.
 //
-// The server keeps the route of each connected station (which gateway
+// The Server keeps the route of each connected station (which gateway
 // node, which connection, which subprotocol) in a [Routes] store, not in
 // its own memory, so that any core instance can serve any station
 // (docs/adr/0012). Package postgres holds the store of the core program, and

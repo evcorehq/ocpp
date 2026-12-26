@@ -28,7 +28,7 @@ import (
 // to the microsecond. It saves the events of a change with the change, in the
 // table event, where [EventLog16] reads them.
 type Store16 struct {
-	database *sql.DB
+	scope
 }
 
 var (
@@ -36,9 +36,10 @@ var (
 	_ store.Transactions = (*Store16)(nil)
 )
 
-// NewStore16 returns the store of the OCPP 1.6 engine on database.
-func NewStore16(database *sql.DB) *Store16 {
-	return &Store16{database: database}
+// NewStore16 returns the store of the OCPP 1.6 engine on database
+// for the operator with the id.
+func NewStore16(database *sql.DB, operatorID string) *Store16 {
+	return &Store16{scope{database: database, operatorID: operatorID}}
 }
 
 // ChargePoint implements [store.ChargePoints].
@@ -46,9 +47,10 @@ func (s *Store16) ChargePoint(
 	ctx context.Context,
 	identity chargepoint.Identity,
 ) (chargepoint.ChargePoint, error) {
-	queries := gen.New(s.database)
+	queries := s.queries()
 
 	row, err := queries.GetStationState(ctx, gen.GetStationStateParams{
+		OperatorID:  queries.operatorID,
 		Identity:    string(identity),
 		Subprotocol: session.Subprotocol,
 	})
@@ -83,12 +85,12 @@ func (s *Store16) SaveChargePoint(
 	chargePoint chargepoint.ChargePoint,
 	saved ...events.Record,
 ) error {
-	state, err := toStationState(chargePoint)
+	state, err := toStationState(s.operatorID, chargePoint)
 	if err != nil {
 		return err
 	}
 
-	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+	return s.inTransaction(ctx, func(queries scopedQueries) error {
 		err := queries.PutStationState(ctx, state)
 		if err != nil {
 			return fmt.Errorf("postgres: put station state: %w", err)
@@ -106,7 +108,7 @@ func (s *Store16) SaveChargePoint(
 // putConnectors stores the state of each connector of chargePoint.
 func putConnectors(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	chargePoint chargepoint.ChargePoint,
 ) error {
 	for _, connectorId := range chargePoint.Connectors() {
@@ -126,6 +128,7 @@ func putConnectors(
 
 // toStationState returns the row of the boot of chargePoint.
 func toStationState(
+	operatorID string,
 	chargePoint chargepoint.ChargePoint,
 ) (gen.PutStationStateParams, error) {
 	boot := json.RawMessage(noMessage)
@@ -140,6 +143,7 @@ func toStationState(
 	}
 
 	return gen.PutStationStateParams{
+		OperatorID:         operatorID,
 		Identity:           string(chargePoint.Identity()),
 		Subprotocol:        session.Subprotocol,
 		RegistrationStatus: string(chargePoint.RegistrationStatus()),
@@ -151,7 +155,7 @@ func toStationState(
 // putStatus stores the last status report of the connector, if any.
 func putStatus(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	chargePoint chargepoint.ChargePoint,
 	connectorId types.Integer,
 ) error {
@@ -166,6 +170,7 @@ func putStatus(
 	}
 
 	err = queries.PutConnectorStatus(ctx, gen.PutConnectorStatusParams{
+		OperatorID:  queries.operatorID,
 		Identity:    string(chargePoint.Identity()),
 		Subprotocol: session.Subprotocol,
 		EvseID:      noEvse,
@@ -184,7 +189,7 @@ func putStatus(
 // transaction, if any.
 func putMeterValue(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	chargePoint chargepoint.ChargePoint,
 	connectorId types.Integer,
 ) error {
@@ -199,6 +204,7 @@ func putMeterValue(
 	}
 
 	err = queries.PutConnectorMeterValue(ctx, gen.PutConnectorMeterValueParams{
+		OperatorID:  queries.operatorID,
 		Identity:    string(chargePoint.Identity()),
 		Subprotocol: session.Subprotocol,
 		EvseID:      noEvse,
@@ -252,11 +258,12 @@ func bootedChargePoint(
 // withStatuses returns chargePoint with its stored status reports.
 func withStatuses(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	chargePoint chargepoint.ChargePoint,
 ) (chargepoint.ChargePoint, error) {
 	rows, err := queries.ListConnectorStatuses(
 		ctx, gen.ListConnectorStatusesParams{
+			OperatorID:  queries.operatorID,
 			Identity:    string(chargePoint.Identity()),
 			Subprotocol: session.Subprotocol,
 		},
@@ -282,11 +289,12 @@ func withStatuses(
 // withMeterValues returns chargePoint with its stored meter values.
 func withMeterValues(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	chargePoint chargepoint.ChargePoint,
 ) (chargepoint.ChargePoint, error) {
 	rows, err := queries.ListConnectorMeterValues(
 		ctx, gen.ListConnectorMeterValuesParams{
+			OperatorID:  queries.operatorID,
 			Identity:    string(chargePoint.Identity()),
 			Subprotocol: session.Subprotocol,
 		},

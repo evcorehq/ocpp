@@ -26,6 +26,7 @@ const scope = "github.com/evcorehq/ocpp/cmd/ocpp"
 
 // The log keys that every line about a station message shares (docs/adr/0037).
 const (
+	operatorKey   = "operator"
 	stationKey    = "station_id"
 	connectionKey = "connection_id"
 	gatewayKey    = "gateway_id"

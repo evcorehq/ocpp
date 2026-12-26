@@ -5,7 +5,12 @@
 // [Server] checks each request, keeps the stations in the registry
 // ([registry.Store]) and asks the gateway link which of them are connected.
 //
+// [Server] serves the stations of one operator, so an engine has one for each
+// (docs/adr/0040). [OperatorServer] manages the operators themselves, in an
+// [operator.Store].
+//
 // The API never returns a password that the caller gave. It returns one that
 // the engine made, once: the engine keeps only a salted hash (OCPP 1.6
-// Security Whitepaper, A01.FR.08).
+// Security Whitepaper, A01.FR.08). The same goes for the API token of an
+// operator.
 package admin

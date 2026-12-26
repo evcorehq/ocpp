@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp201/credentials"
 	"github.com/evcorehq/ocpp201/decider"
@@ -41,16 +40,13 @@ type store201 interface {
 	) error
 }
 
-// config201 holds the ports of the OCPP 2.0.1 engine.
-type config201 struct {
+// stores201 holds the stores of the OCPP 2.0.1 engine.
+type stores201 struct {
 	// Store keeps the Charging Stations, transactions, device models and
 	// events.
 	Store store201
 	// Events reads the events that Store keeps.
 	Events events.Log
-	// Decider gives the business answers of the CSMS. Nil: the spec
-	// fallback answers (ADR 0017).
-	Decider decider.Decider
 }
 
 // services201 is the OCPP 2.0.1 engine and its API services.
@@ -58,31 +54,33 @@ type services201 struct {
 	record *messages
 	engine link.Engine
 	runner *session.Runner
-	config config201
+	stores stores201
 }
 
 // newServices201 composes the OCPP 2.0.1 engine, which sends its frames
 // through server.
-func newServices201(config coreConfig, server *link.Server) *services201 {
-	ports := config.OCPP201
+func newServices201(needed ports, server *link.Server) *services201 {
+	kept := needed.OCPP201
+	decide := func() decider.Decider { return needed.Deciders().ocpp201 }
 	changes := credentials201{
-		changes: credentialChanges{stations: config.Stations},
+		changes: credentialChanges{stations: needed.Stations},
 	}
 
-	record := record201(config.Record, config.Logger)
+	record := record201(needed)
 
 	runner := session.New(session.Config{
-		Store:  config.Sessions,
+		Store:  needed.Sessions,
 		Sender: sender201{server: server},
 		Handle: record.received201(checkingSerialNumber(
-			config.Stations, handle201(ports.Store, ports.Decider),
+			needed.Stations, handle201(kept.Store, decide),
 		)),
+		// Sending asks no Decider.
 		Sending: bothSending(
-			dispatcher201(ports.Store, ports.Decider, nil).Sending,
+			dispatcher201(kept.Store, nil, nil).Sending,
 			credentials.Sending(changes),
 		),
 		Answered: record.answered201(credentials.Answered(changes)),
-		Lock:     config.Queue.LockStation,
+		Lock:     server.Lock,
 		Timeout:  ocppcore.ResponseTimeout,
 		Now:      nil,
 	})
@@ -90,16 +88,16 @@ func newServices201(config coreConfig, server *link.Server) *services201 {
 	return &services201{
 		record: record,
 		engine: engine201{
-			runner: runner, store: ports.Store, logger: config.Logger,
+			runner: runner, store: kept.Store, logger: needed.Logger,
 		},
 		runner: runner,
-		config: ports,
+		stores: kept,
 	}
 }
 
 // record201 returns the messages of OCPP 2.0.1.
-func record201(record apiserver.Telemetry, logger *slog.Logger) *messages {
-	return newMessages(record, logger, session.Subprotocol, commandErrors{
+func record201(needed ports) *messages {
+	return newMessages(needed, session.Subprotocol, commandErrors{
 		offline:     session.ErrOffline,
 		noAnswer:    session.ErrNoAnswer,
 		invalid:     credentials.ErrInvalidValue,
@@ -107,20 +105,20 @@ func record201(record apiserver.Telemetry, logger *slog.Logger) *messages {
 	})
 }
 
-// register adds the API services of OCPP 2.0.1 to server. The event streams
+// register adds the API services of OCPP 2.0.1 to target. The event streams
 // end when stopped is closed.
 func (s *services201) register(
-	server *grpc.Server,
+	target grpc.ServiceRegistrar,
 	stopped <-chan struct{},
 ) {
 	commandpb.RegisterCommandServiceServer(
-		server, command.NewServer(caller201{
+		target, command.NewServer(caller201{
 			runner: s.runner, record: s.record,
 		}),
 	)
-	datapb.RegisterDataServiceServer(server, data.NewServer(s.config.Store))
-	eventspb.RegisterEventsServiceServer(server, events.NewServer(
-		openLog[*eventspb.Event]{log: s.config.Events, stopped: stopped},
+	datapb.RegisterDataServiceServer(target, data.NewServer(s.stores.Store))
+	eventspb.RegisterEventsServiceServer(target, events.NewServer(
+		openLog[*eventspb.Event]{log: s.stores.Events, stopped: stopped},
 	))
 }
 
@@ -153,14 +151,17 @@ func dispatcher201(
 
 // handle201 answers the CALLs of OCPP 2.0.1 Charging Stations. The clock of
 // each answer is the time the gateway took the frame, as in handle16.
-func handle201(kept store.Store, decide decider.Decider) session.HandleFunc {
+func handle201(
+	kept store.Store,
+	decide func() decider.Decider,
+) session.HandleFunc {
 	return func(
 		ctx context.Context,
 		station ocpp201j.ChargingStationIdentity,
 		call ocpp201j.Call,
 		receivedAt time.Time,
 	) (ocpp201j.Message, error) {
-		return dispatcher201(kept, decide, func() time.Time {
+		return dispatcher201(kept, decide(), func() time.Time {
 			return receivedAt
 		}).HandleCall(ctx, station, call)
 	}

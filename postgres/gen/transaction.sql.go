@@ -12,18 +12,20 @@ import (
 
 const addTransactionMeterValue = `-- name: AddTransactionMeterValue :exec
 INSERT INTO transaction_meter_value (
-    identity_key, subprotocol, transaction_id, position, request
+    operator_id, identity_key, subprotocol, transaction_id, position, request
 )
 VALUES (
-    lower($1::text),
-    $2,
+    $1,
+    lower($2::text),
     $3,
     $4,
-    $5
+    $5,
+    $6
 )
 `
 
 type AddTransactionMeterValueParams struct {
+	OperatorID    string
 	Identity      string
 	Subprotocol   string
 	TransactionID string
@@ -33,6 +35,7 @@ type AddTransactionMeterValueParams struct {
 
 func (q *Queries) AddTransactionMeterValue(ctx context.Context, arg AddTransactionMeterValueParams) error {
 	_, err := q.db.ExecContext(ctx, addTransactionMeterValue,
+		arg.OperatorID,
 		arg.Identity,
 		arg.Subprotocol,
 		arg.TransactionID,
@@ -45,19 +48,26 @@ func (q *Queries) AddTransactionMeterValue(ctx context.Context, arg AddTransacti
 const countTransactionMeterValues = `-- name: CountTransactionMeterValues :one
 SELECT count(*)
 FROM transaction_meter_value
-WHERE identity_key = lower($1::text)
-    AND subprotocol = $2
-    AND transaction_id = $3
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND subprotocol = $3
+    AND transaction_id = $4
 `
 
 type CountTransactionMeterValuesParams struct {
+	OperatorID    string
 	Identity      string
 	Subprotocol   string
 	TransactionID string
 }
 
 func (q *Queries) CountTransactionMeterValues(ctx context.Context, arg CountTransactionMeterValuesParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countTransactionMeterValues, arg.Identity, arg.Subprotocol, arg.TransactionID)
+	row := q.db.QueryRowContext(ctx, countTransactionMeterValues,
+		arg.OperatorID,
+		arg.Identity,
+		arg.Subprotocol,
+		arg.TransactionID,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -68,12 +78,14 @@ SELECT
     position, identity, transaction_id, start_request, start_response,
     stop_request
 FROM transaction
-WHERE identity_key = lower($1::text)
-    AND subprotocol = $2
-    AND lower(transaction_id) = lower($3::text)
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND subprotocol = $3
+    AND lower(transaction_id) = lower($4::text)
 `
 
 type GetTransactionParams struct {
+	OperatorID    string
 	Identity      string
 	Subprotocol   string
 	TransactionID string
@@ -89,7 +101,12 @@ type GetTransactionRow struct {
 }
 
 func (q *Queries) GetTransaction(ctx context.Context, arg GetTransactionParams) (GetTransactionRow, error) {
-	row := q.db.QueryRowContext(ctx, getTransaction, arg.Identity, arg.Subprotocol, arg.TransactionID)
+	row := q.db.QueryRowContext(ctx, getTransaction,
+		arg.OperatorID,
+		arg.Identity,
+		arg.Subprotocol,
+		arg.TransactionID,
+	)
 	var i GetTransactionRow
 	err := row.Scan(
 		&i.Position,
@@ -106,17 +123,19 @@ const listNewestTransactions = `-- name: ListNewestTransactions :many
 SELECT
     position, identity, transaction_id, start_request, stop_request
 FROM transaction
-WHERE identity_key = lower($1::text)
-    AND subprotocol = $2
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND subprotocol = $3
     AND (
-        $3::bigint = 0
-        OR position < $3::bigint
+        $4::bigint = 0
+        OR position < $4::bigint
     )
 ORDER BY position DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ListNewestTransactionsParams struct {
+	OperatorID  string
 	Identity    string
 	Subprotocol string
 	Before      int64
@@ -135,6 +154,7 @@ type ListNewestTransactionsRow struct {
 // no bound.
 func (q *Queries) ListNewestTransactions(ctx context.Context, arg ListNewestTransactionsParams) ([]ListNewestTransactionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listNewestTransactions,
+		arg.OperatorID,
 		arg.Identity,
 		arg.Subprotocol,
 		arg.Before,
@@ -170,20 +190,27 @@ func (q *Queries) ListNewestTransactions(ctx context.Context, arg ListNewestTran
 const listTransactionMeterValues = `-- name: ListTransactionMeterValues :many
 SELECT request
 FROM transaction_meter_value
-WHERE identity_key = lower($1::text)
-    AND subprotocol = $2
-    AND transaction_id = $3
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND subprotocol = $3
+    AND transaction_id = $4
 ORDER BY position
 `
 
 type ListTransactionMeterValuesParams struct {
+	OperatorID    string
 	Identity      string
 	Subprotocol   string
 	TransactionID string
 }
 
 func (q *Queries) ListTransactionMeterValues(ctx context.Context, arg ListTransactionMeterValuesParams) ([]json.RawMessage, error) {
-	rows, err := q.db.QueryContext(ctx, listTransactionMeterValues, arg.Identity, arg.Subprotocol, arg.TransactionID)
+	rows, err := q.db.QueryContext(ctx, listTransactionMeterValues,
+		arg.OperatorID,
+		arg.Identity,
+		arg.Subprotocol,
+		arg.TransactionID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -210,18 +237,20 @@ SELECT
     position, identity, transaction_id, start_request, start_response,
     stop_request
 FROM transaction
-WHERE identity_key = lower($1::text)
-    AND subprotocol = $2
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND subprotocol = $3
     AND (
-        $3::text = ''
+        $4::text = ''
         OR (length(transaction_id), transaction_id COLLATE "C")
-            < (length($3::text), $3::text)
+            < (length($4::text), $4::text)
     )
 ORDER BY length(transaction_id) DESC, transaction_id COLLATE "C" DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ListTransactionsParams struct {
+	OperatorID  string
 	Identity    string
 	Subprotocol string
 	Before      string
@@ -242,6 +271,7 @@ type ListTransactionsRow struct {
 // text ids of the other versions. An empty before sets no bound.
 func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]ListTransactionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listTransactions,
+		arg.OperatorID,
 		arg.Identity,
 		arg.Subprotocol,
 		arg.Before,
@@ -318,23 +348,27 @@ func (q *Queries) NextTransactionId(ctx context.Context) (int32, error) {
 
 const putTransaction = `-- name: PutTransaction :exec
 INSERT INTO transaction (
-    identity_key, identity, subprotocol, transaction_id,
+    operator_id, identity_key, identity, subprotocol, transaction_id,
     start_request, start_response, stop_request
 )
 VALUES (
-    lower($1::text),
     $1,
+    lower($2::text),
     $2,
     $3,
     $4,
     $5,
-    $6
+    $6,
+    $7
 )
-ON CONFLICT (identity_key, subprotocol, lower(transaction_id)) DO UPDATE
+ON CONFLICT (
+    operator_id, identity_key, subprotocol, lower(transaction_id)
+) DO UPDATE
 SET stop_request = excluded.stop_request
 `
 
 type PutTransactionParams struct {
+	OperatorID    string
 	Identity      string
 	Subprotocol   string
 	TransactionID string
@@ -346,6 +380,7 @@ type PutTransactionParams struct {
 // A transaction starts once, so only the stop can change.
 func (q *Queries) PutTransaction(ctx context.Context, arg PutTransactionParams) error {
 	_, err := q.db.ExecContext(ctx, putTransaction,
+		arg.OperatorID,
 		arg.Identity,
 		arg.Subprotocol,
 		arg.TransactionID,
@@ -358,19 +393,22 @@ func (q *Queries) PutTransaction(ctx context.Context, arg PutTransactionParams) 
 
 const putTransactionEvents = `-- name: PutTransactionEvents :one
 INSERT INTO transaction AS kept (
-    identity_key, identity, subprotocol, transaction_id,
+    operator_id, identity_key, identity, subprotocol, transaction_id,
     start_request, start_response, stop_request
 )
 VALUES (
-    lower($1::text),
     $1,
+    lower($2::text),
     $2,
     $3,
     $4,
+    $5,
     'null',
-    $5
+    $6
 )
-ON CONFLICT (identity_key, subprotocol, lower(transaction_id)) DO UPDATE
+ON CONFLICT (
+    operator_id, identity_key, subprotocol, lower(transaction_id)
+) DO UPDATE
 SET start_request = CASE excluded.start_request::text
         WHEN 'null' THEN kept.start_request
         ELSE excluded.start_request
@@ -383,6 +421,7 @@ RETURNING position
 `
 
 type PutTransactionEventsParams struct {
+	OperatorID    string
 	Identity      string
 	Subprotocol   string
 	TransactionID string
@@ -394,6 +433,7 @@ type PutTransactionEventsParams struct {
 // leaves the request that is stored. The first transactionId stays.
 func (q *Queries) PutTransactionEvents(ctx context.Context, arg PutTransactionEventsParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, putTransactionEvents,
+		arg.OperatorID,
 		arg.Identity,
 		arg.Subprotocol,
 		arg.TransactionID,

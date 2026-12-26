@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evcorehq/ocpp-gateway/queue"
+	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocpp16/chargepoint"
@@ -55,13 +57,13 @@ func TestCore_RestartKeepsConnection(t *testing.T) {
 
 	prepare(t, database)
 
-	before := newDatabaseCore(database, noCSMS(), logger, noRecord())
+	before := newDatabaseCore(database, noCSMS, logger, noRecord())
 
 	connect(t, before)
 
-	after := newDatabaseCore(database, noCSMS(), logger, noRecord())
+	after := newDatabaseCore(database, noCSMS, logger, noRecord())
 
-	route, err := after.link.Route(ctx, restartStation)
+	route, err := defaultCore(t, after).link.Route(ctx, restartStation)
 	if err != nil || route.ConnectionID != restartConnection {
 		t.Fatalf("Route = %+v, %v; want connection %s",
 			route, err, restartConnection)
@@ -72,15 +74,29 @@ func TestCore_RestartKeepsConnection(t *testing.T) {
 	waitCtx, cancel := context.WithTimeout(ctx, callWait)
 	defer cancel()
 
-	_, err = after.ocpp16.caller.Call(waitCtx, restartStation, resetCall(t))
+	_, err = defaultCore(t, after).ocpp16.caller.Call(
+		waitCtx, restartStation, resetCall(t),
+	)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Call: %v, want a CALL that waits for its answer", err)
 	}
 }
 
-// noCSMS returns the Deciders of a core without a CSMS.
-func noCSMS() deciders {
-	return deciders{ocpp16: nil, ocpp201: nil, ocpp21: nil}
+// noCSMS is the dialFunc of a core without a CSMS.
+func noCSMS(string) (deciders, func() error, error) {
+	return dialDecider("")
+}
+
+// defaultCore returns the core of the default operator.
+func defaultCore(t *testing.T, composed *core) *operatorCore {
+	t.Helper()
+
+	_, err := composed.operators.Server(t.Context(), queue.DefaultOperator)
+	if err != nil {
+		t.Fatalf("default operator: %v", err)
+	}
+
+	return composed.operators.cores[operator.DefaultID]
 }
 
 // prepare makes the tables of the core, and the station.
@@ -92,7 +108,7 @@ func prepare(t *testing.T, database *sql.DB) {
 		t.Fatalf("migrateAll: %v", err)
 	}
 
-	err = postgres.NewStations(database).Create(
+	err = postgres.NewStations(database, operator.DefaultID).Create(
 		t.Context(), registry.New(restartStation),
 	)
 	if err != nil {
@@ -193,9 +209,13 @@ func TestCore_RestartKeepsTransaction(t *testing.T) {
 	ctx := t.Context()
 	database := testdb.Pool(t)
 	logger := slog.New(slog.DiscardHandler)
-	csms := deciders{
-		ocpp16: acceptStart{Decider: nil}, ocpp201: nil,
-		ocpp21: nil,
+	csms := func(string) (deciders, func() error, error) {
+		_, hangUp, err := noCSMS("")
+
+		return deciders{
+			ocpp16: acceptStart{Decider: nil}, ocpp201: nil,
+			ocpp21: nil,
+		}, hangUp, err
 	}
 
 	prepare(t, database)
@@ -212,7 +232,7 @@ func TestCore_RestartKeepsTransaction(t *testing.T) {
 		t.Fatalf("NewInteger: %v", err)
 	}
 
-	saved, err := postgres.NewStore16(database).Transaction(
+	saved, err := postgres.NewStore16(database, operator.DefaultID).Transaction(
 		ctx, restartStation, transactionId,
 	)
 	if err != nil {
@@ -253,7 +273,7 @@ func subscribe(
 	}
 
 	server := grpc.NewServer()
-	composed.register(server)
+	defaultCore(t, composed).register(server, composed.stopped)
 
 	go func() { _ = server.Serve(listener) }()
 
@@ -319,7 +339,7 @@ func TestCore_RestartKeepsEvents(t *testing.T) {
 
 	prepare(t, database)
 
-	before := newDatabaseCore(database, noCSMS(), logger, noRecord())
+	before := newDatabaseCore(database, noCSMS, logger, noRecord())
 	stream, stop := subscribe(t, before, "")
 
 	connect(t, before)
@@ -344,7 +364,7 @@ func TestCore_RestartKeepsEvents(t *testing.T) {
 		t.Errorf("Recv after the stop: %v, want Unavailable", err)
 	}
 
-	after := newDatabaseCore(database, noCSMS(), logger, noRecord())
+	after := newDatabaseCore(database, noCSMS, logger, noRecord())
 	closeStation(t, after)
 	closeStation(t, after)
 

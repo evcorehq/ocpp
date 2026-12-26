@@ -5,19 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/evcorehq/ocpp-gateway/queue"
-	"github.com/evcorehq/ocpp/admin"
 	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/link"
-	"github.com/evcorehq/ocpp/registry"
-	session16 "github.com/evcorehq/ocpp16/session"
-	session201 "github.com/evcorehq/ocpp201/session"
-	session21 "github.com/evcorehq/ocpp21/session"
-	adminpb "github.com/evcorehq/ocppapi/admin"
-	"github.com/evcorehq/ocppcore"
-	"google.golang.org/grpc"
+	"github.com/evcorehq/ocpp/operator"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
@@ -41,17 +36,13 @@ const errorKey = "error"
 // wrapRunner is the error format of the session runner adapters.
 const wrapRunner = "%w: %w"
 
-// core is the composed core program: the core side of the gateway
-// contract, a version engine for each OCPP version behind it, and the API
-// services.
+// core is the composed core program: the core side of the gateway contract,
+// and the engines and API services of each operator behind it.
 type core struct {
-	link    *link.Server
-	record  apiserver.Telemetry
-	admin   *admin.Server
-	ocpp16  *services16
-	ocpp201 *services201
-	ocpp21  *services21
-	health  *health.Server
+	link      *link.Hub
+	operators *operatorCores
+	record    apiserver.Telemetry
+	health    *health.Server
 	// stopped is closed when serve ends, and ends the event streams.
 	stopped chan struct{}
 	logger  *slog.Logger
@@ -61,18 +52,15 @@ type core struct {
 type coreConfig struct {
 	// Queue is the core end of the queue port.
 	Queue queue.Core
-	// Stations is the station registry.
-	Stations registry.Store
-	// Routes keeps the last connection of each station.
-	Routes link.Routes
-	// Sessions keeps the OCPP-J session of each connected station.
-	Sessions ocppcore.SessionStore
-	// OCPP16 holds the ports of the OCPP 1.6 engine.
-	OCPP16 config16
-	// OCPP201 holds the ports of the OCPP 2.0.1 engine.
-	OCPP201 config201
-	// OCPP21 holds the ports of the OCPP 2.1 engine.
-	OCPP21 config21
+	// Operators keeps the operators.
+	Operators operator.Store
+	// OnNode returns the slugs of the operators with an open connection on a
+	// gateway node.
+	OnNode func(ctx context.Context, gatewayID string) ([]string, error)
+	// Stores returns the stores of the operator with the id.
+	Stores func(operatorID string) stores
+	// Dial connects to the Decider of an operator.
+	Dial dialFunc
 	// Logger takes the faults that no caller sees.
 	Logger *slog.Logger
 	// Record takes the traces and metrics.
@@ -81,49 +69,67 @@ type coreConfig struct {
 
 // newCore composes the core on the stores of config.
 func newCore(config coreConfig) *core {
-	server := &link.Server{
-		Queue:    config.Queue,
-		Registry: config.Stations,
-		Routes:   config.Routes,
-		Engines:  nil,
-		Now:      nil,
-		Telemetry: link.NewTelemetry(
-			config.Record.Tracers, config.Record.Meters,
-		),
+	stopped := make(chan struct{})
+	operators := &operatorCores{
+		cores:   map[string]*operatorCore{},
+		stopped: stopped,
+		config:  config,
+		mu:      sync.Mutex{},
 	}
 
-	services := &core{
-		link:   server,
-		record: config.Record,
-		admin: admin.NewServer(config.Stations, adminLink{
-			Routes: config.Routes, server: server,
-		}),
-		ocpp16:  newServices16(config, server),
-		ocpp201: newServices201(config, server),
-		ocpp21:  newServices21(config, server),
-		health:  health.NewServer(),
-		stopped: make(chan struct{}),
-		logger:  config.Logger,
+	return &core{
+		link: &link.Hub{
+			Queue:     config.Queue,
+			Operators: operators,
+			Now:       nil,
+			Telemetry: link.NewTelemetry(
+				config.Record.Tracers, config.Record.Meters,
+			),
+		},
+		operators: operators,
+		record:    config.Record,
+		health:    health.NewServer(),
+		stopped:   stopped,
+		logger:    config.Logger,
 	}
-
-	server.Engines = map[string]link.Engine{
-		session16.Subprotocol:  namedEngine{services.ocpp16.engine},
-		session201.Subprotocol: namedEngine{services.ocpp201.engine},
-		session21.Subprotocol:  namedEngine{services.ocpp21.engine},
-	}
-
-	return services
 }
 
-// register adds the API services of the core to server: the Administration
-// service, the Command, Data and Events services of each OCPP version and
-// the gRPC health service.
-func (c *core) register(server *grpc.Server) {
-	adminpb.RegisterAdministrationServiceServer(server, c.admin)
-	c.ocpp16.register(server, c.stopped)
-	c.ocpp201.register(server, c.stopped)
-	c.ocpp21.register(server, c.stopped)
-	healthpb.RegisterHealthServer(server, c.health)
+// setDefault gives the default operator its API token and its Decider, which
+// are settings of the program.
+func (c *core) setDefault(
+	ctx context.Context,
+	token, deciderAddress string,
+) error {
+	kept := c.operators.config.Operators
+
+	err := kept.SetToken(ctx, operator.DefaultID, operator.HashToken(token))
+	if err != nil {
+		return err //nolint:wrapcheck // the store names its faults.
+	}
+
+	_, err = kept.SetDecider(ctx, operator.DefaultID, deciderAddress)
+
+	return err //nolint:wrapcheck // the store names its faults.
+}
+
+// services returns every service of the APIs: those of the default operator,
+// which has them all, and the gRPC health service.
+func (c *core) services(ctx context.Context) (*apiserver.Services, error) {
+	found, err := c.operators.config.Operators.Operator(
+		ctx, operator.DefaultID,
+	)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names its faults.
+	}
+
+	composed, err := c.operators.core(found)
+	if err != nil {
+		return nil, err
+	}
+
+	healthpb.RegisterHealthServer(composed.services, c.health)
+
+	return composed.services, nil
 }
 
 // serve takes the gateway messages and checks the gateway nodes until ctx
@@ -186,8 +192,12 @@ func (c *core) checkNodes(ctx context.Context) {
 
 // report logs a gateway message whose handling failed.
 func (c *core) report(ctx context.Context, msg queue.Message, err error) {
+	// The queue names a station by its operator and its identity.
+	slug, stationID, _ := strings.Cut(msg.StationID, "/")
+
 	c.logger.WarnContext(ctx, "gateway message",
-		slog.String(stationKey, msg.StationID),
+		slog.String(operatorKey, slug),
+		slog.String(stationKey, stationID),
 		slog.String(gatewayKey, msg.Node),
 		slog.Any(errorKey, err),
 	)

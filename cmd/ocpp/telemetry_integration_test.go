@@ -19,6 +19,7 @@ import (
 
 	"github.com/evcorehq/ocpp-gateway/queue"
 	queuepostgres "github.com/evcorehq/ocpp-gateway/queue/postgres"
+	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocppapi/gateway"
@@ -148,7 +149,7 @@ type queuedStation struct {
 func newQueuedStation(t *testing.T, database *sql.DB) queuedStation {
 	t.Helper()
 
-	err := postgres.NewStations(database).Create(
+	err := postgres.NewStations(database, operator.DefaultID).Create(
 		t.Context(), registry.New(restartStation),
 	)
 	if err != nil {
@@ -225,10 +226,11 @@ func (s queuedStation) call(
 }
 
 // startRun runs the core on database with config until the function it returns
-// is called. That one returns the log.
+// is called. That one returns the log. startRun also returns the address of
+// the APIs.
 func startRun(
 	t *testing.T, database *sql.DB, config map[string]string,
-) func() string {
+) (string, func() string) {
 	t.Helper()
 
 	config[databaseURLSetting] = databaseURLOf(t, database)
@@ -254,7 +256,7 @@ func startRun(
 		t.Fatalf("core not ready; logs %q", logs)
 	}
 
-	return func() string {
+	return apiAddress(logs.String()), func() string {
 		cancel()
 
 		err := <-done
@@ -310,7 +312,7 @@ func TestRun_Telemetry(t *testing.T) {
 	server := httptest.NewServer(collector)
 	defer server.Close()
 
-	stop := startRun(t, database, map[string]string{
+	_, stop := startRun(t, database, map[string]string{
 		"OCPP_DECIDER_ADDRESS": startCSMS(t, csms),
 		endpointSetting:        server.URL,
 		"OCPP_LOG_LEVEL":       "debug",
@@ -351,7 +353,7 @@ func TestRun_TelemetryPayloads(t *testing.T) {
 	server := httptest.NewServer(collector)
 	defer server.Close()
 
-	stop := startRun(t, database, map[string]string{
+	_, stop := startRun(t, database, map[string]string{
 		endpointSetting:           server.URL,
 		"OCPP_TELEMETRY_PAYLOADS": "true",
 		"OCPP_LOG_LEVEL":          "debug",
@@ -426,7 +428,7 @@ func TestRun_CollectorAway(t *testing.T) {
 	const bound = 15 * time.Second
 
 	database := testdb.Pool(t)
-	stop := startRun(t, database, map[string]string{
+	_, stop := startRun(t, database, map[string]string{
 		endpointSetting: "http://127.0.0.1:1",
 	})
 

@@ -155,9 +155,7 @@ func (s *Server) ListStations(
 
 	if len(found) > size {
 		found = found[:size]
-		next = base64.RawURLEncoding.EncodeToString(
-			[]byte(found[size-oneMore].Identity),
-		)
+		next = pageToken(found[size-oneMore].Identity)
 	}
 
 	stations, err := s.withConnection(ctx, found)
@@ -319,9 +317,20 @@ func (s *Server) withConnection(
 	return protos, nil
 }
 
-// pageOf returns the size of the page that req asks for, and the station
+// pageRequest is a request for one page of a list.
+type pageRequest interface {
+	GetPageSize() int32
+	GetPageToken() string
+}
+
+// pageToken returns the token of the page after the entry last.
+func pageToken(last string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(last))
+}
+
+// pageOf returns the size of the page that req asks for, and the entry
 // before it.
-func pageOf(req *pb.ListStationsRequest) (int, string, error) {
+func pageOf(req pageRequest) (int, string, error) {
 	size := int(req.GetPageSize())
 	if size < noPageSize || size > maxPageSize {
 		return noPageSize, "", errPageSize
@@ -485,11 +494,15 @@ func newProfile(number int32) (ocppsecurity.Profile, error) {
 func checkStationID(stationID string) error {
 	if stationID == "" || utf8.RuneCountInString(stationID) > maxStationID ||
 		strings.ContainsRune(stationID, '/') ||
-		strings.ContainsFunc(stationID, unicode.IsControl) {
+		containsControl(stationID) {
 		return errStationID
 	}
 
 	return nil
+}
+
+func containsControl(text string) bool {
+	return strings.ContainsFunc(text, unicode.IsControl)
 }
 
 // invalidArgument returns the status of a request that breaks a rule.

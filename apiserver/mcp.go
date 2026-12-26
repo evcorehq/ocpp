@@ -119,7 +119,7 @@ func (m method) handle(
 	call *mcp.CallToolRequest,
 ) (*mcp.CallToolResult, error) {
 	if call.Extra != nil {
-		ctx = withTrace(ctx, call.Extra.Header)
+		ctx = withHeader(ctx, call.Extra.Header)
 	}
 
 	answer, err := m.invoke(ctx, call.Params.Arguments)

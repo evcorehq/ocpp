@@ -17,14 +17,17 @@ const noRows = 0
 // Connections is the [link.Routes] store on the table station_connection.
 // Build it with [NewConnections]. It is safe for concurrent use.
 type Connections struct {
-	queries *gen.Queries
+	scope
 }
 
 var _ link.Routes = (*Connections)(nil)
 
-// NewConnections returns the store of the station connections on database.
-func NewConnections(database *sql.DB) *Connections {
-	return &Connections{queries: gen.New(database)}
+// NewConnections returns the store of the station connections on database
+// for the operator with the id.
+func NewConnections(database *sql.DB, operatorID string) *Connections {
+	return &Connections{
+		scope{database: database, operatorID: operatorID},
+	}
 }
 
 // Link implements [link.Routes].
@@ -32,7 +35,10 @@ func (c *Connections) Link(
 	ctx context.Context,
 	stationID string,
 ) (link.Link, error) {
-	row, err := c.queries.GetConnection(ctx, stationID)
+	row, err := c.queries().GetConnection(ctx, gen.GetConnectionParams{
+		OperatorID: c.operatorID,
+		Identity:   stationID,
+	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return link.Link{}, fmt.Errorf(
 			"postgres: %q: %w", stationID, link.ErrOffline,
@@ -59,7 +65,12 @@ func (c *Connections) Node(
 	ctx context.Context,
 	gatewayID string,
 ) ([]link.Conn, error) {
-	rows, err := c.queries.ListOpenConnections(ctx, gatewayID)
+	rows, err := c.queries().ListOpenConnections(
+		ctx, gen.ListOpenConnectionsParams{
+			OperatorID: c.operatorID,
+			GatewayID:  gatewayID,
+		},
+	)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list connections: %w", err)
 	}
@@ -87,7 +98,10 @@ func (c *Connections) Connected(
 		return nil, fmt.Errorf("postgres: station ids: %w", err)
 	}
 
-	open, err := c.queries.ListConnected(ctx, list)
+	open, err := c.queries().ListConnected(ctx, gen.ListConnectedParams{
+		OperatorID: c.operatorID,
+		Identities: list,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list connected: %w", err)
 	}
@@ -102,7 +116,8 @@ func (c *Connections) Connected(
 
 // Open implements [link.Routes].
 func (c *Connections) Open(ctx context.Context, conn link.Conn) error {
-	err := c.queries.OpenConnection(ctx, gen.OpenConnectionParams{
+	err := c.queries().OpenConnection(ctx, gen.OpenConnectionParams{
+		OperatorID:   c.operatorID,
 		Identity:     conn.StationID,
 		ConnectionID: conn.ConnectionID,
 		GatewayID:    conn.GatewayID,
@@ -120,7 +135,8 @@ func (c *Connections) Close(
 	ctx context.Context,
 	conn link.Conn,
 ) (bool, error) {
-	closed, err := c.queries.CloseConnection(ctx, gen.CloseConnectionParams{
+	closed, err := c.queries().CloseConnection(ctx, gen.CloseConnectionParams{
+		OperatorID:   c.operatorID,
 		Identity:     conn.StationID,
 		ConnectionID: conn.ConnectionID,
 		GatewayID:    conn.GatewayID,

@@ -19,6 +19,7 @@ const scope = "github.com/evcorehq/ocpp/link"
 
 // The attributes of the spans (docs/adr/0037).
 const (
+	operatorKey    attribute.Key = "ocpp.operator"
 	stationKey     attribute.Key = "ocpp.station_id"
 	connectionKey  attribute.Key = "ocpp.connection_id"
 	gatewayKey     attribute.Key = "ocpp.gateway_id"
@@ -39,14 +40,14 @@ func waitBuckets() []float64 {
 	return []float64{0.005, 0.01, 0.05, 0.1, 0.25, 0.5, 1, 5, 10, 30}
 }
 
-// Telemetry records what a [Server] does with OpenTelemetry (docs/adr/0037).
+// Telemetry records what a [Hub] does with OpenTelemetry (docs/adr/0037).
 // Use [NewTelemetry]. A nil Telemetry records nothing.
 type Telemetry struct {
 	tracer trace.Tracer
 	wait   metric.Float64Histogram
 }
 
-// NewTelemetry returns the Telemetry of a [Server] on the providers of the
+// NewTelemetry returns the Telemetry of a [Hub] on the providers of the
 // program.
 func NewTelemetry(
 	tracers trace.TracerProvider,
@@ -64,15 +65,15 @@ func NewTelemetry(
 	return &Telemetry{tracer: tracers.Tracer(scope), wait: wait}
 }
 
-// telemetry returns the Telemetry of the server, which is never nil.
-func (s *Server) telemetry() *Telemetry {
-	if s.Telemetry == nil {
+// telemetry returns the Telemetry of the hub, which is never nil.
+func (h *Hub) telemetry() *Telemetry {
+	if h.Telemetry == nil {
 		return NewTelemetry(
 			tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider(),
 		)
 	}
 
-	return s.Telemetry
+	return h.Telemetry
 }
 
 // start starts the span of a gateway message, in the trace of the gateway.
@@ -86,6 +87,7 @@ func (t *Telemetry) start(
 		traceparent.NewContext(ctx, msg.GetTraceparent()), spanName(msg),
 		trace.WithSpanKind(trace.SpanKindConsumer),
 		trace.WithAttributes(
+			operatorKey.String(slugOf(msg)),
 			stationKey.String(msg.GetStationId()),
 			connectionKey.String(msg.GetConnectionId()),
 			gatewayKey.String(msg.GetGatewayId()),

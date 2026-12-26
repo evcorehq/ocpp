@@ -13,20 +13,27 @@ import (
 const closeConnection = `-- name: CloseConnection :execrows
 UPDATE station_connection
 SET open = false
-WHERE identity_key = lower($1::text)
-    AND connection_id = $2
-    AND gateway_id = $3
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND connection_id = $3
+    AND gateway_id = $4
     AND open
 `
 
 type CloseConnectionParams struct {
+	OperatorID   string
 	Identity     string
 	ConnectionID string
 	GatewayID    string
 }
 
 func (q *Queries) CloseConnection(ctx context.Context, arg CloseConnectionParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, closeConnection, arg.Identity, arg.ConnectionID, arg.GatewayID)
+	result, err := q.db.ExecContext(ctx, closeConnection,
+		arg.OperatorID,
+		arg.Identity,
+		arg.ConnectionID,
+		arg.GatewayID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -36,8 +43,14 @@ func (q *Queries) CloseConnection(ctx context.Context, arg CloseConnectionParams
 const getConnection = `-- name: GetConnection :one
 SELECT identity, connection_id, gateway_id, subprotocol, open
 FROM station_connection
-WHERE identity_key = lower($1::text)
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
 `
+
+type GetConnectionParams struct {
+	OperatorID string
+	Identity   string
+}
 
 type GetConnectionRow struct {
 	Identity     string
@@ -47,8 +60,8 @@ type GetConnectionRow struct {
 	Open         bool
 }
 
-func (q *Queries) GetConnection(ctx context.Context, identity string) (GetConnectionRow, error) {
-	row := q.db.QueryRowContext(ctx, getConnection, identity)
+func (q *Queries) GetConnection(ctx context.Context, arg GetConnectionParams) (GetConnectionRow, error) {
+	row := q.db.QueryRowContext(ctx, getConnection, arg.OperatorID, arg.Identity)
 	var i GetConnectionRow
 	err := row.Scan(
 		&i.Identity,
@@ -66,14 +79,21 @@ FROM json_array_elements_text($1::json) AS name
 WHERE EXISTS (
     SELECT 1
     FROM station_connection
-    WHERE open AND identity_key = lower(name.value)
+    WHERE open
+        AND operator_id = $2
+        AND identity_key = lower(name.value)
 )
 `
 
+type ListConnectedParams struct {
+	Identities json.RawMessage
+	OperatorID string
+}
+
 // ListConnected returns the identities of the list whose station has an open
 // connection. identities is a JSON array of text.
-func (q *Queries) ListConnected(ctx context.Context, identities json.RawMessage) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listConnected, identities)
+func (q *Queries) ListConnected(ctx context.Context, arg ListConnectedParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listConnected, arg.Identities, arg.OperatorID)
 	if err != nil {
 		return nil, err
 	}
@@ -98,9 +118,16 @@ func (q *Queries) ListConnected(ctx context.Context, identities json.RawMessage)
 const listOpenConnections = `-- name: ListOpenConnections :many
 SELECT identity, connection_id, gateway_id, subprotocol
 FROM station_connection
-WHERE gateway_id = $1 AND open
+WHERE gateway_id = $1
+    AND open
+    AND operator_id = $2
 ORDER BY identity_key
 `
+
+type ListOpenConnectionsParams struct {
+	GatewayID  string
+	OperatorID string
+}
 
 type ListOpenConnectionsRow struct {
 	Identity     string
@@ -109,8 +136,8 @@ type ListOpenConnectionsRow struct {
 	Subprotocol  string
 }
 
-func (q *Queries) ListOpenConnections(ctx context.Context, gatewayID string) ([]ListOpenConnectionsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listOpenConnections, gatewayID)
+func (q *Queries) ListOpenConnections(ctx context.Context, arg ListOpenConnectionsParams) ([]ListOpenConnectionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOpenConnections, arg.GatewayID, arg.OperatorID)
 	if err != nil {
 		return nil, err
 	}
@@ -137,19 +164,59 @@ func (q *Queries) ListOpenConnections(ctx context.Context, gatewayID string) ([]
 	return items, nil
 }
 
+const listOperatorsOf = `-- name: ListOperatorsOf :many
+SELECT operator.slug
+FROM operator
+WHERE EXISTS (
+    SELECT 1
+    FROM station_connection
+    WHERE station_connection.gateway_id = $1
+        AND station_connection.open
+        AND station_connection.operator_id = operator.operator_id
+)
+ORDER BY operator.slug
+`
+
+// ListOperatorsOf returns the slugs of the operators with a station that has
+// an open connection on a gateway node.
+func (q *Queries) ListOperatorsOf(ctx context.Context, gatewayID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listOperatorsOf, gatewayID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var slug string
+		if err := rows.Scan(&slug); err != nil {
+			return nil, err
+		}
+		items = append(items, slug)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openConnection = `-- name: OpenConnection :exec
 INSERT INTO station_connection (
-    identity_key, identity, connection_id, gateway_id, subprotocol, open
+    operator_id, identity_key, identity, connection_id, gateway_id,
+    subprotocol, open
 )
 VALUES (
-    lower($1::text),
     $1,
+    lower($2::text),
     $2,
     $3,
     $4,
+    $5,
     true
 )
-ON CONFLICT (identity_key) DO UPDATE
+ON CONFLICT (operator_id, identity_key) DO UPDATE
 SET identity = excluded.identity,
     connection_id = excluded.connection_id,
     gateway_id = excluded.gateway_id,
@@ -158,6 +225,7 @@ SET identity = excluded.identity,
 `
 
 type OpenConnectionParams struct {
+	OperatorID   string
 	Identity     string
 	ConnectionID string
 	GatewayID    string
@@ -166,6 +234,7 @@ type OpenConnectionParams struct {
 
 func (q *Queries) OpenConnection(ctx context.Context, arg OpenConnectionParams) error {
 	_, err := q.db.ExecContext(ctx, openConnection,
+		arg.OperatorID,
 		arg.Identity,
 		arg.ConnectionID,
 		arg.GatewayID,

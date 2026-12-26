@@ -127,7 +127,7 @@ flowchart LR
 ### The gateway contract
 
 The gateway and the core speak the gateway contract of the 2026-12-01 design. It
-has six messages, keyed by station id. The protos live in ocppapi.
+has six messages, keyed by operator and station id. The protos live in ocppapi.
 
 | Message       | From    | Meaning                                                                                                                                           |
 | ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -140,7 +140,7 @@ has six messages, keyed by station id. The protos live in ocppapi.
 
 ### The queue port
 
-The contract travels over a queue port, keyed by station id
+The contract travels over a queue port, keyed by operator and station id
 ([ADR 0011](adr/0011-gateway-contract-over-queue.md)). PostgreSQL is the default
 backend, so a small install needs nothing more. NATS JetStream or Kafka come in
 through the Queue URL setting.
@@ -154,10 +154,11 @@ Proposal: the port and its in-memory and PostgreSQL backends live in packages
 `queue`, `queue/memory` and `queue/postgres` of evcorehq/ocpp-gateway, and the
 core imports them.
 
-Every GatewayMessage carries the station id, the connection id, the gateway node
-id and the agreed subprotocol. So a core that lost its link record for a
-station rebuilds it from any message, and no re-announcement step exists. The
-newest connection is the latest Connect in the station's queue order.
+Every GatewayMessage carries the slug of the operator, the station id, the
+connection id, the gateway node id and the agreed subprotocol. So a core that
+lost its link record for a station rebuilds it from any message, and no
+re-announcement step exists. The newest connection is the latest Connect in the
+station's queue order.
 
 ### Recovery
 
@@ -197,6 +198,28 @@ never touches a station's connection.
   wins and the old one is closed
   ([ADR 0013](adr/0013-duplicate-connection-newest-wins.md)).
 
+## Operators
+
+An operator is a company that runs stations. One engine can serve several of
+them, and two operators can use the same station identity
+([ADR 0040](adr/0040-operators.md)).
+
+| Part         | How it tells operators apart                                            |
+| ------------ | ----------------------------------------------------------------------- |
+| Station URL  | The subdomain is the slug of the operator: `wss://<slug>.<domain>/<id>` |
+| APIs         | Each operator has its own API token, which selects the operator         |
+| Decider      | Each operator can have its own address                                  |
+| Database     | Every row of a station has the id of the operator                       |
+
+The engine always has the operator with the slug `default`. It has the stations
+of every other host name, the token `OCPP_API_TOKEN` and the Decider
+`OCPP_DECIDER_ADDRESS`. A self-hosted engine needs no other operator and no extra
+setting. Only the token of the default operator may create, change or delete
+operators.
+
+The version engines know no operators. The core makes one of each for every
+operator, with the stores and the Decider of that operator.
+
 ## APIs for the CSMS
 
 All APIs are defined in proto, in ocppapi, and served as gRPC and as REST
@@ -204,7 +227,7 @@ through grpc-gateway ([ADR 0014](adr/0014-apis-in-proto.md)).
 
 | API            | Direction      | Scope                                                                                                                                |
 | -------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Administration | CSMS to engine | Stations, their credentials and security profile. Shared by all versions.                                                            |
+| Administration | CSMS to engine | Stations, their credentials and security profile, and the operators. Shared by all versions.                                          |
 | Command        | CSMS to engine | Ask a station to do something. One API per version, with the spec's message names ([ADR 0015](adr/0015-command-api-per-version.md)). |
 | Events         | Engine to CSMS | What the stations reported, and each CALL that the engine refused, at least once, through the outbox. One per version.               |
 | Data           | CSMS to engine | Read models of the stored protocol state. One per version.                                                                           |
@@ -223,8 +246,8 @@ from HTTP/1.1:
 | MCP  | `/mcp`, Streamable HTTP without sessions         |
 
 Each request needs the API token, `Authorization: Bearer <token>`; only the gRPC
-health check does not. A certificate turns on TLS for the three forms
-([ADR 0034](adr/0034-api-token-over-tls.md)).
+health check does not. The token selects the operator. A certificate turns on
+TLS for the three forms ([ADR 0034](adr/0034-api-token-over-tls.md)).
 
 Proposal: the server also refuses a request that a web page of another site
 sends.
@@ -321,10 +344,12 @@ version it speaks. This repository owns the model: the tables, the migrations,
 the queries and the PostgreSQL adapters. Each version engine keeps its store
 port and its in-memory store, and the core implements every port on the shared
 tables. All tables live in one PostgreSQL schema, with plain names and no
-version prefix.
+version prefix. Every table with the data of a station has the id of its
+operator, and each store works for one operator.
 
 | Table                     | What it holds                                                          |
 | ------------------------- | ---------------------------------------------------------------------- |
+| `operator`                | The operators: name, slug, Decider address and hash of the API token   |
 | `station`                 | The station registry: password hashes, profiles, certificate subjects  |
 | `station_connection`      | The last connection of each station: socket, gateway node, subprotocol |
 | `station_session`         | The OCPP-J session: CALLs in flight and the outbox                     |
@@ -377,6 +402,8 @@ program reads its settings from these environment variables.
 | Station listener address             | `OCPP_STATION_LISTEN_ADDRESS` | Gateway | No       | Where stations connect. Default: `:9000`.                                                                                   |
 | TLS certificate                      | `OCPP_TLS_CERT_FILE`          | Gateway | No       | With the key, turns on wss, for security profiles 2 and 3.                                                                  |
 | TLS key                              | `OCPP_TLS_KEY_FILE`           | Gateway | No       | The key of the TLS certificate.                                                                                             |
+| TLS certificates by host name        | `OCPP_TLS_CERT_DIR`           | Gateway | No       | Folder with `<host name>.crt` and `<host name>.key` for each further host name. It needs the TLS certificate.               |
+| Station domain                       | `OCPP_STATION_DOMAIN`         | Gateway | No       | Domain whose subdomains are the operators. Empty: every station belongs to the default operator.                            |
 | Trusted CA certificates for stations | `OCPP_STATION_CA_FILE`        | Gateway | No       | Turns on security profile 3 (client certificates). The file may hold more than one CA, for migrations.                      |
 | Gateway node id                      | `OCPP_GATEWAY_ID`             | Gateway | No       | The name of this gateway node on the queue, sent as `gateway_id` in every gateway contract message. Default: the host name. |
 | Log level                            | `OCPP_LOG_LEVEL`              | Both    | No       | Operations only.                                                                                                            |
@@ -387,7 +414,8 @@ program reads its settings from these environment variables.
 [ADR 0028](adr/0028-gateway-node-id-setting.md) adds it to the closed list of
 ADR 0022. [ADR 0034](adr/0034-api-token-over-tls.md) adds the API token, the API
 certificate and the API key. [ADR 0038](adr/0038-payloads-in-traces.md) adds the
-switch for payloads in the traces.
+switch for payloads in the traces. [ADR 0040](adr/0040-operators.md) adds the
+station domain and the certificates by host name.
 
 Values that the spec leaves to the CSMS are not settings. The heartbeat interval
 and the retry interval of BootNotification come from the Decider's answer. The
@@ -425,12 +453,12 @@ Both programs track everything they do with OpenTelemetry
 
 Allowed modules outside the standard library: github.com/coder/websocket in
 ocppj-ws; gRPC and protobuf; grpc-gateway; pgx behind database/sql;
-golang-migrate; OpenTelemetry ([ADR 0037](adr/0037-opentelemetry.md)); a NATS or
-Kafka client only inside its own queue adapter package; testcontainers-go in
-test files only, through evcorehq/testkit
-([ADR 0029](adr/0029-testcontainers-for-integration-tests.md)). Logging is
-log/slog. Tests use `testing` only, plus `testdb` for integration tests. sqlc
-and buf are build tools, not dependencies.
+golang-migrate; golang.org/x/text for the slug of an operator; OpenTelemetry
+([ADR 0037](adr/0037-opentelemetry.md)); a NATS or Kafka client only inside its
+own queue adapter package; testcontainers-go in test files only, through
+evcorehq/testkit ([ADR 0029](adr/0029-testcontainers-for-integration-tests.md)).
+Logging is log/slog. Tests use `testing` only, plus `testdb` for integration
+tests. sqlc and buf are build tools, not dependencies.
 
 ## Testing toward certification
 

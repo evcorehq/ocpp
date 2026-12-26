@@ -60,10 +60,9 @@ func (t Telemetry) orNone() Telemetry {
 type webRecorder struct {
 	tracer   trace.Tracer
 	duration metric.Float64Histogram
-	access   authenticator
 }
 
-func newWebRecorder(telemetry Telemetry, access authenticator) webRecorder {
+func newWebRecorder(telemetry Telemetry) webRecorder {
 	// Only a bad name or unit gives an error, and these are fixed.
 	duration, _ := telemetry.Meters.Meter(scope).Float64Histogram(
 		"http.server.request.duration",
@@ -75,7 +74,6 @@ func newWebRecorder(telemetry Telemetry, access authenticator) webRecorder {
 	return webRecorder{
 		tracer:   telemetry.Tracers.Tracer(scope),
 		duration: duration,
-		access:   access,
 	}
 }
 
@@ -89,9 +87,9 @@ func (w webRecorder) handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(
 		writer http.ResponseWriter, request *http.Request,
 	) {
-		var caller string
-		if w.access.accepts(request.Header.Get("Authorization")) {
-			caller = request.Header.Get(rpctelemetry.Key)
+		var trusted string
+		if known(request.Context()) {
+			trusted = request.Header.Get(rpctelemetry.Key)
 		}
 
 		attributes := []attribute.KeyValue{
@@ -100,7 +98,7 @@ func (w webRecorder) handler(next http.Handler) http.Handler {
 		}
 
 		ctx, span := w.start(
-			traceparent.NewContext(request.Context(), caller),
+			traceparent.NewContext(request.Context(), trusted),
 			knownMethod(request.Method), attributes,
 		)
 
@@ -204,12 +202,10 @@ func traceMetadata(header http.Header) metadata.MD {
 	return metadata.Pairs(rpctelemetry.Key, value)
 }
 
-// withTrace adds the trace that header names to the metadata of a call.
-func withTrace(ctx context.Context, header http.Header) context.Context {
-	value := header.Get(rpctelemetry.Key)
-	if value == "" {
-		return ctx
-	}
-
-	return metadata.AppendToOutgoingContext(ctx, rpctelemetry.Key, value)
+// withHeader adds the token and the trace of header to the metadata of a call.
+func withHeader(ctx context.Context, header http.Header) context.Context {
+	return metadata.NewOutgoingContext(ctx, metadata.Join(
+		metadata.Pairs(authorization, header.Get(authorizationHeader)),
+		traceMetadata(header),
+	))
 }

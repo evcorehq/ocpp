@@ -6,7 +6,8 @@
 // contract from the queue, runs the engines of OCPP 1.6, 2.0.1 and 2.1
 // behind it, and serves the Administration service, the Command, Data and
 // Events services of each version and the gRPC health service on the API
-// address. The same address
+// address. Each operator of the engine has its own engines, stores and
+// Decider (docs/adr/0040). The same address
 // serves these APIs as REST and as MCP tools (package apiserver). It opens
 // no websocket. It stops on SIGINT or SIGTERM.
 //
@@ -151,18 +152,19 @@ func runOn(
 		return err
 	}
 
-	csms, closeDecider, err := dialDecider(
-		config.DeciderAddress,
-		decidersRecorded(providers(record, config), logger),
+	recorded := decidersRecorded(providers(record, config), logger)
+	composed := newDatabaseCore(database,
+		func(address string) (deciders, func() error, error) {
+			return dialDecider(address, recorded)
+		}, logger, providers(record, config),
 	)
+
+	defer composed.operators.close()
+
+	err = composed.setDefault(ctx, config.APIToken, config.DeciderAddress)
 	if err != nil {
 		return err
 	}
-	defer closeDecider() //nolint:errcheck // the process ends after this
-
-	composed := newDatabaseCore(
-		database, csms, logger, providers(record, config),
-	)
 
 	return serve(ctx, composed, config, logger)
 }
@@ -203,33 +205,44 @@ func openDatabase(
 // database, which holds the tables of migrateAll.
 func newDatabaseCore(
 	database *sql.DB,
-	csms deciders,
+	dial dialFunc,
 	logger *slog.Logger,
 	record apiserver.Telemetry,
 ) *core {
+	operators := postgres.NewOperators(database)
+
 	return newCore(coreConfig{
-		Queue:    queuepostgres.NewCore(database),
-		Stations: postgres.NewStations(database),
-		Routes:   postgres.NewConnections(database),
-		Sessions: postgres.NewSessions(database),
-		OCPP16: config16{
-			Store:   postgres.NewStore16(database),
-			Events:  postgres.NewEventLog16(database),
-			Decider: csms.ocpp16,
+		Queue:     queuepostgres.NewCore(database),
+		Operators: operators,
+		OnNode:    operators.OnNode,
+		Stores: func(operatorID string) stores {
+			return databaseStores(database, operatorID)
 		},
-		OCPP201: config201{
-			Store:   postgres.NewStore201(database),
-			Events:  postgres.NewEventLog201(database),
-			Decider: csms.ocpp201,
-		},
-		OCPP21: config21{
-			Store:   postgres.NewStore21(database),
-			Events:  postgres.NewEventLog21(database),
-			Decider: csms.ocpp21,
-		},
+		Dial:   dial,
 		Logger: logger,
 		Record: record,
 	})
+}
+
+// databaseStores returns the stores of the operator with the id.
+func databaseStores(database *sql.DB, operatorID string) stores {
+	return stores{
+		Stations: postgres.NewStations(database, operatorID),
+		Routes:   postgres.NewConnections(database, operatorID),
+		Sessions: postgres.NewSessions(database, operatorID),
+		OCPP16: stores16{
+			Store:  postgres.NewStore16(database, operatorID),
+			Events: postgres.NewEventLog16(database, operatorID),
+		},
+		OCPP201: stores201{
+			Store:  postgres.NewStore201(database, operatorID),
+			Events: postgres.NewEventLog201(database, operatorID),
+		},
+		OCPP21: stores21{
+			Store:  postgres.NewStore21(database, operatorID),
+			Events: postgres.NewEventLog21(database, operatorID),
+		},
+	}
 }
 
 // migrateAll applies the core's migrations, then the queue's. The core
@@ -309,8 +322,17 @@ func serve(
 		return errors.Join(err, listener.Close())
 	}
 
+	services, err := composed.services(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			err = nil // the program stops before it has started
+		}
+
+		return errors.Join(err, listener.Close())
+	}
+
 	server, err := apiserver.New(
-		ctx, config.APIToken, logger, composed.record, composed.register,
+		ctx, services, composed.operators, logger, composed.record,
 	)
 	if err != nil {
 		return errors.Join(err, listener.Close())

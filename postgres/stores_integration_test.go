@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/link"
+	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocppcore"
@@ -88,7 +89,7 @@ func TestStations(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	store := postgres.NewStations(testdb.Pool(t))
+	store := postgres.NewStations(testdb.Pool(t), operator.DefaultID)
 
 	_, err := store.Station(ctx, identity)
 	wantError(t, err, registry.ErrUnknownStation)
@@ -124,7 +125,7 @@ func TestStations_List(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	store := postgres.NewStations(testdb.Pool(t))
+	store := postgres.NewStations(testdb.Pool(t), operator.DefaultID)
 
 	for _, name := range []string{"b", "C", "a"} {
 		check(t, store.Create(ctx, registry.New(name)))
@@ -150,7 +151,7 @@ func TestStations_RefusesUnknownProfile(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	store := postgres.NewStations(testdb.Pool(t))
+	store := postgres.NewStations(testdb.Pool(t), operator.DefaultID)
 
 	for _, profile := range []ocppsecurity.Profile{
 		negativeProfile, unknownProfile,
@@ -174,7 +175,7 @@ func TestStations_RefusesBrokenRows(t *testing.T) {
 		`profile_changes = '{}'`,
 	} {
 		database := testdb.Pool(t)
-		store := postgres.NewStations(database)
+		store := postgres.NewStations(database, operator.DefaultID)
 		check(t, store.Create(t.Context(), registry.New(identity)))
 
 		_, err := database.ExecContext(
@@ -220,7 +221,7 @@ func TestConnections(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	store := postgres.NewConnections(testdb.Pool(t))
+	store := postgres.NewConnections(testdb.Pool(t), operator.DefaultID)
 
 	_, err := store.Link(ctx, identity)
 	wantError(t, err, link.ErrOffline)
@@ -260,7 +261,7 @@ func TestConnections_Node(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	store := postgres.NewConnections(testdb.Pool(t))
+	store := postgres.NewConnections(testdb.Pool(t), operator.DefaultID)
 
 	want := []link.Conn{
 		conn(identity, connectionOne, gatewayOne),
@@ -368,7 +369,7 @@ func TestSessions_SaveLoad(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	store := postgres.NewSessions(testdb.Pool(t))
+	store := postgres.NewSessions(testdb.Pool(t), operator.DefaultID)
 
 	_, err := store.Load(ctx, identity)
 	wantError(t, err, ocppcore.ErrNoSession)
@@ -417,7 +418,7 @@ func TestSessions_SaveDuplicateStoresNothing(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	store := postgres.NewSessions(testdb.Pool(t))
+	store := postgres.NewSessions(testdb.Pool(t), operator.DefaultID)
 	first := emptySession(connectionOne)
 	taken := messageKey(connectionOne, controlId)
 	fresh := messageKey(connectionOne, messageId)
@@ -450,7 +451,7 @@ func TestSessions_Delete(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	store := postgres.NewSessions(testdb.Pool(t))
+	store := postgres.NewSessions(testdb.Pool(t), operator.DefaultID)
 	older := messageKey(connectionOne, messageId)
 	newer := messageKey(connectionTwo, messageId)
 
@@ -477,7 +478,7 @@ func TestStations_ClosedDatabase(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	store := postgres.NewStations(closedDatabase(t))
+	store := postgres.NewStations(closedDatabase(t), operator.DefaultID)
 
 	_, err := store.Station(ctx, identity)
 	wantFault(t, err)
@@ -494,7 +495,7 @@ func TestConnections_ClosedDatabase(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	store := postgres.NewConnections(closedDatabase(t))
+	store := postgres.NewConnections(closedDatabase(t), operator.DefaultID)
 	open := conn(identity, connectionOne, gatewayOne)
 
 	_, err := store.Link(ctx, identity)
@@ -515,7 +516,7 @@ func TestSessions_ClosedDatabase(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	store := postgres.NewSessions(closedDatabase(t))
+	store := postgres.NewSessions(closedDatabase(t), operator.DefaultID)
 
 	_, err := store.Load(ctx, identity)
 	wantFault(t, err)
@@ -547,7 +548,7 @@ func wantFault(t *testing.T, err error) {
 func TestSessions_SaveUnknownSender(t *testing.T) {
 	t.Parallel()
 
-	store := postgres.NewSessions(testdb.Pool(t))
+	store := postgres.NewSessions(testdb.Pool(t), operator.DefaultID)
 	key := messageKey(connectionOne, messageId)
 	key.Sender = unknownSender
 

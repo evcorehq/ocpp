@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	"github.com/evcorehq/ocpp16/store"
@@ -119,7 +120,7 @@ func TestStore16_ChargePoint(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	charge := postgres.NewStore16(testdb.Pool(t))
+	charge := postgres.NewStore16(testdb.Pool(t), operator.DefaultID)
 
 	_, err := charge.ChargePoint(ctx, identity)
 	wantError(t, err, store.ErrNotFound)
@@ -179,7 +180,7 @@ func TestStore16_Transaction(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	charge := postgres.NewStore16(testdb.Pool(t))
+	charge := postgres.NewStore16(testdb.Pool(t), operator.DefaultID)
 
 	want, _ := transaction.Start(
 		identity,
@@ -233,7 +234,7 @@ func TestStore16_Transactions(t *testing.T) {
 
 	ctx := t.Context()
 	database := testdb.Pool(t)
-	charge := postgres.NewStore16(database)
+	charge := postgres.NewStore16(database, operator.DefaultID)
 
 	for _, id := range []int{lowId, middleId, highId} {
 		saved, _ := transaction.Start(
@@ -246,8 +247,11 @@ func TestStore16_Transactions(t *testing.T) {
 		check(t, charge.SaveTransaction(ctx, saved))
 	}
 
-	_, err := database.ExecContext(ctx, `INSERT INTO transaction
-SELECT identity_key, identity, 'ocpp2.0.1', 'AB-12',
+	_, err := database.ExecContext(ctx, `INSERT INTO transaction (
+    operator_id, identity_key, identity, subprotocol, transaction_id,
+    start_request, start_response, stop_request
+)
+SELECT operator_id, identity_key, identity, 'ocpp2.0.1', 'AB-12',
     start_request, start_response, stop_request
 FROM transaction WHERE transaction_id = '2'`)
 	check(t, err)
@@ -285,7 +289,7 @@ func TestStore16_NextTransactionId(t *testing.T) {
 
 	ctx := t.Context()
 	database := testdb.Pool(t)
-	charge := postgres.NewStore16(database)
+	charge := postgres.NewStore16(database, operator.DefaultID)
 
 	for _, want := range []int{firstTransactionId, nextTransactionId} {
 		got, err := charge.NextTransactionId(ctx)
@@ -319,7 +323,7 @@ func TestStore16_RefusesBrokenRows(t *testing.T) {
 			t.Parallel()
 
 			database := testdb.Pool(t)
-			charge := postgres.NewStore16(database)
+			charge := postgres.NewStore16(database, operator.DefaultID)
 
 			saved, _, err := chargepoint.New(identity).Boot(
 				message[bootnotification.Req](t, bootReq),
@@ -360,7 +364,7 @@ func TestStore16_RefusesBrokenTransactions(t *testing.T) {
 			t.Parallel()
 
 			database := testdb.Pool(t)
-			charge := postgres.NewStore16(database)
+			charge := postgres.NewStore16(database, operator.DefaultID)
 
 			saved, _ := transaction.Start(
 				identity,
@@ -389,7 +393,7 @@ func TestStore16_ClosedDatabase(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	charge := postgres.NewStore16(closedDatabase(t))
+	charge := postgres.NewStore16(closedDatabase(t), operator.DefaultID)
 
 	_, err := charge.ChargePoint(ctx, identity)
 	wantFault(t, err)

@@ -13,14 +13,16 @@ import (
 const listVariables = `-- name: ListVariables :many
 SELECT report
 FROM device_variable
-WHERE identity_key = lower($1::text)
-    AND subprotocol = $2
-    AND variable_key > $3
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND subprotocol = $3
+    AND variable_key > $4
 ORDER BY variable_key
-LIMIT $4
+LIMIT $5
 `
 
 type ListVariablesParams struct {
+	OperatorID  string
 	Identity    string
 	Subprotocol string
 	AfterKey    string
@@ -29,6 +31,7 @@ type ListVariablesParams struct {
 
 func (q *Queries) ListVariables(ctx context.Context, arg ListVariablesParams) ([]json.RawMessage, error) {
 	rows, err := q.db.QueryContext(ctx, listVariables,
+		arg.OperatorID,
 		arg.Identity,
 		arg.Subprotocol,
 		arg.AfterKey,
@@ -57,20 +60,22 @@ func (q *Queries) ListVariables(ctx context.Context, arg ListVariablesParams) ([
 
 const putVariables = `-- name: PutVariables :exec
 INSERT INTO device_variable AS kept (
-    identity_key, subprotocol, variable_key, report
+    operator_id, identity_key, subprotocol, variable_key, report
 )
 SELECT
-    lower($1::text),
-    $2,
+    $1,
+    lower($2::text),
+    $3,
     item ->> 'key',
     item -> 'report'
-FROM json_array_elements($3::json) AS item
-ON CONFLICT (identity_key, subprotocol, variable_key) DO UPDATE
+FROM json_array_elements($4::json) AS item
+ON CONFLICT (operator_id, identity_key, subprotocol, variable_key) DO UPDATE
 SET report = excluded.report
 WHERE kept.report::text IS DISTINCT FROM excluded.report::text
 `
 
 type PutVariablesParams struct {
+	OperatorID  string
 	Identity    string
 	Subprotocol string
 	Variables   json.RawMessage
@@ -79,6 +84,11 @@ type PutVariablesParams struct {
 // PutVariables takes a JSON list of {"key": "...", "report": {...}} with each
 // key once, because one report of a station can hold hundreds of variables.
 func (q *Queries) PutVariables(ctx context.Context, arg PutVariablesParams) error {
-	_, err := q.db.ExecContext(ctx, putVariables, arg.Identity, arg.Subprotocol, arg.Variables)
+	_, err := q.db.ExecContext(ctx, putVariables,
+		arg.OperatorID,
+		arg.Identity,
+		arg.Subprotocol,
+		arg.Variables,
+	)
 	return err
 }

@@ -22,8 +22,7 @@ const noHash = ""
 // Stations is the [registry.Store] on the table station. Build it with
 // [NewStations]. It is safe for concurrent use.
 type Stations struct {
-	database *sql.DB
-	queries  *gen.Queries
+	scope
 }
 
 var _ registry.Store = (*Stations)(nil)
@@ -32,9 +31,10 @@ var _ registry.Store = (*Stations)(nil)
 // have: the profiles run from 0 to 3.
 var errSecurityProfile = errors.New("security profile out of range")
 
-// NewStations returns the station registry on database.
-func NewStations(database *sql.DB) *Stations {
-	return &Stations{database: database, queries: gen.New(database)}
+// NewStations returns the station registry on database
+// for the operator with the id.
+func NewStations(database *sql.DB, operatorID string) *Stations {
+	return &Stations{scope{database: database, operatorID: operatorID}}
 }
 
 // Station implements [registry.Store].
@@ -42,7 +42,10 @@ func (s *Stations) Station(
 	ctx context.Context,
 	identity string,
 ) (registry.Station, error) {
-	row, err := s.queries.GetStation(ctx, identity)
+	row, err := s.queries().GetStation(ctx, gen.GetStationParams{
+		OperatorID: s.operatorID,
+		Identity:   identity,
+	})
 	if err != nil {
 		return registry.Station{}, stationError(identity, err)
 	}
@@ -56,8 +59,9 @@ func (s *Stations) Stations(
 	after string,
 	limit int,
 ) ([]registry.Station, error) {
-	rows, err := s.queries.ListStations(ctx, gen.ListStationsParams{
-		After: after,
+	rows, err := s.queries().ListStations(ctx, gen.ListStationsParams{
+		OperatorID: s.operatorID,
+		After:      after,
 		//nolint:gosec // min keeps it in range
 		MaxStations: int32(min(limit, math.MaxInt32)),
 	})
@@ -86,7 +90,17 @@ func (s *Stations) Create(
 		return err
 	}
 
-	added, err := s.queries.AddStation(ctx, gen.AddStationParams(row))
+	added, err := s.queries().AddStation(ctx, gen.AddStationParams{
+		OperatorID:           s.operatorID,
+		Identity:             row.Identity,
+		Subprotocol:          row.Subprotocol,
+		SecurityProfile:      row.SecurityProfile,
+		AuthorizationKeyHash: row.AuthorizationKeyHash,
+		KeyChanges:           row.KeyChanges,
+		ProfileChanges:       row.ProfileChanges,
+		SerialNumber:         row.SerialNumber,
+		OrganizationName:     row.OrganizationName,
+	})
 	if err != nil {
 		return fmt.Errorf("postgres: add station: %w", err)
 	}
@@ -106,8 +120,11 @@ func (s *Stations) Update(
 	identity string,
 	change func(registry.Station) registry.Station,
 ) error {
-	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
-		locked, err := queries.LockStation(ctx, identity)
+	return s.inTransaction(ctx, func(queries scopedQueries) error {
+		locked, err := queries.LockStation(ctx, gen.LockStationParams{
+			OperatorID: queries.operatorID,
+			Identity:   identity,
+		})
 		if err != nil {
 			return stationError(identity, err)
 		}
@@ -124,7 +141,7 @@ func (s *Stations) Update(
 // setStation saves station in the row of identity.
 func setStation(
 	ctx context.Context,
-	queries *gen.Queries,
+	queries scopedQueries,
 	identity string,
 	station registry.Station,
 ) error {
@@ -134,6 +151,7 @@ func setStation(
 	}
 
 	err = queries.SetStation(ctx, gen.SetStationParams{
+		OperatorID:           queries.operatorID,
 		Subprotocol:          row.Subprotocol,
 		SecurityProfile:      row.SecurityProfile,
 		AuthorizationKeyHash: row.AuthorizationKeyHash,
@@ -155,11 +173,12 @@ func setStation(
 // personal data. The connection, the session and the password go. Nothing
 // links the pseudonym to the identity, so this cannot be undone.
 func (s *Stations) Delete(ctx context.Context, identity string) error {
-	return inTransaction(ctx, s.database, func(queries *gen.Queries) error {
+	return s.inTransaction(ctx, func(queries scopedQueries) error {
 		pseudonym := newPseudonym()
 
 		deleted, err := queries.DeleteStation(ctx, gen.DeleteStationParams{
-			Pseudonym: pseudonym, Identity: identity,
+			OperatorID: queries.operatorID,
+			Pseudonym:  pseudonym, Identity: identity,
 		})
 		if err != nil {
 			return fmt.Errorf("postgres: delete station: %w", err)
@@ -172,7 +191,8 @@ func (s *Stations) Delete(ctx context.Context, identity string) error {
 		}
 
 		err = queries.MoveStationData(ctx, gen.MoveStationDataParams{
-			Identity: identity, Pseudonym: pseudonym,
+			OperatorID: queries.operatorID,
+			Identity:   identity, Pseudonym: pseudonym,
 		})
 		if err != nil {
 			return fmt.Errorf("postgres: move station data: %w", err)

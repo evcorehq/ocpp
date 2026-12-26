@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp21/credentials"
 	"github.com/evcorehq/ocpp21/decider"
@@ -41,16 +40,13 @@ type store21 interface {
 	) error
 }
 
-// config21 holds the ports of the OCPP 2.1 engine.
-type config21 struct {
+// stores21 holds the stores of the OCPP 2.1 engine.
+type stores21 struct {
 	// Store keeps the Charging Stations, transactions, device models and
 	// events.
 	Store store21
 	// Events reads the events that Store keeps.
 	Events events.Log
-	// Decider gives the business answers of the CSMS. Nil: the spec
-	// fallback answers (ADR 0017).
-	Decider decider.Decider
 }
 
 // services21 is the OCPP 2.1 engine and its API services.
@@ -58,33 +54,34 @@ type services21 struct {
 	record *messages
 	engine link.Engine
 	runner *session.Runner
-	config config21
+	stores stores21
 }
 
 // newServices21 composes the OCPP 2.1 engine, which sends its frames
 // through server.
-func newServices21(config coreConfig, server *link.Server) *services21 {
-	ports := config.OCPP21
+func newServices21(needed ports, server *link.Server) *services21 {
+	kept := needed.OCPP21
+	decide := func() decider.Decider { return needed.Deciders().ocpp21 }
 	changes := credentials21{
-		changes: credentialChanges{stations: config.Stations},
+		changes: credentialChanges{stations: needed.Stations},
 	}
 
-	record := record21(config.Record, config.Logger)
+	record := record21(needed)
 
 	runner := session.New(session.Config{
-		Store:  config.Sessions,
+		Store:  needed.Sessions,
 		Sender: sender21{server: server},
 		Handle: record.received21(checkingSerialNumber21(
-			config.Stations, handle21(ports.Store, ports.Decider),
+			needed.Stations, handle21(kept.Store, decide),
 		)),
-		HandleSend: handleSend21(ports.Store, record),
+		HandleSend: handleSend21(kept.Store, record),
 		Sending: bothSending21(
-			dispatcher21(ports.Store, ports.Decider, nil).Sending,
+			dispatcher21(kept.Store, nil, nil).Sending,
 			credentials.Sending(changes),
 		),
 		Check:    dispatch.CheckResponse,
 		Answered: record.answered21(credentials.Answered(changes)),
-		Lock:     config.Queue.LockStation,
+		Lock:     server.Lock,
 		Timeout:  ocppcore.ResponseTimeout,
 		Now:      nil,
 	})
@@ -92,16 +89,16 @@ func newServices21(config coreConfig, server *link.Server) *services21 {
 	return &services21{
 		record: record,
 		engine: engine21{
-			runner: runner, store: ports.Store, logger: config.Logger,
+			runner: runner, store: kept.Store, logger: needed.Logger,
 		},
 		runner: runner,
-		config: ports,
+		stores: kept,
 	}
 }
 
 // record21 returns the messages of OCPP 2.1.
-func record21(record apiserver.Telemetry, logger *slog.Logger) *messages {
-	return newMessages(record, logger, session.Subprotocol, commandErrors{
+func record21(needed ports) *messages {
+	return newMessages(needed, session.Subprotocol, commandErrors{
 		offline:     session.ErrOffline,
 		noAnswer:    session.ErrNoAnswer,
 		invalid:     credentials.ErrInvalidValue,
@@ -109,20 +106,20 @@ func record21(record apiserver.Telemetry, logger *slog.Logger) *messages {
 	})
 }
 
-// register adds the API services of OCPP 2.1 to server. The event streams
+// register adds the API services of OCPP 2.1 to target. The event streams
 // end when stopped is closed.
 func (s *services21) register(
-	server *grpc.Server,
+	target grpc.ServiceRegistrar,
 	stopped <-chan struct{},
 ) {
 	commandpb.RegisterCommandServiceServer(
-		server, command.NewServer(caller21{
+		target, command.NewServer(caller21{
 			runner: s.runner, record: s.record,
 		}),
 	)
-	datapb.RegisterDataServiceServer(server, data.NewServer(s.config.Store))
-	eventspb.RegisterEventsServiceServer(server, events.NewServer(
-		openLog[*eventspb.Event]{log: s.config.Events, stopped: stopped},
+	datapb.RegisterDataServiceServer(target, data.NewServer(s.stores.Store))
+	eventspb.RegisterEventsServiceServer(target, events.NewServer(
+		openLog[*eventspb.Event]{log: s.stores.Events, stopped: stopped},
 	))
 }
 
@@ -155,14 +152,17 @@ func dispatcher21(
 
 // handle21 answers the CALLs of OCPP 2.1 Charging Stations. The clock of
 // each answer is the time the gateway took the frame, as in handle16.
-func handle21(kept store.Store, decide decider.Decider) session.HandleFunc {
+func handle21(
+	kept store.Store,
+	decide func() decider.Decider,
+) session.HandleFunc {
 	return func(
 		ctx context.Context,
 		station ocpp21j.ChargingStationIdentity,
 		call ocpp21j.Call,
 		receivedAt time.Time,
 	) (ocpp21j.Message, error) {
-		return dispatcher21(kept, decide, func() time.Time {
+		return dispatcher21(kept, decide(), func() time.Time {
 			return receivedAt
 		}).HandleCall(ctx, station, call)
 	}

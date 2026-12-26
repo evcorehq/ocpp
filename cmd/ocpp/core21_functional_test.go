@@ -64,10 +64,10 @@ func (memoryStore21) After(
 	return nil, nil
 }
 
-func memoryConfig21() config21 {
+func memoryStores21() stores21 {
 	kept := memoryStore21{Store: memstore.New()}
 
-	return config21{Store: kept, Events: kept, Decider: nil}
+	return stores21{Store: kept, Events: kept}
 }
 
 // newFixture21 plays a station that offers both versions, OCPP 2.1 first.
@@ -320,7 +320,7 @@ func TestHandleSend21(t *testing.T) {
 	providers := record.providers()
 	providers.Payloads = true
 
-	messages := record21(providers, record.logger())
+	messages := record21(portsOf(providers, record.logger()))
 	take := handleSend21(kept, messages)
 
 	for _, message := range []ocpp21j.Send{
@@ -482,7 +482,7 @@ func TestCaller21_Errors(t *testing.T) {
 		Now:        nil,
 	})
 	caller := caller21{
-		runner: runner, record: record21(noRecord(), quiet()),
+		runner: runner, record: record21(portsOf(noRecord(), quiet())),
 	}
 
 	station, err := ocpp21j.NewChargingStationIdentity(stationID)

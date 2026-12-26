@@ -49,6 +49,10 @@ func jsonTests() map[string]jsonTest {
 			`{"stationId":"CP001","basicAuthPassword":"PASSWORD-7"}`,
 			`{"basicAuthPassword":"***","stationId":"CP001"}`,
 		},
+		"token of an operator": {
+			`{"apiToken":"PASSWORD-7","operator":{"slug":"acme"}}`,
+			`{"apiToken":"***","operator":{"slug":"acme"}}`,
+		},
 		"flag about a secret": {
 			`{"hasAuthorizationKey":true}`, `{"hasAuthorizationKey":true}`,
 		},
@@ -141,6 +145,10 @@ func TestArguments(t *testing.T) {
 		"secret column": {
 			"UPDATE station SET authorization_key_hash = $1", allHidden,
 			[]any{password, "CP001"},
+		},
+		"token column": {
+			"UPDATE operator SET token_hash = $1", allHidden,
+			[]any{password, "acme"},
 		},
 		"secret name": {insert, allHidden, []any{"WifiPassword", password}},
 		"secret name in a list": {

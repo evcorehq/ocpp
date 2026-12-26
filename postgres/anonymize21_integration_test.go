@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp/registry"
 	domain "github.com/evcorehq/ocpp21/events"
@@ -55,8 +56,8 @@ func TestStations_DeleteAnonymizes21(t *testing.T) {
 	t.Parallel()
 
 	ctx, database := t.Context(), testdb.Pool(t)
-	kept, stations := postgres.NewStore21(database),
-		postgres.NewStations(database)
+	kept, stations := postgres.NewStore21(database, operator.DefaultID),
+		postgres.NewStations(database, operator.DefaultID)
 
 	check(t, stations.Create(ctx, registry.New(identity)))
 	fill21(t, kept)
