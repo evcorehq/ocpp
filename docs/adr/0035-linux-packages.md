@@ -15,7 +15,7 @@ The core and the gateway stay two programs
 
 ## Decision
 
-GoReleaser builds the files of a release from a signed tag of this repository
+GoReleaser builds the files of a release from a tag of this repository
 ([ADR 0025](0025-licence-and-releases.md)):
 
 - a `.deb` and an `.rpm`, for amd64 and arm64;

@@ -1,7 +1,7 @@
 # GoReleaser builds the files of a release: the Linux packages, the archives
 # and the container images. ADR 0035 explains the choices.
 #
-# The Release workflow runs it for a signed tag. To build the same files in
+# The Release workflow runs it for a version tag. To build the same files in
 # dist/ without a release:
 #
 #   goreleaser release --snapshot --clean --skip=sign
