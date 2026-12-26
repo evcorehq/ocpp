@@ -8,7 +8,7 @@ require (
 	github.com/evcorehq/ocpp16j v1.1.1-0.20261225000056-aa6f7dc6751c
 	github.com/evcorehq/ocpp16messages v1.3.0
 	github.com/evcorehq/ocpp16types v1.2.0
-	github.com/evcorehq/ocpp201 v0.0.0-20261225220635-5245aa810a3d
+	github.com/evcorehq/ocpp201 v0.0.0-20261226011855-0114ae5ecd60
 	github.com/evcorehq/ocpp201j v1.1.1-0.20261225153730-66650a40a497
 	github.com/evcorehq/ocpp201messages v1.1.0
 	github.com/evcorehq/ocpp201types v1.2.0
@@ -16,7 +16,7 @@ require (
 	github.com/evcorehq/ocpp21j v1.0.1-0.20261225212835-8020441eb350
 	github.com/evcorehq/ocpp21messages v1.1.0
 	github.com/evcorehq/ocpp21types v1.1.0
-	github.com/evcorehq/ocppapi v0.0.0-20261225224750-b1c1164cebef
+	github.com/evcorehq/ocppapi v0.0.0-20261226011518-ac9e8e896440
 	github.com/evcorehq/ocppcore v0.0.0-20261224225926-7d7d6c919c06
 	github.com/evcorehq/ocppsecurity v0.0.0-20261225162641-61aef2910cfb
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
@@ -87,7 +87,7 @@ require (
 require (
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
 	github.com/coder/websocket v1.8.17 // indirect
-	github.com/evcorehq/ocppj-ws v0.0.0-20261221020136-f9a50d16478d // indirect
+	github.com/evcorehq/ocppj-ws v0.0.0-20261221175210-b0384b482368 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/jackc/pgerrcode v0.0.0-20220416144525-469b46aa5efa // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
