@@ -21,6 +21,7 @@ const (
 	csmsAddress  = "csms.example.com:9090"
 	noOperator   = "00000000-0000-4000-8000-000000000000"
 	longName     = 255
+	tooLongName  = longName + 1
 	defaultSlug  = "default"
 )
 
@@ -99,7 +100,7 @@ func TestOperatorServer_CreateRefuses(t *testing.T) {
 	for want, request := range map[string]*pb.CreateOperatorRequest{
 		"name: ":            {Name: "", Slug: operatorSlug},
 		"with no control":   {Name: "a\nb"},
-		"255 characters":    {Name: strings.Repeat("a", longName+1)},
+		"255 characters":    {Name: strings.Repeat("a", tooLongName)},
 		"so give one":       {Name: "Енергія"},
 		"slug: a slug has":  {Name: operatorName, Slug: "Energia"},
 		"decider_address: ": {Name: operatorName, DeciderAddress: "csms"},

@@ -20,6 +20,8 @@ const (
 	// internationalized name (RFC 5891 section 4.2.3.1).
 	tagged   = "--"
 	tagPlace = 2
+	// dropped tells strings.Map to leave a character out.
+	dropped = -1
 )
 
 // ErrInvalidSlug reports a text that is not a slug, or a name that gives none.
@@ -54,7 +56,7 @@ func NewSlug(name string) (Slug, error) {
 	// The decomposed form has each accent as a character of its own.
 	plain = strings.Map(func(char rune) rune {
 		if unicode.Is(unicode.Mn, char) {
-			return -1
+			return dropped
 		}
 
 		return char

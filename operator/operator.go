@@ -66,6 +66,8 @@ func NewID() string {
 		// two highest bits of byte 8.
 		versionByte, lowHalf, version4   = 6, 0x0f, 0x40
 		variantByte, lowSixBits, variant = 8, 0x3f, 0x80
+		// The text has a hyphen before each of these bytes.
+		second, third, fourth, fifth = 4, 6, 8, 10
 	)
 
 	var random [16]byte
@@ -78,11 +80,11 @@ func NewID() string {
 
 	return fmt.Sprintf(
 		"%x-%x-%x-%x-%x",
-		random[:4],
-		random[4:6],
-		random[6:8],
-		random[8:10],
-		random[10:],
+		random[:second],
+		random[second:third],
+		random[third:fourth],
+		random[fourth:fifth],
+		random[fifth:],
 	)
 }
 

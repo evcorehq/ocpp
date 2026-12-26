@@ -17,6 +17,7 @@ const (
 	secondSlug operator.Slug = "energia-sur"
 	address                  = "csms.example.com:9090"
 	onePage                  = 2
+	lastOnPage               = onePage - 1
 	allOnPage                = 10
 	noOperator               = "00000000-0000-4000-8000-000000000000"
 )
@@ -172,12 +173,16 @@ func wantPages(
 	first, err := store.Operators(t.Context(), "", onePage)
 	check(t, err)
 
+	if len(first) != onePage {
+		t.Fatalf("%d operators on a page of %d", len(first), onePage)
+	}
+
 	rest, err := store.Operators(
-		t.Context(), first[len(first)-1].Slug, allOnPage,
+		t.Context(), first[lastOnPage].Slug, allOnPage,
 	)
 	check(t, err)
 
-	if len(first) != onePage || !slices.Equal(append(first, rest...), sorted) {
+	if !slices.Equal(append(first, rest...), sorted) {
 		t.Errorf("operators = %+v, %+v; want %+v", first, rest, sorted)
 	}
 }

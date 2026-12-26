@@ -14,7 +14,11 @@ import (
 )
 
 // The longest slug is one label of a host name (RFC 1035 section 2.3.4).
-const longest = 63
+const (
+	longest = 63
+	tooLong = longest + 1
+	oneLess = longest - 1
+)
 
 const manyTimes = 100
 
@@ -74,20 +78,20 @@ func TestParseSlug(t *testing.T) {
 	t.Parallel()
 
 	for text, valid := range map[string]bool{
-		"9":                            true,
-		"acme":                         true,
-		"acme-2":                       true,
-		"a-b--c":                       true,
-		strings.Repeat("a", longest):   true,
-		strings.Repeat("a", longest+1): false,
-		"":                             false,
-		"-acme":                        false,
-		"acme-":                        false,
-		"Acme":                         false,
-		"a.b":                          false,
-		"a_b":                          false,
-		"a b":                          false,
-		"energía":                      false,
+		"9":                          true,
+		"acme":                       true,
+		"acme-2":                     true,
+		"a-b--c":                     true,
+		strings.Repeat("a", longest): true,
+		strings.Repeat("a", tooLong): false,
+		"":                           false,
+		"-acme":                      false,
+		"acme-":                      false,
+		"Acme":                       false,
+		"a.b":                        false,
+		"a_b":                        false,
+		"a b":                        false,
+		"energía":                    false,
 		// The form of an internationalized name (RFC 5891).
 		"xn--acme": false,
 		"ab--c":    false,
@@ -120,10 +124,10 @@ func TestNewSlug(t *testing.T) {
 		"Charge 24/7":         "charge-24-7",
 		"XN--Company":         "xn-company",
 		// The cut at 63 characters leaves no hyphen at the end.
-		strings.Repeat("n", longest-1) + " b": strings.Repeat("n", longest-1),
-		"":                                    "",
-		"Енергія":                             "",
-		"!!! ---":                             "",
+		strings.Repeat("n", oneLess) + " b": strings.Repeat("n", oneLess),
+		"":                                  "",
+		"Енергія":                           "",
+		"!!! ---":                           "",
 	} {
 		slug, err := operator.NewSlug(name)
 		if string(slug) != want ||
