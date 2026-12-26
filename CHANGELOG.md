@@ -8,6 +8,11 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Features
+
+- The Events API of OCPP 2.1 sends `CallRefused` for each CALL that the core
+  refuses, as those of OCPP 1.6 and 2.0.1 (ADR 0036).
+
 ### Build System
 
 - A release tag needs a signature from the maintainer again (ADR 0041).

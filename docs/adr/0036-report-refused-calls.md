@@ -34,12 +34,14 @@ places:
 An event is for a CALL whose payload breaks a rule, or whose Action has no
 handler. Two other refusals give no event:
 
-- A station of OCPP 2.0.1 that the CSMS has not accepted yet gets
+- A station of OCPP 2.0.1 or 2.1 that the CSMS has not accepted yet gets
   SecurityError. That is how the spec wants it (B02.FR.09, B03.FR.07), so the
   core only logs it.
 - InternalError is a fault of the core, which it returns as an error.
 
-This holds for OCPP 1.6 and 2.0.1. OCPP 2.1 follows.
+This holds for OCPP 1.6, 2.0.1 and 2.1. A SEND message of OCPP 2.1 gets no
+answer (Part 4, section 4.2.4), so it gives no event when the core cannot use
+it: the core only logs it.
 
 ## Alternatives
 
