@@ -12,7 +12,7 @@ require (
 	github.com/evcorehq/ocpp201j v1.2.0
 	github.com/evcorehq/ocpp201messages v1.1.0
 	github.com/evcorehq/ocpp201types v1.2.0
-	github.com/evcorehq/ocpp21 v0.0.0-20261226090242-7d515a22b3db
+	github.com/evcorehq/ocpp21 v0.0.0-20261226142157-1362b78fefdf
 	github.com/evcorehq/ocpp21j v1.0.1-0.20261225212835-8020441eb350
 	github.com/evcorehq/ocpp21messages v1.1.0
 	github.com/evcorehq/ocpp21types v1.1.0
