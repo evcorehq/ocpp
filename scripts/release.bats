@@ -1,9 +1,8 @@
 #!/usr/bin/env bats
 #
 # Tests of release.sh. Each test runs the script in a temporary clone with
-# a local bare repository as origin. gh, go, make and gpg are fakes on
-# PATH, so no test reaches GitHub, runs the real quality gates or needs a
-# signing key. The fakes write what they were asked to do to ${LOG}.
+# a local bare repository as origin. gh, go and make are fakes on PATH,
+# so no test reaches GitHub or runs the real quality gates. The fakes write what they were asked to do to ${LOG}.
 
 setup() {
   export LOG="${BATS_TEST_TMPDIR}/log"
@@ -60,14 +59,6 @@ fi
 exit 0
 EOF
 
-  # gpg: answers git tag -s with a made-up signature.
-  cat > "${FAKEBIN}/gpg" <<'EOF'
-#!/usr/bin/env bash
-echo "gpg sign" >> "${LOG}"
-cat > /dev/null
-echo "[GNUPG:] SIG_CREATED D 1 8 00 0 0000000000000000000000000000000000000000" >&2
-printf -- '-----BEGIN PGP SIGNATURE-----\n\nfake\n-----END PGP SIGNATURE-----\n'
-EOF
   chmod +x "${FAKEBIN}"/*
   export PATH="${FAKEBIN}:${PATH}"
 
@@ -76,10 +67,10 @@ EOF
   export GIT_CONFIG_NOSYSTEM=1
   git config --global user.name "Test"
   git config --global user.email "test@example.com"
-  git config --global user.signingkey "test@example.com"
-  git config --global gpg.program "${FAKEBIN}/gpg"
   git config --global init.defaultBranch main
   git config --global commit.gpgsign false
+  # The release makes an unsigned tag also with this setting.
+  git config --global tag.gpgsign true
 
   git init --quiet --bare "${ORIGIN}"
   git init --quiet "${REPO}"
@@ -166,7 +157,7 @@ release() {
 }
 
 @test "a tag that exists locally stops the release" {
-  git tag v1.2.0
+  git tag --no-sign v1.2.0
   release v1.2.0
   [ "${status}" -eq 1 ]
   [[ "${output}" == *"already exists locally"* ]]
@@ -174,7 +165,7 @@ release() {
 
 @test "a tag that exists on origin stops the release" {
   # The script fetches the tags first, so the tag is then local too.
-  git -C "${ORIGIN}" tag v1.2.0 main
+  git -C "${ORIGIN}" tag --no-sign v1.2.0 main
   release v1.2.0
   [ "${status}" -eq 1 ]
   [[ "${output}" == *"already exists"* ]]
@@ -206,12 +197,11 @@ release() {
   [ "${status}" -ne 0 ]
 }
 
-@test "a release runs the quality gates, signs and pushes the tag, and publishes the notes" {
+@test "a release runs the quality gates, pushes an annotated tag, and publishes the notes" {
   release v1.2.0
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"done: released v1.2.0"* ]]
   grep -qx 'make lint test' "${LOG}"
-  grep -qx 'gpg sign' "${LOG}"
   [ "$(git cat-file -t v1.2.0)" = "tag" ]
   [ "$(git -C "${ORIGIN}" cat-file -t v1.2.0)" = "tag" ]
   [ "$(git tag --list --format='%(contents:subject)' v1.2.0)" = "Release v1.2.0" ]

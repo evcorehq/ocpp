@@ -1,6 +1,6 @@
 # 0025. Licence and releases
 
-- Status: Accepted
+- Status: Accepted, changed by [0039](0039-unsigned-release-tags.md)
 - Date: 2026-12-19
 
 ## Context

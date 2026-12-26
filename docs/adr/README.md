@@ -44,3 +44,4 @@ Each record holds one decision of the engine as a whole.
 | [0036](0036-report-refused-calls.md)                 | The core reports each CALL that it refuses                      | Accepted | 2026-12-25 |
 | [0037](0037-opentelemetry.md)                         | OpenTelemetry carries traces, metrics and logs                  | Accepted | 2026-12-25 |
 | [0038](0038-payloads-in-traces.md)                    | A setting adds payloads to the traces, without secrets          | Accepted | 2026-12-25 |
+| [0039](0039-unsigned-release-tags.md)                 | Release tags need no signature for now                          | Accepted | 2026-12-26 |
