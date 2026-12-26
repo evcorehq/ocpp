@@ -43,6 +43,8 @@ with the section names of Conventional Changelog. The project follows
 ### Build System
 
 - A release tag needs a signature from the maintainer again (ADR 0041).
+- `scripts/annotate-go-diagnostics.sh` also works with bash 3.2, the version of
+  macOS. Its tests failed there, so `scripts/release.sh` stopped before the tag.
 
 ## [v0.1.0] - 2026-12-26
 
