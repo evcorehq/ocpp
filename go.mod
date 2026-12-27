@@ -8,15 +8,15 @@ require (
 	github.com/evcorehq/ocpp16j v1.2.0
 	github.com/evcorehq/ocpp16messages v1.3.0
 	github.com/evcorehq/ocpp16types v1.2.0
-	github.com/evcorehq/ocpp201 v0.1.0
+	github.com/evcorehq/ocpp201 v0.1.1-0.20261227193443-02d54a1efb1d
 	github.com/evcorehq/ocpp201j v1.2.0
 	github.com/evcorehq/ocpp201messages v1.1.0
 	github.com/evcorehq/ocpp201types v1.2.0
-	github.com/evcorehq/ocpp21 v0.1.0
+	github.com/evcorehq/ocpp21 v0.1.1-0.20261227192939-39318ff6da4e
 	github.com/evcorehq/ocpp21j v1.1.0
 	github.com/evcorehq/ocpp21messages v1.1.0
 	github.com/evcorehq/ocpp21types v1.1.0
-	github.com/evcorehq/ocppapi v0.2.0
+	github.com/evcorehq/ocppapi v0.2.1-0.20261227192527-288bc703ebd5
 	github.com/evcorehq/ocppcore v0.1.0
 	github.com/evcorehq/ocppsecurity v0.1.0
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
