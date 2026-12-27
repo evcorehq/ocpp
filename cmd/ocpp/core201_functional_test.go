@@ -37,6 +37,15 @@ const (
 	bootAnswered     = `[3,"boot-1",{`
 	limitCall201     = `[2,"limit-1","NotifyChargingLimit",` +
 		`{"chargingLimit":{"chargingLimitSource":"EMS"}}]`
+	certificateCall201 = `[2,"ev-1","Get15118EVCertificate",` +
+		`{"iso15118SchemaVersion":"urn:iso:15118:2:2013:MsgDef",` +
+		`"action":"Install","exiRequest":"gJgC"}]`
+	ocspCall201 = `[2,"ocsp-1","GetCertificateStatus",{"ocspRequestData":` +
+		`{"hashAlgorithm":"SHA256","issuerNameHash":"1e5f",` +
+		`"issuerKeyHash":"4463","serialNumber":"1f3a",` +
+		`"responderURL":"http://ocsp.example.com"}}]`
+	needsCall201 = `[2,"needs-1","NotifyEVChargingNeeds",{"evseId":1,` +
+		`"chargingNeeds":{"requestedEnergyTransfer":"AC_three_phase"}}]`
 )
 
 // memoryStore201 keeps the OCPP 2.0.1 state and events in memory.
@@ -359,5 +368,30 @@ func TestCaller201_Errors(t *testing.T) {
 	_, err = caller.Call(t.Context(), station, call)
 	if !errors.Is(err, command.ErrNoAnswer) {
 		t.Errorf("no answer: %v, want %v", err, command.ErrNoAnswer)
+	}
+}
+
+// Without a CSMS the core answers Failed to a request for a contract
+// certificate and for the status of a certificate, and Rejected to the charging
+// needs of an EV (ADR 0017, M06.FR.04 and K15.FR.04).
+func TestCore201_ISO15118WithoutDecider(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture201(t)
+	fix.connect(t)
+
+	for _, test := range []struct{ call, want string }{
+		{
+			call: certificateCall201,
+			want: `[3,"ev-1",{"status":"Failed","exiResponse":""}]`,
+		},
+		{call: ocspCall201, want: `[3,"ocsp-1",{"status":"Failed"}]`},
+		{call: needsCall201, want: `[3,"needs-1",{"status":"Rejected"}]`},
+	} {
+		fix.frame(t, test.call)
+
+		if got := fix.sent(t); got != test.want {
+			t.Errorf("sent %s, want %s", got, test.want)
+		}
 	}
 }

@@ -8,6 +8,18 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Features
+
+- The core passes the ISO 15118 messages of an OCPP 2.0.1 station to the
+  Decider: the contract certificate in Authorize, Get15118EVCertificate,
+  GetCertificateStatus, NotifyEVChargingNeeds and NotifyEVChargingSchedule. A
+  Decider of OCPP 2.0.1 must serve the new methods.
+
+### Bug Fixes
+
+- An OCPP 2.1 station that asks for a contract certificate gets the status
+  Failed when the Decider gives no answer (ADR 0017), and no CALLERROR.
+
 ## [v0.2.0] - 2026-12-26
 
 ### ⚠ BREAKING CHANGES
