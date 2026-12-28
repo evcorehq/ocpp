@@ -286,6 +286,21 @@ to the Decider has no TLS: keep it on a private network.
 | [`session16`](session16), [`session201`](session201), [`session21`](session21) | The OCPP-J session of a connection for each OCPP version: takes the frames of the station, sends the CALLs of the CSMS one at a time and gives each answer to its caller. They import no database ([ADR 0042](docs/adr/0042-spec-rules-in-ocppcore.md)) |
 | [`link`](link) | The core side of the gateway contract: answers Connect after the check of the registry, picks the version engine by subprotocol, passes frames to the operator of the station, lets the newest connection win, ends the connections of a gone gateway node |
 
+## Examples without a database
+
+[`examples/csms16`](examples/csms16) and [`examples/csms201`](examples/csms201)
+are each a whole CSMS in one process, for one OCPP version, without a gateway
+and without a database:
+
+```sh
+go run github.com/evcorehq/ocpp/examples/csms16@latest
+```
+
+A station connects to `ws://localhost:9000/<identity>`. The examples accept each
+station and each idTag, and check no password: use them only for a test on a
+closed network. To start your own, copy the folder and put your business answers
+in `decider.go`.
+
 ## Dependencies
 
 The standard library comes first. This module uses only these outside
@@ -307,6 +322,8 @@ modules:
 | [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | Takes the accents off a letter, for the slug of an operator ([ADR 0040](docs/adr/0040-operators.md)). The standard library cannot decompose a character. Only `operator` imports it. |
 | [go.opentelemetry.io/otel](https://github.com/open-telemetry/opentelemetry-go) | The OpenTelemetry API: traces and metrics ([ADR 0037](docs/adr/0037-opentelemetry.md)). The SDK comes in through package `telemetry` of the gateway. Tests also read OTLP with `go.opentelemetry.io/proto/otlp`. |
 | [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | The packages that the core and the gateway share: `queue`, `queue/memory` and `queue/postgres` for the queue port (ADR 0030 section 7, Proposal), and `telemetry` and `traceparent` for OpenTelemetry ([ADR 0037](docs/adr/0037-opentelemetry.md)). The core imports nothing else of the gateway. The `tool` line of `go.mod` pins the gateway program that the release packages hold ([ADR 0035](docs/adr/0035-linux-packages.md)). |
+| [github.com/evcorehq/ocppj-ws](https://github.com/evcorehq/ocppj-ws) | The WebSocket, used only under `examples`. |
+| [github.com/coder/websocket](https://github.com/coder/websocket) | The station in the tests of the examples, used only under `examples`. |
 | [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |
 
 ## Migrations
