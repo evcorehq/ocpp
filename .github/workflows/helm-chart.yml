@@ -1,0 +1,72 @@
+name: Helm chart
+
+# Publishes the Helm chart of one release. The Release workflow calls it. Start
+# it by hand when a release stopped before the chart:
+#   gh workflow run helm-chart.yml -f tag=vX.Y.Z
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: The release tag, such as v0.4.1
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag, such as v0.4.1
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write # push the chart to ghcr.io
+
+jobs:
+  publish:
+    name: Publish the Helm chart
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Check the form of the tag
+        run: |
+          if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "'${TAG}' is not a release tag vX.Y.Z."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+
+      # The same check as in the Release workflow.
+      - name: Verify the tag signature
+        env:
+          OWNER: aasanchez
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/${OWNER}.gpg" -o "${RUNNER_TEMP}/maintainer.asc"
+          gpg --batch --import "${RUNNER_TEMP}/maintainer.asc"
+          git tag -v "${TAG}"
+
+      # The chart has the version of the engine, and so do its images. A version
+      # that is there already stays as it is.
+      - name: Publish the Helm chart
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_USER: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          chart="oci://ghcr.io/evcorehq/charts/ocpp"
+          helm registry login ghcr.io --username "${GITHUB_USER}" \
+            --password-stdin <<<"${GITHUB_TOKEN}"
+          if helm show chart "${chart}" --version "${version}" >/dev/null 2>&1; then
+            echo "Chart ${version} is published already."
+            exit 0
+          fi
+          helm package charts/ocpp --destination "${RUNNER_TEMP}" \
+            --version "${version}" --app-version "${version}"
+          helm push "${RUNNER_TEMP}/ocpp-${version}.tgz" "${chart%/*}"
