@@ -39,7 +39,6 @@ with the section names of Conventional Changelog. The project follows
   `ocpp-queue`, on a Unix socket. An upgrade adds `OCPP_QUEUE_URL` to the
   settings. Install Valkey or Redis before the upgrade. `OCPP_QUEUE_URL` also
   takes a `unix://` address.
-- Each package has a README, and more examples run in the documentation.
 - Add the package `session`, which runs the OCPP-J sessions of the stations for
   every OCPP version, with the rules of the package `engine` of ocppcore
   (ADR 0042). It imports no database.
@@ -59,6 +58,14 @@ with the section names of Conventional Changelog. The project follows
   deliver the frame again.
 - A command gets its answer when another core instance than the one with the
   request takes the frame of the station. It got no answer.
+
+### Documentation
+
+- Each package has a README with its overview, its examples if it has any, and an
+  index. `make readmes` writes them from the Go doc comments, and CI checks
+  them. The repository template has the same.
+- Package `postgres` tells how to open the stores and names those of OCPP 2.0.1
+  and 2.1. Package `postgres/gen` has a package comment.
 
 ## [v0.3.0] - 2026-12-28
 

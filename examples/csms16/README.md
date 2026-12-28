@@ -1,28 +1,24 @@
-# examples/csms16
-
-A whole Central System for OCPP 1.6 in one process, without a database, a
-gateway or a queue. Read it to see how the packages fit together, or copy it to
-start your own.
+# csms16
 
 ```sh
+go install github.com/evcorehq/ocpp/examples/csms16@latest
+```
+
+Command csms16 is a whole Central System for OCPP 1.6 in one process, without a
+database. It accepts each Charge Point and each idTag.
+
+Copy it to start your own: put your business answers in decider.go, and replace
+memstore with a store that keeps its data. It checks no password and has no TLS,
+so do not open it to the internet as it is.
+
+```text
 go run github.com/evcorehq/ocpp/examples/csms16@latest
 ```
 
-Then connect a Charge Point to `ws://localhost:9000/CS001` with the subprotocol
-`ocpp1.6`. The flag `-listen` changes the address.
+Then connect a Charge Point to ws://localhost:9000/CS001. The subprotocol is
+ocpp1.6. The flag -listen changes the address.
 
-| File | What it holds | To make it yours |
-| --- | --- | --- |
-| `main.go` | Starts the program | |
-| `server.go` | Accepts the WebSocket and gives each frame to a [`session.Runner`](../../session) | Add TLS and check the password |
-| `decider.go` | The business answers: it accepts every Charge Point and every idTag | Put your own answers here |
+This package is part of [`ocpp`](../../README.md).
 
-**Do not open it to the internet as it is.** It checks no password, has no TLS,
-and forgets everything when it stops. To keep the data, replace `memstore` with
-a store of your own, and check that store with
-[`storetest`](https://github.com/evcorehq/ocppcore/tree/main/storetest).
-
-The full engine of this repository has all of that. This example is for a
-program that wants OCPP inside it.
-
-[Back to ocpp](../../README.md)
+_This file comes from the Go source: change the package comment or the example,
+then run `make readmes`._

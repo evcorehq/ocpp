@@ -1,46 +1,40 @@
-# cmd/ocpp
-
-Command `ocpp` is the core of the engine. This folder is composition only: it
-reads the settings, builds the parts of the other packages and connects them. It
-holds no rule of OCPP.
+# ocpp
 
 ```sh
-OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp \
-    OCPP_QUEUE_URL=redis://localhost:6379/0 \
-    OCPP_API_TOKEN="$(openssl rand -hex 32)" go run ./cmd/ocpp
+go install github.com/evcorehq/ocpp/cmd/ocpp@latest
 ```
 
-[docs/install.md](../../docs/install.md) starts it with all that it needs.
-[docs/design.md](../../docs/design.md#settings) lists the settings.
+Command ocpp is the core program of the evcore OCPP engine.
 
-## How it starts
+It reads its settings from environment variables (package settings;
+docs/design.md lists them all) and runs the database migrations. Then it takes
+the gateway contract from the queue, a Redis or Valkey server ([ADR
+0043](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0043-queue-drivers.md)).
+Behind it, it runs the engines of OCPP 1.6, 2.0.1 and 2.1, and serves the
+Administration service, the Command, Data and Events services of each version
+and the gRPC health service on the API address. Each operator of the engine has
+its own engines, stores and Decider ([ADR
+0040](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0040-operators.md)).
+The same address serves these APIs as REST and as MCP tools (package apiserver).
+It opens no websocket. It stops on SIGINT or SIGTERM.
 
-1. `main.go` reads the settings, opens the database and the queue, and runs the
-   migrations.
-2. `core.go` builds the API server, the gateway link and the watch over the
-   gateway nodes, and runs them until SIGINT or SIGTERM.
-3. `operators.go` builds the engines, the stores and the services of an operator
-   when it is first needed.
+The required settings are the database URL, the queue URL and the token of the
+APIs ([ADR
+0034](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0034-api-token-over-tls.md)):
 
-The core ends when one of its parts ends. The service manager starts it again,
-and the gateway keeps the stations connected in the meantime.
+```text
+export OCPP_API_TOKEN="$(openssl rand -hex 32)"
+OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp \
+  OCPP_QUEUE_URL=redis://localhost:6379/0 ocpp
+```
 
-## Files
+A client sends the same token.
 
-| File | What it holds |
-| --- | --- |
-| `main.go` | The start and the stop of the program |
-| `core.go` | The parts that all operators share |
-| `operators.go` | The parts of one operator |
-| `engine.go` | What the three OCPP versions share: from the link to the session, and the commands of the CSMS |
-| `engine16.go`, `engine201.go`, `engine21.go` | The stores and the services of one version |
-| `messages.go`, `payloads.go`, `refusals.go`, `telemetry.go` | The traces, the metrics and the log of the messages |
-| `healthcheck.go` | `ocpp healthcheck` |
+"ocpp healthcheck" asks the health service of a running core whether it serves,
+and exits 0 when it does. A container image without a shell uses it as its
+health check.
 
-## Tests
+This package is part of [`ocpp`](../../README.md).
 
-The `*_functional_test.go` files run the whole core on stores and a queue in
-memory. The `*_integration_test.go` files run it on PostgreSQL, and
-`instances_integration_test.go` runs two cores on one Redis and on one Valkey.
-
-[Back to ocpp](../../README.md)
+_This file comes from the Go source: change the package comment or the example,
+then run `make readmes`._

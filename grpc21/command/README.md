@@ -1,45 +1,64 @@
-# grpc21/command
-
-[![Go Reference](https://pkg.go.dev/badge/github.com/evcorehq/ocpp/grpc21/command.svg)](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/command)
-
-Package `command` serves the Command API of OCPP 2.1: one RPC for each message
-that the CSMS sends to a Charging Station. It checks the request against the
-spec, sends the CALL and returns the answer as typed data.
-
-## Use it
+# command
 
 ```go
-pb.RegisterCommandServiceServer(server, command.NewServer(caller))
+import "github.com/evcorehq/ocpp/grpc21/command"
 ```
 
-`Caller` is the one port: it sends a CALL to a Charging Station and waits for
-the answer. The core puts a [`session.Runner`](../../session) behind it. The
-error that your `Caller` returns selects the gRPC status:
+Package command is the Command API of OCPP 2.1: [Server] implements the
+CommandService defined in [github.com/evcorehq/ocppapi/ocpp21/command] ([ADR
+0014](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0014-apis-in-proto.md)
+and [ADR
+0015](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0015-command-api-per-version.md)).
 
-| Error of the `Caller` | gRPC status | Meaning |
-| --- | --- | --- |
-| `ErrInvalidCall` | `InvalidArgument` | The spec does not allow the CALL. Nothing was sent |
-| `ErrNotAccepted` | `FailedPrecondition` | The CSMS has not accepted the station |
-| `ErrNotConnected` | `Unavailable` | Nothing was sent, and nothing is kept |
-| `ErrNoAnswer` | `DeadlineExceeded` | The station may have run the command |
+Each operation sends one message of the CSMS to a connected Charging Station.
+The Server checks the request against the spec, sends the CALL through the
+[Caller] port, checks the CALLRESULT and returns it as typed data. It sends
+nothing on its own.
 
-A CALLERROR of the station gives `Aborted`, with its code in a `CallError`
-detail.
+The package reference also explains:
 
-## Files
+- [Errors](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/command#hdr-Errors)
 
-| File | Commands |
+## Example
+
+The core serves the CommandService of OCPP 2.1. The Caller sends each CALL on
+the open session of the Charging Station and returns the answer.
+
+```go
+var caller command.Caller // the sessions of the core
+
+server := grpc.NewServer()
+pb.RegisterCommandServiceServer(server, command.NewServer(caller))
+
+name := pb.CommandService_ServiceDesc.ServiceName
+_, served := server.GetServiceInfo()[name]
+fmt.Println(served)
+```
+
+Output:
+
+```text
+true
+```
+
+## Reference
+
+| Name | What it is |
 | --- | --- |
-| `authorization.go` | CancelReservation, ClearCache, GetLocalListVersion, ReserveNow, SendLocalList |
-| `battery.go` | RequestBatterySwap |
-| `charging.go` | AFRRSignal, ClearChargingProfile, GetChargingProfiles, GetCompositeSchedule, NotifyAllowedEnergyTransfer, SetChargingProfile, UpdateDynamicSchedule, UsePriorityCharging |
-| `control.go` | ChangeAvailability, GetTransactionStatus, RequestStartTransaction, RequestStopTransaction, TriggerMessage, UnlockConnector |
-| `der.go` | ClearDERControl, GetDERControl, SetDERControl |
-| `display.go` | ClearDisplayMessage, CostUpdated, DataTransfer, GetDisplayMessages, SetDisplayMessage |
-| `maintenance.go` | ClearVariableMonitoring, CustomerInformation, GetLog, GetMonitoringReport, SetMonitoringBase, SetMonitoringLevel, SetVariableMonitoring, UpdateFirmware |
-| `provisioning.go` | GetBaseReport, GetReport, GetVariables, Reset, SetNetworkProfile, SetVariables |
-| `security.go` | CertificateSigned, DeleteCertificate, GetInstalledCertificateIds, InstallCertificate |
-| `stream.go` | AdjustPeriodicEventStream, GetPeriodicEventStream |
-| `tariff.go` | ChangeTransactionTariff, ClearTariffs, GetTariffs, SetDefaultTariff |
+| [`Caller`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/command#Caller) | Caller sends a CALL to a connected Charging Station and waits for its answer. |
+| [`Server`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/command#Server) | Server is the CommandService of OCPP 2.1. |
+| [`NewServer`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/command#NewServer) | NewServer returns a Server that sends each command through caller. |
+| [`ErrNotConnected`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/command#ErrNotConnected) | ErrNotConnected is the error a Caller returns when the Charging Station has no open connection. |
+| [`ErrNoAnswer`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/command#ErrNoAnswer) | ErrNoAnswer is the error a Caller returns when the Charging Station sent no answer in time (Part 4, section 4.1.1). |
+| [`ErrInvalidCall`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/command#ErrInvalidCall) | ErrInvalidCall is the error a Caller returns when it refuses to send the CALL, because a value in it breaks the spec. |
+| [`ErrNotAccepted`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/command#ErrNotAccepted) | ErrNotAccepted is the error a Caller returns when it refuses to send the CALL, because the CSMS has not accepted the Charging Station (B02.FR.05 and B03.FR.03). |
 
-[Back to ocpp](../../README.md)
+The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/command).
+This package is part of [`ocpp`](../../README.md).
+
+_This file comes from the Go source: change the package comment or the example,
+then run `make readmes`._
+
+[Caller]: https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/command#Caller
+[Server]: https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/command#Server
+[github.com/evcorehq/ocppapi/ocpp21/command]: https://pkg.go.dev/github.com/evcorehq/ocppapi/ocpp21/command

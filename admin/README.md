@@ -1,40 +1,72 @@
 # admin
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/evcorehq/ocpp/admin.svg)](https://pkg.go.dev/github.com/evcorehq/ocpp/admin)
-
-Package `admin` serves the Administration API: which stations may connect, with
-which password and security profile, and which operators share the engine. Every
-OCPP version uses the same API.
-
-| Type | Service of [ocppapi](https://github.com/evcorehq/ocppapi) | For |
-| --- | --- | --- |
-| `Server` | `AdministrationService` | The stations of one operator. The engine has one `Server` for each operator |
-| `OperatorServer` | `OperatorService` | The operators. Only the default operator may call it, which [`apiserver`](../apiserver) checks |
-
-## Use it
-
 ```go
-server := admin.NewServer(stations, link)
-adminpb.RegisterAdministrationServiceServer(services, server)
+import "github.com/evcorehq/ocpp/admin"
 ```
 
-`stations` is a `registry.Store` of
-[ocppcore](https://github.com/evcorehq/ocppcore/tree/main/registry). `link` is a
-port with two methods: it tells which stations are connected, and it removes a
-station. The core gives it the [`link`](../link) server.
+Package admin serves the Administration API of the engine (ocppapi, package
+admin): the stations that may connect, with the security profile and the
+password of each. Every OCPP version shares it ([ADR
+0015](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0015-command-api-per-version.md)).
 
-## Secrets
+[Server] checks each request, keeps the stations in the registry
+([registry.Store]) and asks the gateway link which of them are connected.
 
-The API returns a password or a token only when the engine made it, and only
-once. The engine keeps a salted hash of a password and the hash of a token, so
-nobody can read them back. A lost one gets replaced: `SetAuthorizationKey` or
-`ReplaceOperatorToken`.
+[Server] serves the stations of one operator, so an engine has one for each
+([ADR
+0040](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0040-operators.md)).
+[OperatorServer] manages the operators themselves, in an [operator.Store].
 
-## Files
+The API never returns a password that the caller gave. It returns one that the
+engine made, once: the engine keeps only a salted hash (OCPP 1.6 Security
+Whitepaper, A01.FR.08). The same goes for the API token of an operator.
 
-| File | What it holds |
+## Example
+
+Add an operator. Its stations connect to the subdomain with the slug, and its
+software uses the token, which the API shows only now.
+
+```go
+server := admin.NewOperatorServer(operator.NewMemory())
+
+created, err := server.CreateOperator(
+    context.Background(),
+    &pb.CreateOperatorRequest{Name: "Energía Sur"},
+)
+if err != nil {
+    fmt.Println(err)
+
+    return
+}
+
+fmt.Println(created.GetOperator().GetSlug())
+fmt.Println(created.GetApiToken() != "")
+```
+
+Output:
+
+```text
+energia-sur
+true
+```
+
+## Reference
+
+| Name | What it is |
 | --- | --- |
-| `server.go` | The stations |
-| `operators.go` | The operators |
+| [`Link`](https://pkg.go.dev/github.com/evcorehq/ocpp/admin#Link) | Link is the part of the gateway link that the API needs. |
+| [`OperatorServer`](https://pkg.go.dev/github.com/evcorehq/ocpp/admin#OperatorServer) | OperatorServer is the OperatorService (docs/adr/0040). |
+| [`NewOperatorServer`](https://pkg.go.dev/github.com/evcorehq/ocpp/admin#NewOperatorServer) | NewOperatorServer returns an OperatorServer on the store of the operators. |
+| [`Server`](https://pkg.go.dev/github.com/evcorehq/ocpp/admin#Server) | Server is the AdministrationService. |
+| [`NewServer`](https://pkg.go.dev/github.com/evcorehq/ocpp/admin#NewServer) | NewServer returns a Server on the registry and the gateway link. |
 
-[Back to ocpp](../README.md)
+The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp/admin).
+This package is part of [`ocpp`](../README.md).
+
+_This file comes from the Go source: change the package comment or the example,
+then run `make readmes`._
+
+[OperatorServer]: https://pkg.go.dev/github.com/evcorehq/ocpp/admin#OperatorServer
+[Server]: https://pkg.go.dev/github.com/evcorehq/ocpp/admin#Server
+[operator.Store]: https://pkg.go.dev/github.com/evcorehq/ocpp/operator#Store
+[registry.Store]: https://pkg.go.dev/github.com/evcorehq/ocppcore/registry#Store

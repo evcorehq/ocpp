@@ -25,6 +25,23 @@
 // store of a version reads and writes only the rows of that version: a row with
 // the messages of another version is not there for it.
 //
+// # Getting started
+//
+// Open the database with the pgx driver, run the migrations, and give each
+// store the id of the operator it works for:
+//
+//	database, err := sql.Open("pgx", os.Getenv("OCPP_DATABASE_URL"))
+//	// ...
+//	err = migrations.Up(ctx, database)
+//	// ...
+//	stations := postgres.NewStations(database, operatorID)
+//	sessions := postgres.NewSessions(database, operatorID)
+//	store := postgres.NewStore16(database, operatorID)
+//
+// The program cmd/ocpp joins every store this way.
+//
+// # The SQL
+//
 // All SQL is written by hand, in the queries directory. sqlc generates the Go
 // code of package github.com/evcorehq/ocpp/postgres/gen from it ([ADR 0020]).
 // The package uses database/sql only: the program picks the driver.

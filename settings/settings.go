@@ -13,6 +13,11 @@
 //	OCPP_DECIDER_ADDRESS     the CSMS Decider; empty: spec fallback
 //	OCPP_LOG_LEVEL           debug, info, warn or error
 //	OCPP_TELEMETRY_ENDPOINT  base URL of an OTLP/HTTP collector; empty: none
+//	OCPP_TELEMETRY_PAYLOADS  true adds payloads and idTags to the traces;
+//	                         default: false
+//
+// The core does not support NATS JetStream or Kafka yet, so it stops at the
+// start when OCPP_QUEUE_URL has a value.
 //
 // The gateway settings (station listener, TLS, trusted CAs) belong to the
 // gateway program. docs/design.md holds the full table.

@@ -1,15 +1,27 @@
 # migrate
 
-Package `migrate` runs SQL migrations that are embedded in the program, with
-[golang-migrate](https://github.com/golang-migrate/migrate). It is the only
-package that imports it. Package [`migrations`](../../migrations) holds the
-files.
+```go
+import "github.com/evcorehq/ocpp/internal/migrate"
+```
 
-- One core migrates at a time: the others wait for a PostgreSQL advisory lock.
-- When the context ends, it finishes the migration in progress and then stops.
-- A failed migration leaves the version `dirty`, and the core refuses to start.
-  The main README says how to [repair it](../../README.md#migrations).
+Only this module can import this package.
 
-[ADR 0031](../../docs/adr/0031-golang-migrate.md) explains the choice.
+Package migrate runs embedded SQL migrations on PostgreSQL with golang-migrate
+([ADR
+0031](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0031-golang-migrate.md)).
 
-[Back to ocpp](../../README.md)
+The core runs the migrations of every piece it composes when it starts ([ADR
+0020](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0020-sqlc-and-migrations.md)).
+Each piece numbers its own files from 1, so each has its own version table.
+
+## Reference
+
+| Name | What it is |
+| --- | --- |
+| [`Up`](https://pkg.go.dev/github.com/evcorehq/ocpp/internal/migrate#Up) | Up applies the missing migrations at the root of files, in version order. |
+
+The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp/internal/migrate).
+This package is part of [`ocpp`](../../README.md).
+
+_This file comes from the Go source: change the package comment or the example,
+then run `make readmes`._
