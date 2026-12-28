@@ -12,7 +12,7 @@ variables:
 
 ```text
 OCPP_DATABASE_URL        required: PostgreSQL 19 or later
-OCPP_QUEUE_URL           NATS JetStream or Kafka; empty: PostgreSQL
+OCPP_QUEUE_URL           keep it empty: the queue runs in PostgreSQL
 OCPP_API_LISTEN_ADDRESS  gRPC, REST and MCP for the CSMS
 OCPP_API_TOKEN           required: the secret of the CSMS for the APIs
 OCPP_API_TLS_CERT_FILE   PEM certificate chain of the APIs; empty: no TLS
@@ -20,7 +20,12 @@ OCPP_API_TLS_KEY_FILE    PEM private key of that certificate
 OCPP_DECIDER_ADDRESS     the CSMS Decider; empty: spec fallback
 OCPP_LOG_LEVEL           debug, info, warn or error
 OCPP_TELEMETRY_ENDPOINT  base URL of an OTLP/HTTP collector; empty: none
+OCPP_TELEMETRY_PAYLOADS  true adds payloads and idTags to the traces;
+                         default: false
 ```
+
+The core does not support NATS JetStream or Kafka yet, so it stops at the start
+when OCPP_QUEUE_URL has a value.
 
 The gateway settings (station listener, TLS, trusted CAs) belong to the gateway
 program. docs/design.md holds the full table.

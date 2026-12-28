@@ -18,10 +18,11 @@
 // example dispatch.Dispatcher.HandleSend, and gets no answer (Part 4, section
 // 4.2.4).
 //
-// The Runner keeps the session in an [ocppcore.SessionStore], not in
-// memory, so any instance of the program can serve any Charging Station. The
-// only state it keeps in memory is the list of callers of [Runner.Call]
-// that wait for an answer.
+// The Runner keeps the session in an [ocppcore.SessionStore], not in memory,
+// so any instance of the program can take the CALLs of any Charging Station.
+// The callers of [Runner.Call] wait in memory. The answer to such a CALL must
+// reach the Runner that sent it: another Runner drops the answer, and Call
+// returns [ErrNoAnswer].
 //
 // The package knows no message name: it parses the OCPP-J frame, and the
 // HandleFunc and the caller of Call deal with the Payload.

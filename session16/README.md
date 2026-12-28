@@ -17,8 +17,9 @@ answer on the wire before any CALL of the Central System that follows it (OCPP-J
 which answers it, for example dispatch.Dispatcher.HandleCall.
 
 The Runner keeps the session in an [ocppcore.SessionStore], not in memory, so
-any instance of the program can serve any Charge Point. The only state it keeps
-in memory is the list of callers of [Runner.Call] that wait for an answer.
+any instance of the program can take the CALLs of any Charge Point. The callers
+of [Runner.Call] wait in memory. The answer to such a CALL must reach the Runner
+that sent it: another Runner drops the answer, and Call returns [ErrNoAnswer].
 
 The package knows no message name: it parses the OCPP-J frame, and the
 HandleFunc and the caller of Call deal with the Payload.
@@ -145,6 +146,7 @@ This package is part of [`ocpp`](../README.md).
 _This file comes from the Go source: change the package comment or the example,
 then run `make readmes`._
 
+[ErrNoAnswer]: https://pkg.go.dev/github.com/evcorehq/ocpp/session16#ErrNoAnswer
 [HandleFunc]: https://pkg.go.dev/github.com/evcorehq/ocpp/session16#HandleFunc
 [Runner.Call]: https://pkg.go.dev/github.com/evcorehq/ocpp/session16#Runner.Call
 [Runner]: https://pkg.go.dev/github.com/evcorehq/ocpp/session16#Runner

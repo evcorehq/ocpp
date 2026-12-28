@@ -20,9 +20,11 @@ The required settings are the database URL and the token of the APIs
 (docs/adr/0034):
 
 ```text
-OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp \
-  OCPP_API_TOKEN="$(openssl rand -hex 32)" ocpp
+export OCPP_API_TOKEN="$(openssl rand -hex 32)"
+OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp ocpp
 ```
+
+A client sends the same token.
 
 "ocpp healthcheck" asks the health service of a running core whether it serves,
 and exits 0 when it does. A container image without a shell uses it as its
