@@ -9,7 +9,7 @@ import (
 
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/registry"
-	"github.com/evcorehq/ocpp201/session"
+	"github.com/evcorehq/ocpp/session201"
 	"github.com/evcorehq/ocpp201j"
 	"github.com/evcorehq/ocpp201messages/bootnotification"
 	"github.com/evcorehq/ocppsecurity"
@@ -33,8 +33,8 @@ var errOtherSerialNumber = fmt.Errorf(
 // other CALL goes to next.
 func checkingSerialNumber(
 	stations registry.Store,
-	next session.HandleFunc,
-) session.HandleFunc {
+	next session201.HandleFunc,
+) session201.HandleFunc {
 	return func(
 		ctx context.Context,
 		identity ocpp201j.ChargingStationIdentity,

@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evcorehq/ocpp/session21"
 	"github.com/evcorehq/ocpp21/chargingstation"
 	domain "github.com/evcorehq/ocpp21/events"
 	"github.com/evcorehq/ocpp21/grpc/command"
 	"github.com/evcorehq/ocpp21/memstore"
-	"github.com/evcorehq/ocpp21/session"
 	"github.com/evcorehq/ocpp21/store"
 	"github.com/evcorehq/ocpp21j"
 	commandpb "github.com/evcorehq/ocppapi/ocpp21/command"
@@ -459,7 +459,7 @@ func TestCore21_CommandToOfflineStation(t *testing.T) {
 type discardSender21 struct{}
 
 func (discardSender21) Send(
-	context.Context, session.Connection, []byte,
+	context.Context, session21.Connection, []byte,
 ) error {
 	return nil
 }
@@ -469,7 +469,7 @@ func (discardSender21) Send(
 func TestCaller21_Errors(t *testing.T) {
 	t.Parallel()
 
-	runner := session.New(session.Config{
+	runner := session21.New(session21.Config{
 		Store:      new(ocppcore.MemoryStore),
 		Sender:     discardSender21{},
 		Handle:     nil,
@@ -507,7 +507,7 @@ func TestCaller21_Errors(t *testing.T) {
 		t.Errorf("offline: %v, want %v", err, command.ErrNotConnected)
 	}
 
-	err = runner.Open(t.Context(), session.Connection{
+	err = runner.Open(t.Context(), session21.Connection{
 		Identity: station, ConnectionId: connID,
 	})
 	if err != nil {

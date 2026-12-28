@@ -23,11 +23,11 @@ import (
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/registry"
+	"github.com/evcorehq/ocpp/session16"
 	"github.com/evcorehq/ocpp/settings"
 	domain "github.com/evcorehq/ocpp16/events"
 	"github.com/evcorehq/ocpp16/grpc/command"
 	"github.com/evcorehq/ocpp16/memstore"
-	"github.com/evcorehq/ocpp16/session"
 	"github.com/evcorehq/ocpp16j"
 	adminpb "github.com/evcorehq/ocppapi/admin"
 	"github.com/evcorehq/ocppapi/gateway"
@@ -762,7 +762,7 @@ func TestServe_StopsAtOnce(t *testing.T) {
 // discardSender takes every frame and sends nothing.
 type discardSender struct{}
 
-func (discardSender) Send(context.Context, session.Connection, []byte) error {
+func (discardSender) Send(context.Context, session16.Connection, []byte) error {
 	return nil
 }
 
@@ -771,7 +771,7 @@ func (discardSender) Send(context.Context, session.Connection, []byte) error {
 func TestCaller16_Errors(t *testing.T) {
 	t.Parallel()
 
-	runner := session.New(session.Config{
+	runner := session16.New(session16.Config{
 		Store:    new(ocppcore.MemoryStore),
 		Sender:   discardSender{},
 		Handle:   nil,
@@ -801,7 +801,7 @@ func TestCaller16_Errors(t *testing.T) {
 		t.Errorf("offline: %v, want %v", err, command.ErrNotConnected)
 	}
 
-	err = runner.Open(context.Background(), session.Connection{
+	err = runner.Open(context.Background(), session16.Connection{
 		Identity: stationID, ConnectionId: connID,
 	})
 	if err != nil {

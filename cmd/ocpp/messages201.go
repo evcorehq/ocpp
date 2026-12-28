@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	session201 "github.com/evcorehq/ocpp201/session"
+	"github.com/evcorehq/ocpp/session201"
 	"github.com/evcorehq/ocpp201j"
 	"github.com/evcorehq/ocppcore"
 )

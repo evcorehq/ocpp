@@ -10,6 +10,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Add the packages `session16`, `session201` and `session21`, which run the
+  OCPP-J session of a connection. They come from the packages `session` of
+  ocpp16, ocpp201 and ocpp21 without a change in behaviour (ADR 0042). They
+  import no database.
 - The core passes the ISO 15118 messages of an OCPP 2.0.1 station to the
   Decider: the contract certificate in Authorize, Get15118EVCertificate,
   GetCertificateStatus, NotifyEVChargingNeeds and NotifyEVChargingSchedule. A

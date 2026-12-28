@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/registry"
-	"github.com/evcorehq/ocpp21/session"
+	"github.com/evcorehq/ocpp/session21"
 	"github.com/evcorehq/ocpp21j"
 	"github.com/evcorehq/ocpp21messages/bootnotification"
 	"github.com/evcorehq/ocppsecurity"
@@ -24,8 +24,8 @@ const bootNotification21 ocpp21j.Action = "BootNotification"
 // other CALL goes to next.
 func checkingSerialNumber21(
 	stations registry.Store,
-	next session.HandleFunc,
-) session.HandleFunc {
+	next session21.HandleFunc,
+) session21.HandleFunc {
 	return func(
 		ctx context.Context,
 		identity ocpp21j.ChargingStationIdentity,

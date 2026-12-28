@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/evcorehq/ocpp/session201"
 	domain "github.com/evcorehq/ocpp201/events"
 	"github.com/evcorehq/ocpp201/grpc/events"
-	"github.com/evcorehq/ocpp201/session"
 	pb "github.com/evcorehq/ocppapi/ocpp201/events"
 )
 
@@ -28,7 +28,7 @@ var _ events.Log = (*EventLog201)(nil)
 func NewEventLog201(database *sql.DB, operatorID string) *EventLog201 {
 	return &EventLog201{log: &eventLog[*pb.Event]{
 		scope:        scope{database: database, operatorID: operatorID},
-		subprotocol:  session.Subprotocol,
+		subprotocol:  session201.Subprotocol,
 		errInvalidId: events.ErrInvalidEventId,
 		newEvent: func(eventId string) *pb.Event {
 			event := new(pb.Event)
@@ -78,7 +78,7 @@ func encodeEvent201(record domain.Record) (storedEvent, error) {
 
 	return storedEvent{
 		identity:    event.GetStationId(),
-		subprotocol: session.Subprotocol,
+		subprotocol: session201.Subprotocol,
 		name:        record.Event.EventName(),
 		payload:     payload,
 	}, nil

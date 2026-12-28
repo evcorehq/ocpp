@@ -12,12 +12,12 @@ import (
 
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
+	"github.com/evcorehq/ocpp/session21"
 	"github.com/evcorehq/ocpp21/chargingstation"
 	domain "github.com/evcorehq/ocpp21/events"
 	"github.com/evcorehq/ocpp21/grpc/data"
 	"github.com/evcorehq/ocpp21/grpc/events"
 	"github.com/evcorehq/ocpp21/memstore"
-	"github.com/evcorehq/ocpp21/session"
 	"github.com/evcorehq/ocpp21/store"
 	"github.com/evcorehq/ocpp21j"
 	"github.com/evcorehq/ocpp21messages/bootnotification"
@@ -237,7 +237,7 @@ func connected21(t *testing.T) domain.Record {
 
 	return domain.Record{
 		Identity:   identity21(t, identity),
-		Event:      domain.Connected{Subprotocol: session.Subprotocol},
+		Event:      domain.Connected{Subprotocol: session21.Subprotocol},
 		ReceivedAt: time.Now(),
 	}
 }

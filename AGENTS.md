@@ -18,6 +18,8 @@ What belongs here:
   (ADR 0031). Add each new file to the list in
   `migrations/migrations_functional_test.go`.
 - The station registry, a public package.
+- The packages that run a connection: `session16`, `session201` and
+  `session21`. They import no database.
 - The gateway contract server and the Administration API server.
 - The files of a release: `.goreleaser.yaml`, and the Linux package under
   `packaging/` (ADR 0035). A new setting also goes in `packaging/ocpp.env`
@@ -25,9 +27,12 @@ What belongs here:
 - The engine's design ([docs/design.md](docs/design.md)) and its
   architecture decision records ([docs/adr/](docs/adr/README.md)).
 
+One rule decides (ADR 0042): what the OCPP spec defines goes in ocppcore or a
+module below it. What the spec does not define goes here.
+
 What belongs to another piece:
 
-- OCPP-J session mechanics (pending CALLs, timeouts):
+- The rules of OCPP-J for a CALL (pending CALLs, timeouts):
   [ocppcore](https://github.com/evcorehq/ocppcore).
 - Message handling, domain, store and Decider ports of each version:
   [ocpp16](https://github.com/evcorehq/ocpp16),

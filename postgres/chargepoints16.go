@@ -8,9 +8,9 @@ import (
 	"fmt"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
+	"github.com/evcorehq/ocpp/session16"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	"github.com/evcorehq/ocpp16/events"
-	"github.com/evcorehq/ocpp16/session"
 	"github.com/evcorehq/ocpp16/store"
 	"github.com/evcorehq/ocpp16messages/bootnotification"
 	"github.com/evcorehq/ocpp16messages/metervalues"
@@ -52,7 +52,7 @@ func (s *Store16) ChargePoint(
 	row, err := queries.GetStationState(ctx, gen.GetStationStateParams{
 		OperatorID:  queries.operatorID,
 		Identity:    string(identity),
-		Subprotocol: session.Subprotocol,
+		Subprotocol: session16.Subprotocol,
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return chargepoint.ChargePoint{}, fmt.Errorf(
@@ -145,7 +145,7 @@ func toStationState(
 	return gen.PutStationStateParams{
 		OperatorID:         operatorID,
 		Identity:           string(chargePoint.Identity()),
-		Subprotocol:        session.Subprotocol,
+		Subprotocol:        session16.Subprotocol,
 		RegistrationStatus: string(chargePoint.RegistrationStatus()),
 		BootRequest:        boot,
 		Triggered:          json.RawMessage(noTriggers),
@@ -172,7 +172,7 @@ func putStatus(
 	err = queries.PutConnectorStatus(ctx, gen.PutConnectorStatusParams{
 		OperatorID:  queries.operatorID,
 		Identity:    string(chargePoint.Identity()),
-		Subprotocol: session.Subprotocol,
+		Subprotocol: session16.Subprotocol,
 		EvseID:      noEvse,
 		ConnectorID: connectorId.Value(),
 		Request:     request,
@@ -206,7 +206,7 @@ func putMeterValue(
 	err = queries.PutConnectorMeterValue(ctx, gen.PutConnectorMeterValueParams{
 		OperatorID:  queries.operatorID,
 		Identity:    string(chargePoint.Identity()),
-		Subprotocol: session.Subprotocol,
+		Subprotocol: session16.Subprotocol,
 		EvseID:      noEvse,
 		ConnectorID: connectorId.Value(),
 		Request:     request,
@@ -265,7 +265,7 @@ func withStatuses(
 		ctx, gen.ListConnectorStatusesParams{
 			OperatorID:  queries.operatorID,
 			Identity:    string(chargePoint.Identity()),
-			Subprotocol: session.Subprotocol,
+			Subprotocol: session16.Subprotocol,
 		},
 	)
 	if err != nil {
@@ -296,7 +296,7 @@ func withMeterValues(
 		ctx, gen.ListConnectorMeterValuesParams{
 			OperatorID:  queries.operatorID,
 			Identity:    string(chargePoint.Identity()),
-			Subprotocol: session.Subprotocol,
+			Subprotocol: session16.Subprotocol,
 		},
 	)
 	if err != nil {

@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
-	session16 "github.com/evcorehq/ocpp16/session"
-	session201 "github.com/evcorehq/ocpp201/session"
-	session21 "github.com/evcorehq/ocpp21/session"
+	"github.com/evcorehq/ocpp/session16"
+	"github.com/evcorehq/ocpp/session201"
+	"github.com/evcorehq/ocpp/session21"
 	events16 "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppapi/ocpp16/types"
 	events201 "github.com/evcorehq/ocppapi/ocpp201/events"

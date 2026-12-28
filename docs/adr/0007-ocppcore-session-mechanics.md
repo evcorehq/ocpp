@@ -2,6 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-20
+- Changed by: [0042](0042-spec-rules-in-ocppcore.md), which widens what ocppcore
+  holds
 
 ## Context
 
