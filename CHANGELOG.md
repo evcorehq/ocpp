@@ -8,6 +8,12 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.4.1] - 2026-12-28
+
+The programs, packages and images are built with Go 1.26.12, which fixes known
+vulnerabilities of the Go standard library. The API and the settings do not
+change.
+
 ### Build System
 
 - CI and the Weekly workflow run the tests on one Go version: the version in
