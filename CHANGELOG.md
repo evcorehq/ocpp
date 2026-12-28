@@ -19,9 +19,9 @@ with the section names of Conventional Changelog. The project follows
 ### Features
 
 - The OpenAPI document of [ocppapi](https://github.com/evcorehq/ocppapi) v0.5.0
-  gives each operation its own id, the name of its MCP tool, for example
-  `ocpp16_Reset`. It also states the API token, the required fields and the
-  errors. <https://evcorehq.github.io/ocppapi/> shows the REST API, the gRPC
+  gives each operation its own id, for example `ocpp16_Reset`. If the operation
+  has an MCP tool, the id is the name of that tool. The document also states the
+  API token, the required fields and the errors. <https://evcorehq.github.io/ocppapi/> shows the REST API, the gRPC
   APIs, the gateway queue and the MCP tools.
 
 ### Build System
@@ -30,6 +30,9 @@ with the section names of Conventional Changelog. The project follows
   files that it releases. The template for new repositories has the same check.
 - The workflow Weekly is now Full tests, and Weekly Security is now Security. The
   template for new repositories has the new names too.
+- The Full tests workflow does not run on macOS, because GitHub often has no free
+  macOS runner. `scripts/release.sh` runs the tests on the computer of the
+  maintainer. The template for new repositories has the same change.
 - The Release workflow replaces a file that a failed upload left in the GitHub
   release. In v0.4.1 such a file stopped the workflow before the Helm chart.
 - The new workflow Helm chart publishes the chart of a release. The Release

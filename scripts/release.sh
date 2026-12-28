@@ -84,7 +84,7 @@ if ! bash scripts/release-notes.sh "${tag}" >"${tmp_notes}"; then
   exit 1
 fi
 
-# The Full tests workflow runs the long suites: macOS, Windows, and the fuzz
+# The Full tests workflow runs the long suites: Linux, Windows, and the fuzz
 # targets and benchmarks if there are any. It passed on the release branch, and
 # the merge gave those files a new commit, so compare the files (the Git tree),
 # not the commit.
