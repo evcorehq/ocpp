@@ -15,6 +15,10 @@ import (
 // The engine connects to the CSMS's Decider service and uses the Client as
 // its Decider port. Each call then gets a deadline from the caller, below
 // the Charge Point's own timeout (ADR 0017).
+//
+// The connection of the example has no TLS, so it is only for a CSMS inside
+// the network of the engine. A CSMS outside of it needs TLS and a token
+// (ADR 0040).
 func ExampleNewClient() {
 	conn, err := grpc.NewClient(
 		"csms.example:50051",
