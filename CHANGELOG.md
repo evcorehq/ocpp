@@ -8,6 +8,12 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- A command that sets a lower `SecurityProfile` on a station of OCPP 1.6 no
+  longer changes who may connect. With profile 0, anyone could connect as that
+  station without a password, until the station answered.
+
 ### Build System
 
 - CI and the Weekly workflow run the tests on one Go version: the version in
@@ -20,8 +26,9 @@ with the section names of Conventional Changelog. The project follows
   1.26.0, without the fixes of the patches after it. The minimum version for
   modules that depend on this one stays 1.26.0.
 - The demo (`compose.demo.yaml`) runs `tcsms`, which replaces `reference-csms`.
-  Its tables are in the schema `tcsms`: start the demo with an empty database,
-  or run `ALTER SCHEMA reference_csms RENAME TO tcsms;` first.
+  Stop the old demo with `docker compose down --remove-orphans` first. The tables
+  are now in the schema `tcsms`: start with an empty database, or run
+  `ALTER SCHEMA reference_csms RENAME TO tcsms;`.
 
 ## [v0.4.0] - 2026-12-28
 
