@@ -6,19 +6,45 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/evcorehq/ocpp/admin"
+	"github.com/evcorehq/ocpp/registry"
 	pb "github.com/evcorehq/ocppapi/admin"
 )
+
+// noGateway is the link to the gateway while no station is connected.
+type noGateway struct{ stations *registry.Memory }
+
+func (noGateway) Connected(
+	context.Context, []string,
+) (map[string]bool, error) {
+	return map[string]bool{}, nil
+}
+
+func (g noGateway) Remove(ctx context.Context, stationID string) error {
+	err := g.stations.Delete(ctx, stationID)
+	if err != nil {
+		return fmt.Errorf("remove station: %w", err)
+	}
+
+	return nil
+}
 
 // The CSMS creates a station on security profile 1 and gets its password
 // once. The password is 16 to 20 bytes in hexadecimal.
 func ExampleServer() {
-	server, _ := newServer()
+	const (
+		profile  = 1
+		shortest = 32 // hexadecimal characters
+	)
+
+	stations := new(registry.Memory)
+	server := admin.NewServer(stations, noGateway{stations})
 
 	created, err := server.CreateStation(
 		context.Background(),
 		&pb.CreateStationRequest{
-			StationId:          stationID,
-			SecurityProfile:    basicProfile,
+			StationId:          "CS001",
+			SecurityProfile:    profile,
 			AuthorizationKey:   nil,
 			BasicAuthPassword:  nil,
 			CertificateSubject: nil,
@@ -31,7 +57,7 @@ func ExampleServer() {
 	}
 
 	fmt.Println(created.GetStation().GetStationId())
-	fmt.Println(len(created.GetAuthorizationKey()) >= len(givenKey))
+	fmt.Println(len(created.GetAuthorizationKey()) >= shortest)
 
 	_, err = server.GetStation(
 		context.Background(),

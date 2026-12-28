@@ -53,6 +53,7 @@ energia-sur-s-l
 | [`Slug`](https://pkg.go.dev/github.com/evcorehq/ocpp/operator#Slug) | Slug is the form of the name of an operator that is valid in a host name: one label (RFC 1123 section 2.1), in lower case. |
 | [`NewSlug`](https://pkg.go.dev/github.com/evcorehq/ocpp/operator#NewSlug) | NewSlug returns the slug of a name, for example "energia-sur-s-l" for "Energía Sur S.L.". |
 | [`ParseSlug`](https://pkg.go.dev/github.com/evcorehq/ocpp/operator#ParseSlug) | ParseSlug returns text as a slug, or ErrInvalidSlug. |
+| [`DefaultSlug`](https://pkg.go.dev/github.com/evcorehq/ocpp/operator#DefaultSlug) | DefaultSlug is the slug of the operator that every engine has. |
 | [`Store`](https://pkg.go.dev/github.com/evcorehq/ocpp/operator#Store) | Store keeps the operators. |
 | [`TokenHash`](https://pkg.go.dev/github.com/evcorehq/ocpp/operator#TokenHash) | TokenHash is the SHA-256 hash of an API token. |
 | [`HashToken`](https://pkg.go.dev/github.com/evcorehq/ocpp/operator#HashToken) | HashToken returns the hash of token. |
@@ -66,7 +67,7 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocp
 This package is part of [`ocpp`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [Default]: https://pkg.go.dev/github.com/evcorehq/ocpp/operator#Default
 [Memory]: https://pkg.go.dev/github.com/evcorehq/ocpp/operator#Memory

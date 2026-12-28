@@ -21,7 +21,7 @@ TESTKIT_VERSION ?= latest
 COVERFLOOR ?= go run github.com/evcorehq/testkit/cmd/coverfloor@$(TESTKIT_VERSION)
 TESTLEVELS ?= go run github.com/evcorehq/testkit/cmd/testlevels@$(TESTKIT_VERSION)
 # pkgreadme writes and checks the README of each package.
-PKGREADME_VERSION ?= v0.0.0-20261228161037-35581a6a5a3a
+PKGREADME_VERSION ?= v0.0.0-20261228164303-c4f7300aeef0
 PKGREADME ?= go run github.com/evcorehq/testkit/cmd/pkgreadme@$(PKGREADME_VERSION)
 # markdownlint-cli version for lint-md, the same as in CI.
 MARKDOWNLINT_VERSION ?= 0.45.0

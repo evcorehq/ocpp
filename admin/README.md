@@ -25,32 +25,71 @@ The CSMS creates a station on security profile 1 and gets its password once. The
 password is 16 to 20 bytes in hexadecimal.
 
 ```go
-server, _ := newServer()
+package main
 
-created, err := server.CreateStation(
-    context.Background(),
-    &pb.CreateStationRequest{
-        StationId:          stationID,
-        SecurityProfile:    basicProfile,
-        AuthorizationKey:   nil,
-        BasicAuthPassword:  nil,
-        CertificateSubject: nil,
-    },
+import (
+    "context"
+    "fmt"
+
+    "github.com/evcorehq/ocpp/admin"
+    "github.com/evcorehq/ocpp/registry"
+    pb "github.com/evcorehq/ocppapi/admin"
 )
-if err != nil {
-    fmt.Println(err)
 
-    return
+// noGateway is the link to the gateway while no station is connected.
+type noGateway struct{ stations *registry.Memory }
+
+func (noGateway) Connected(
+    context.Context, []string,
+) (map[string]bool, error) {
+    return map[string]bool{}, nil
 }
 
-fmt.Println(created.GetStation().GetStationId())
-fmt.Println(len(created.GetAuthorizationKey()) >= len(givenKey))
+func (g noGateway) Remove(ctx context.Context, stationID string) error {
+    err := g.stations.Delete(ctx, stationID)
+    if err != nil {
+        return fmt.Errorf("remove station: %w", err)
+    }
 
-_, err = server.GetStation(
-    context.Background(),
-    &pb.GetStationRequest{StationId: "CS404"},
-)
-fmt.Println(err)
+    return nil
+}
+
+// The CSMS creates a station on security profile 1 and gets its password
+// once. The password is 16 to 20 bytes in hexadecimal.
+func main() {
+    const (
+        profile  = 1
+        shortest = 32 // hexadecimal characters
+    )
+
+    stations := new(registry.Memory)
+    server := admin.NewServer(stations, noGateway{stations})
+
+    created, err := server.CreateStation(
+        context.Background(),
+        &pb.CreateStationRequest{
+            StationId:          "CS001",
+            SecurityProfile:    profile,
+            AuthorizationKey:   nil,
+            BasicAuthPassword:  nil,
+            CertificateSubject: nil,
+        },
+    )
+    if err != nil {
+        fmt.Println(err)
+
+        return
+    }
+
+    fmt.Println(created.GetStation().GetStationId())
+    fmt.Println(len(created.GetAuthorizationKey()) >= shortest)
+
+    _, err = server.GetStation(
+        context.Background(),
+        &pb.GetStationRequest{StationId: "CS404"},
+    )
+    fmt.Println(err)
+}
 ```
 
 Output:
@@ -75,7 +114,7 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocp
 This package is part of [`ocpp`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [OperatorServer]: https://pkg.go.dev/github.com/evcorehq/ocpp/admin#OperatorServer
 [Server]: https://pkg.go.dev/github.com/evcorehq/ocpp/admin#Server

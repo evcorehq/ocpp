@@ -126,7 +126,7 @@ func main() {
 
     // A station asks to connect through the gateway node "gateway-a",
     // then sends a frame on that connection.
-    offer := &gateway.Connect{ //nolint:exhaustruct_v5 // a deprecated field
+    offer := &gateway.Connect{
         Subprotocols:       []string{"ocpp2.0.1", "ocpp1.6"},
         Tls:                false,
         ClientCertificates: nil,
@@ -210,7 +210,7 @@ The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocp
 This package is part of [`ocpp`](../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
-then run `pkgreadme`._
+then run `make readmes`._
 
 [Engine]: https://pkg.go.dev/github.com/evcorehq/ocpp/link#Engine
 [ErrRefused]: https://pkg.go.dev/github.com/evcorehq/ocpp/link#ErrRefused
