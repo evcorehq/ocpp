@@ -1,4 +1,8 @@
 // Package testutil holds test cases that several packages share.
+//
+// [OperatorStore] checks that a store of operators does what [operator.Store]
+// says. The in-memory store of package operator and the PostgreSQL store of
+// package postgres run the same cases, so both behave the same.
 package testutil
 
 import (

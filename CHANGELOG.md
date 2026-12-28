@@ -17,6 +17,14 @@ with the section names of Conventional Changelog. The project follows
 - `examples/csms16` and `examples/csms201`: a whole CSMS in one process, without
   a database. They come from ocpp16 and ocpp201.
 
+### Documentation
+
+- Each package has a README with its overview, its examples if it has any, and an
+  index. `make readmes` writes them from the Go doc comments, and CI checks
+  them. The repository template has the same.
+- Package `postgres` tells how to open the stores and names those of OCPP 2.0.1
+  and 2.1. Package `postgres/gen` has a package comment.
+
 ## [v0.3.0] - 2026-12-28
 
 ### Features

@@ -12,10 +12,11 @@
 // The registry stores no idTag and no business data: those stay with the
 // CSMS (docs/adr/0002, docs/adr/0016).
 //
-// A station connects only when [Station.Admit] lets it: it must use its
-// security profile and its password (OCPP 1.6 Security Whitepaper, section
-// 2). The registry keeps a salted hash of the password, never the password
-// (A01.FR.08).
+// A station connects only when [Station.Admit] lets it. Its security profile
+// decides what it must show (OCPP 1.6 Security Whitepaper, section 2): nothing
+// in profile 0, a password in profiles 1 and 2, and a client certificate in
+// profile 3. The registry keeps a salted hash of the password, never the
+// password (A01.FR.08).
 //
 // [Memory] is the store in memory. Package postgres holds the store of the
 // core program.

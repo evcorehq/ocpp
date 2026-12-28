@@ -252,6 +252,9 @@ func (r *Runner) Frame(
 // never goes on the wire, so the Charging Station does not act on a command
 // that nobody waits for. A CALL on the wire cannot be taken back.
 //
+// The answer must reach this Runner. When another instance gets it, Call
+// returns [ErrNoAnswer] after the timeout.
+//
 //nolint:ireturn // The answer is a CallResult or a CallError.
 func (r *Runner) Call(
 	ctx context.Context,

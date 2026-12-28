@@ -54,7 +54,8 @@ func NoError(t *testing.T, err error) {
 	}
 }
 
-// CheckJSON fails the test unless got and want are the same JSON value.
+// CheckJSON fails the test unless got and want are the same JSON value. Text
+// after the value fails the test too.
 func CheckJSON(t *testing.T, got, want json.RawMessage) {
 	t.Helper()
 
@@ -65,6 +66,10 @@ func CheckJSON(t *testing.T, got, want json.RawMessage) {
 
 func value(t *testing.T, text json.RawMessage) any {
 	t.Helper()
+
+	if !json.Valid(text) {
+		t.Fatalf("not one valid JSON value: %s", text)
+	}
 
 	var decoded any
 
