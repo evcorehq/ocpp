@@ -11,6 +11,6 @@ case "${1:-}" in
     fi
     ;;
   purge)
-    rm -rf /etc/ocpp /var/lib/ocpp
+    rm -rf /etc/ocpp /var/lib/ocpp /var/lib/ocpp-queue
     ;;
 esac

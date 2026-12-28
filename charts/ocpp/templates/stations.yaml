@@ -1,0 +1,22 @@
+{{- if or .Values.gateway.enabled .Values.proxy.enabled }}
+{{- $target := dict "root" . "part" (ternary "proxy" "gateway" .Values.proxy.enabled) }}
+# Where the stations connect.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ocpp.name" (dict "root" . "part" "stations") }}
+  labels:
+    {{- include "ocpp.labels" (dict "root" . "part" "stations") | nindent 4 }}
+  {{- with .Values.stations.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.stations.service.type }}
+  selector:
+    {{- include "ocpp.selector" $target | nindent 4 }}
+  ports:
+    - name: stations
+      port: {{ .Values.stations.service.port }}
+      targetPort: stations
+{{- end }}

@@ -1,0 +1,97 @@
+{{- if .Values.gateway.enabled }}
+{{- $part := dict "root" . "part" "gateway" }}
+{{- if and .Values.gateway.stationCaSecret (not .Values.gateway.tlsSecret) }}
+{{- fail "gateway.stationCaSecret needs gateway.tlsSecret" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ocpp.name" $part }}
+  labels:
+    {{- include "ocpp.labels" $part | nindent 4 }}
+spec:
+  replicas: {{ .Values.gateway.replicas }}
+  selector:
+    matchLabels:
+      {{- include "ocpp.selector" $part | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ocpp.labels" $part | nindent 8 }}
+      annotations:
+        {{- include "ocpp.checksum" . | nindent 8 }}
+    spec:
+      {{- include "ocpp.podSecurity" . | nindent 6 }}
+      containers:
+        # The host name, which is the name of the pod, is the id of the node.
+        - name: gateway
+          image: "{{ .Values.gateway.image }}:{{ .Values.gateway.tag | default .Chart.AppVersion }}"
+          {{- with $.Values.pullPolicy }}
+          imagePullPolicy: {{ . }}
+          {{- end }}
+          {{- include "ocpp.containerSecurity" . | nindent 10 }}
+          env:
+            {{- include "ocpp.sharedEnv" . | nindent 12 }}
+            {{- with .Values.gateway.stationDomain }}
+            - name: OCPP_STATION_DOMAIN
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if .Values.gateway.tlsSecret }}
+            - name: OCPP_TLS_CERT_FILE
+              value: /tls/tls.crt
+            - name: OCPP_TLS_KEY_FILE
+              value: /tls/tls.key
+            {{- end }}
+            {{- if .Values.gateway.stationCaSecret }}
+            - name: OCPP_STATION_CA_FILE
+              value: /station-ca/ca.crt
+            {{- end }}
+          ports:
+            - name: stations
+              containerPort: 9000
+          readinessProbe:
+            tcpSocket:
+              port: stations
+            periodSeconds: 2
+          resources:
+            {{- toYaml .Values.gateway.resources | nindent 12 }}
+          {{- if .Values.gateway.tlsSecret }}
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            {{- if .Values.gateway.stationCaSecret }}
+            - name: station-ca
+              mountPath: /station-ca
+              readOnly: true
+            {{- end }}
+          {{- end }}
+      {{- if .Values.gateway.tlsSecret }}
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ .Values.gateway.tlsSecret }}
+        {{- with .Values.gateway.stationCaSecret }}
+        - name: station-ca
+          secret:
+            secretName: {{ . }}
+        {{- end }}
+      {{- end }}
+{{- if .Values.proxy.enabled }}
+---
+# The way from the proxy to the gateway.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ocpp.name" $part }}
+  labels:
+    {{- include "ocpp.labels" $part | nindent 4 }}
+spec:
+  selector:
+    {{- include "ocpp.selector" $part | nindent 4 }}
+  ports:
+    - name: stations
+      port: 9000
+      targetPort: stations
+{{- end }}
+{{- end }}

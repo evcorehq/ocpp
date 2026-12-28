@@ -2,8 +2,8 @@
 Description=OCPP engine: core
 Documentation=https://github.com/evcorehq/ocpp
 Wants=network-online.target
-After=network-online.target postgresql.service postgresql-19.service
-# Keep trying while the database is away.
+After=network-online.target postgresql.service postgresql-19.service ocpp-queue.service
+# Keep trying while the database or the queue is away.
 StartLimitIntervalSec=0
 
 [Service]

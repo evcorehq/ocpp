@@ -117,6 +117,8 @@ func TestLoad_QueueURL(t *testing.T) {
 		"redis://":              ErrInvalid,
 		"redis://:pass@queue:x": ErrInvalid,
 		"rediss://queue:6379/0": nil,
+		"unix:///run/q.sock":    nil,
+		"unix://":               ErrInvalid,
 	} {
 		_, err := Load(lookupFrom(map[string]string{
 			envDatabaseURL: databaseURL, envQueueURL: address,

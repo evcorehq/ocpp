@@ -26,6 +26,17 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Add a Helm chart, `charts/ocpp`, with the core, the gateway, Valkey,
+  PostgreSQL and, as an option, ocpp-proxy. Each release puts it on
+  `oci://ghcr.io/evcorehq/charts/ocpp`.
+- Add `compose.proxy.yaml`, which puts ocpp-proxy between the stations and the
+  engine.
+- Add `docs/install.md`: the parts of an install, and how a CSMS, a test bench
+  or an energy management system uses the engine.
+- The Linux packages run a Valkey or Redis server for the engine as the service
+  `ocpp-queue`, on a Unix socket. An upgrade adds `OCPP_QUEUE_URL` to the
+  settings. Install Valkey or Redis before the upgrade. `OCPP_QUEUE_URL` also
+  takes a `unix://` address.
 - Add the package `session`, which runs the OCPP-J sessions of the stations for
   every OCPP version, with the rules of the package `engine` of ocppcore
   (ADR 0042). It imports no database. It replaces the packages `session16`,

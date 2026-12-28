@@ -5,7 +5,7 @@
 // environment variables:
 //
 //	OCPP_DATABASE_URL        required: PostgreSQL 19 or later
-//	OCPP_QUEUE_URL           required: Redis or Valkey, redis:// or rediss://
+//	OCPP_QUEUE_URL           required: the Redis or Valkey server
 //	OCPP_API_LISTEN_ADDRESS  gRPC, REST and MCP for the CSMS
 //	OCPP_API_TOKEN           required: the secret of the CSMS for the APIs
 //	OCPP_API_TLS_CERT_FILE   PEM certificate chain of the APIs; empty: no TLS
@@ -65,8 +65,9 @@ type Core struct {
 	// DatabaseURL is the PostgreSQL connection URL. It is required.
 	DatabaseURL string
 	// QueueURL is the address of the queue server between the gateway and
-	// the core: Redis or Valkey, as redis:// or, with TLS, rediss://. It is
-	// required, and the gateway must use the same server.
+	// the core: Redis or Valkey, as redis://, rediss:// with TLS, or
+	// unix:// for a Unix socket. It is required, and the gateway must use
+	// the same server.
 	QueueURL string
 	// APIListenAddress is where the core serves its APIs.
 	APIListenAddress string
@@ -95,7 +96,8 @@ type Core struct {
 // os.LookupEnv. It returns an error that wraps ErrMissing when
 // OCPP_DATABASE_URL, OCPP_QUEUE_URL or OCPP_API_TOKEN is empty, and one that
 // wraps ErrInvalid when:
-//   - OCPP_QUEUE_URL is not a redis or rediss URL with a host
+//   - OCPP_QUEUE_URL is not a redis or rediss URL with a host, or a unix URL
+//     with a path
 //   - OCPP_API_TOKEN has fewer than 32 characters, or one that is not a
 //     visible ASCII character
 //   - only one of the two TLS files is set
@@ -226,13 +228,25 @@ func checkQueue(address string) error {
 	}
 
 	server, err := url.Parse(address)
-	if err != nil || server.Host == "" ||
-		(server.Scheme != "redis" && server.Scheme != "rediss") {
-		return fmt.Errorf("%s: want a redis or rediss URL: %w",
+	if err != nil || !isQueue(server) {
+		return fmt.Errorf("%s: want a redis, rediss or unix URL: %w",
 			envQueueURL, ErrInvalid)
 	}
 
 	return nil
+}
+
+// isQueue reports whether server names a queue server: a host, or the file of
+// a Unix socket.
+func isQueue(server *url.URL) bool {
+	switch server.Scheme {
+	case "redis", "rediss":
+		return server.Host != ""
+	case "unix":
+		return server.Path != ""
+	default:
+		return false
+	}
 }
 
 // checkAPI checks the token and the TLS files of the APIs.

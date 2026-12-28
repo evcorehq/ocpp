@@ -1,8 +1,8 @@
 #!/bin/sh
 # ocpp-setup makes the OCPP engine ready for stations. It creates the
-# database on the PostgreSQL of this host, then starts the core and the
-# gateway. The install of the package runs it. Run it again after you install
-# PostgreSQL or change /etc/ocpp/ocpp.env: it keeps what exists.
+# database on the PostgreSQL of this host, then starts the queue, the core and
+# the gateway. The install of the package runs it. Run it again after you
+# install PostgreSQL, Valkey or Redis, or change /etc/ocpp/ocpp.env: it keeps what exists.
 set -eu
 
 settings=/etc/ocpp/ocpp.env
@@ -41,6 +41,21 @@ create_database() {
   fi
 }
 
+# is_default reports whether a setting still has the value of the package. An
+# address that somebody changed points to a server of their own.
+is_default() {
+  grep -qxF "$(grep "^$1=" "${template}")" "${settings}"
+}
+
+start_queue() {
+  command -v valkey-server >/dev/null || command -v redis-server >/dev/null \
+    || fail "no Valkey or Redis on this host. Install one of them, or set" \
+      "OCPP_QUEUE_URL in ${settings}. Then run: sudo ocpp-setup"
+
+  systemctl enable --quiet --now ocpp-queue.service || fail \
+    "the queue does not run. See: journalctl -u ocpp-queue"
+}
+
 # setting prints the value of one line of the settings file, without quotes.
 setting() {
   sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" "${settings}" | tail -n 1
@@ -53,7 +68,6 @@ core_serves() {
 }
 
 start_services() {
-  systemctl daemon-reload
   systemctl enable --quiet ocpp.service ocpp-gateway.service
   systemctl restart ocpp.service ocpp-gateway.service
 
@@ -75,13 +89,20 @@ start_services() {
 # PostgreSQL's user cannot read every folder that root can.
 cd /
 
-# A database URL that somebody changed points to a database of their own.
-if grep -qxF "$(grep '^OCPP_DATABASE_URL=' "${template}")" "${settings}"; then
+if is_default OCPP_DATABASE_URL; then
   create_database
 fi
 
 if [ ! -d /run/systemd/system ]; then
   fail "systemd does not run here, so start ocpp and ocpp-gateway yourself"
+fi
+
+systemctl daemon-reload
+
+if is_default OCPP_QUEUE_URL; then
+  start_queue
+else
+  systemctl disable --quiet --now ocpp-queue.service
 fi
 
 start_services

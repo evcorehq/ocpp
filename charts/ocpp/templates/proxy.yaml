@@ -1,0 +1,108 @@
+{{- if .Values.proxy.enabled }}
+{{- $part := dict "root" . "part" "proxy" }}
+{{- $main := .Values.proxy.mainUrl }}
+{{- if and (not $main) .Values.gateway.enabled }}
+{{- if .Values.gateway.tlsSecret }}
+{{- fail "with the proxy, set proxy.tlsSecret in place of gateway.tlsSecret" }}
+{{- end }}
+{{- $main = printf "ws://%s:9000" (include "ocpp.name" (dict "root" . "part" "gateway")) }}
+{{- end }}
+{{- $systems := dict "systems" .Values.proxy.systems | toJson }}
+# The systems can have passwords, so this is a Secret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "ocpp.name" $part }}
+  labels:
+    {{- include "ocpp.labels" $part | nindent 4 }}
+type: Opaque
+stringData:
+  systems.json: {{ $systems | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ocpp.name" $part }}
+  labels:
+    {{- include "ocpp.labels" $part | nindent 4 }}
+spec:
+  # The proxy runs on one node.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ocpp.selector" $part | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ocpp.labels" $part | nindent 8 }}
+      annotations:
+        {{- include "ocpp.checksum" . | nindent 8 }}
+        checksum/systems: {{ $systems | sha256sum }}
+    spec:
+      {{- include "ocpp.podSecurity" . | nindent 6 }}
+      containers:
+        - name: proxy
+          image: "{{ .Values.proxy.image }}:{{ .Values.proxy.tag }}"
+          {{- with $.Values.pullPolicy }}
+          imagePullPolicy: {{ . }}
+          {{- end }}
+          {{- include "ocpp.containerSecurity" . | nindent 10 }}
+          env:
+            - name: OCPP_PROXY_MAIN_URL
+              value: {{ required "set proxy.mainUrl when gateway.enabled is false" $main | quote }}
+            - name: OCPP_PROXY_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ocpp.secretName" . }}
+                  key: proxy-database-url
+            - name: OCPP_PROXY_SYSTEMS_FILE
+              value: /config/systems.json
+            - name: OCPP_PROXY_ADMIN_ADDRESS
+              value: ":9090"
+            - name: OCPP_PROXY_LOG_LEVEL
+              value: {{ .Values.logLevel | replace "warn" "warning" | quote }}
+            {{- if .Values.proxy.tlsSecret }}
+            - name: OCPP_PROXY_TLS_CERT_FILE
+              value: /tls/tls.crt
+            - name: OCPP_PROXY_TLS_KEY_FILE
+              value: /tls/tls.key
+            {{- end }}
+          ports:
+            - name: stations
+              containerPort: 9000
+            # No Service has this port: it has no login.
+            - name: admin
+              containerPort: 9090
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: admin
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: admin
+            initialDelaySeconds: 10
+          resources:
+            {{- toYaml .Values.proxy.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            {{- if .Values.proxy.tlsSecret }}
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: config
+          secret:
+            secretName: {{ include "ocpp.name" $part }}
+        {{- with .Values.proxy.tlsSecret }}
+        - name: tls
+          secret:
+            secretName: {{ . }}
+        {{- end }}
+{{- end }}

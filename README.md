@@ -74,20 +74,36 @@ Add `-f compose.telemetry.yaml` to see the traces, metrics and logs in Grafana o
 The database and the queue keep their data in volumes. `docker compose down -v`
 deletes them.
 
+On Kubernetes, the Helm chart installs the same parts:
+
+```sh
+helm install ocpp oci://ghcr.io/evcorehq/charts/ocpp
+```
+
+[docs/install.md](docs/install.md) shows how to use your own database and
+queue, how to add [ocpp-proxy](https://github.com/evcorehq/ocpp-proxy), and how
+to use the engine for a CSMS, a test bench or an energy management system.
+
 ## Linux packages
 
 Each [release](https://github.com/evcorehq/ocpp/releases) has a `.deb` and an
 `.rpm`, for amd64 and arm64. A package holds the core and the gateway, as two
-systemd services. PostgreSQL 19 is not in it: install that first, from your
-distribution or from [postgresql.org](https://www.postgresql.org/download/).
+systemd services. Two servers are not in it, so install them first:
+
+- PostgreSQL 19, from your distribution or from
+  [postgresql.org](https://www.postgresql.org/download/).
+- Valkey or Redis, from your distribution: `valkey-server` or `redis-server` on
+  Debian and Ubuntu, `valkey` or `redis` on Red Hat.
 
 ```sh
 sudo dpkg -i ocpp_*_linux_amd64.deb   # Debian, Ubuntu
 sudo rpm -i ocpp_*_linux_amd64.rpm    # Red Hat, Rocky, Alma
 ```
 
-When PostgreSQL 19 runs on the same host, the install creates the database
-`ocpp`, makes a random API token and starts both services. The engine is then
+When both are on the same host, the install creates the database `ocpp`, makes a
+random API token and starts the services. The queue is a third service,
+`ocpp-queue`: a Valkey or Redis server for the engine only, on a Unix socket. It
+does not touch the server that your distribution runs. The engine is then
 ready. Create a station, and it can connect to `ws://<host>:9000/CP001`:
 
 ```sh
@@ -96,14 +112,14 @@ curl -X POST localhost:8080/v1/stations \
     -H "Authorization: Bearer $token" -d '{"stationId":"CP001"}'
 ```
 
-When PostgreSQL is not there yet, or is on another host, the package installs
-and the services wait. Start PostgreSQL, or set `OCPP_DATABASE_URL` in
-`/etc/ocpp/ocpp.env`. Then run `sudo ocpp-setup`.
+When one is not there yet, or is on another host, the package installs and the
+services wait. Install the missing server, or set `OCPP_DATABASE_URL` or
+`OCPP_QUEUE_URL` in `/etc/ocpp/ocpp.env`. Then run `sudo ocpp-setup`.
 
 | To | Do |
 | --- | --- |
 | Change a setting | Edit `/etc/ocpp/ocpp.env`, then `sudo systemctl restart ocpp ocpp-gateway` |
-| Read the log | `journalctl -u ocpp -u ocpp-gateway` |
+| Read the log | `journalctl -u ocpp -u ocpp-gateway -u ocpp-queue` |
 | Open the API to other hosts | Set `OCPP_API_LISTEN_ADDRESS` and the two `OCPP_API_TLS_` files. The API listens on `127.0.0.1:8080` until then |
 | Upgrade | Install the new package. It keeps the settings and the data, and restarts both services, so the stations connect again |
 | Remove | `sudo dpkg -r ocpp` or `sudo rpm -e ocpp`. The settings stay; `sudo dpkg --purge ocpp` deletes them. The database always stays |
@@ -330,7 +346,7 @@ modules:
 | [github.com/evcorehq/ocppqueue](https://github.com/evcorehq/ocppqueue) | The queue port and its drivers (ADR 0043). Its driver for Redis and Valkey brings in [go-redis](https://github.com/redis/go-redis). |
 | [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | The packages `telemetry` and `traceparent` for OpenTelemetry, which the core and the gateway share ([ADR 0037](docs/adr/0037-opentelemetry.md)). The core imports nothing else of the gateway. The `tool` line of `go.mod` pins the gateway program that the release packages hold ([ADR 0035](docs/adr/0035-linux-packages.md)). |
 | [github.com/evcorehq/ocppj-ws](https://github.com/evcorehq/ocppj-ws) | The WebSocket, used only under `examples`. |
-| [github.com/coder/websocket](https://github.com/coder/websocket) | The station in the tests of the examples, used only under `examples`. |
+| [github.com/coder/websocket](https://github.com/coder/websocket) | The simulated station in the tests of the examples and in `scripts/station`. |
 | [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |
 
 ## Migrations

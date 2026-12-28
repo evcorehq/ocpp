@@ -1,0 +1,158 @@
+# Install and connect the engine
+
+One install of this repository is a whole OCPP engine: it takes the
+connections of the stations and answers them. It needs no CSMS to start.
+
+## What an install holds
+
+```text
+                          +--------- the engine ----------+
+station --> (ocpp-proxy) --> gateway --> queue --> core --> PostgreSQL
+                          +-------------------------|-----+
+                                                    |
+                     your software: APIs (gRPC, REST, MCP) and Decider
+```
+
+| Part | Default | To leave it out or replace it |
+| --- | --- | --- |
+| Core | On | Always there |
+| [Gateway](https://github.com/evcorehq/ocpp-gateway) | On | Run it elsewhere, on the same queue |
+| Queue, Valkey | On | Give the URL of your Redis or Valkey |
+| PostgreSQL 19 | On | Give the URL of your database |
+| [ocpp-proxy](https://github.com/evcorehq/ocpp-proxy) | Off | Turn it on to share the stations with other systems |
+| CSMS | None | Connect yours to the APIs and the Decider |
+| Telemetry | Off | Give the URL of an OTLP collector |
+
+The three installs have the same parts:
+
+| Install | For | Start |
+| --- | --- | --- |
+| [Docker Compose](#docker-compose) | A laptop, a test bench, a small site | `docker compose up` |
+| [Helm chart](#helm-chart) | Kubernetes | `helm install` |
+| [Linux packages](../README.md#linux-packages) | A host with systemd | `dpkg -i` or `rpm -i`. ocpp-proxy is not in them |
+
+## Docker Compose
+
+```sh
+export OCPP_API_TOKEN="$(openssl rand -hex 32)"
+docker compose up --build --detach --wait
+```
+
+| To | Do |
+| --- | --- |
+| Use your own database or queue | Set `OCPP_DATABASE_URL` or `OCPP_QUEUE_URL` |
+| Add ocpp-proxy | Add `-f compose.yaml -f compose.proxy.yaml` |
+| Run without the gateway | Add `--scale gateway=0` to `up` |
+| Connect your CSMS | Set `OCPP_DECIDER_ADDRESS` |
+
+## Helm chart
+
+Each release puts the chart on ghcr.io, with the version of the release:
+
+```sh
+helm install ocpp oci://ghcr.io/evcorehq/charts/ocpp \
+    --set stations.service.type=LoadBalancer
+```
+
+From a clone of this repository, use `charts/ocpp` in place of the address. The
+notes after the install say how to read the API token and where the stations
+connect.
+
+[`values.yaml`](../charts/ocpp/values.yaml) describes every value. The common
+ones:
+
+| To | Set |
+| --- | --- |
+| Use your own database | `database.enabled=false`, `database.url` |
+| Use your own queue | `queue.enabled=false`, `queue.url` |
+| Give the secrets yourself | `existingSecret` |
+| Turn on `wss` | `gateway.tlsSecret`, or `proxy.tlsSecret` with ocpp-proxy |
+| Add ocpp-proxy | `proxy.enabled=true`, `proxy.systems` |
+| Run without the gateway | `gateway.enabled=false` |
+| Connect your CSMS | `core.deciderAddress` |
+| Run more instances | `core.replicas`, `gateway.replicas` |
+
+The PostgreSQL and the Valkey of the chart have one instance each and no backup.
+For production, use servers that you already operate.
+
+## Three ways to use the engine
+
+### Build a CSMS
+
+The engine speaks OCPP, and your software takes the business decisions. You
+write no OCPP:
+
+1. Serve the Decider of [ocppapi](https://github.com/evcorehq/ocppapi), and
+   set its address. The core asks it, for example, whether an idTag may charge.
+2. Create the stations with the Administration API.
+3. Send commands, such as RemoteStartTransaction, with the Command API.
+4. Follow what happens with the Events API, and read the last known state with
+   the Data API.
+
+The [reference CSMS](https://github.com/evcorehq/reference-csms) is a small
+example. `docker compose -f compose.yaml -f compose.demo.yaml up --build` runs
+it.
+
+### Run a test bench
+
+Use the default install. It has no CSMS, so the core gives the fallback answers
+of the spec: a BootNotification gets `Pending`, and each request that needs a
+business answer gets the CALLERROR `InternalError`
+([ADR 0017](adr/0017-decider-fallback-per-message.md)).
+
+1. Create the station, then point it at `ws://<host>:9000/<station id>`.
+2. Send it commands with REST, for example `Reset`.
+3. Read what it sent with the Data and Events APIs.
+
+To test a whole charge, add a CSMS that accepts the station: the reference CSMS
+of `compose.demo.yaml`, or a Decider of your own.
+
+### Connect an energy management system
+
+There are two ways, and the first is the simplest:
+
+- **Through the APIs of the engine.** The energy management system reads the
+  meter values from the Events or Data API, and limits the power with the
+  Command API, for example with SetChargingProfile. It speaks no OCPP. Use this
+  way when the engine is the one CSMS side of the stations.
+- **Through ocpp-proxy.** The stations connect to the proxy, which passes them
+  on to the main CSMS and to the other systems. Each system speaks OCPP, and
+  sends only the commands that you allow. Use this way when the energy
+  management system already speaks OCPP, or when the stations belong to a CSMS
+  that is not this engine.
+
+With the proxy, name the energy management system in a file `values.yaml` for
+Helm:
+
+```yaml
+proxy:
+  enabled: true
+  systems:
+    - name: energy
+      url: wss://energy.example.com/ocpp
+      commands: [SetChargingProfile, ClearChargingProfile]
+```
+
+or in a variable for Compose:
+
+```sh
+export OCPP_PROXY_SYSTEMS='{"systems":[{"name":"energy",
+  "url":"wss://energy.example.com/ocpp","commands":["SetChargingProfile"]}]}'
+docker compose -f compose.yaml -f compose.proxy.yaml up --build
+```
+
+This engine is then the main CSMS. For another main CSMS, set `proxy.mainUrl` to
+its address.
+
+## Check an install
+
+This command connects a simulated station. It creates the station, sends a
+BootNotification, answers a Reset and deletes the station again:
+
+```sh
+OCPP_API_TOKEN=... go run ./scripts/station \
+    -api http://localhost:8080 -stations ws://localhost:9000
+```
+
+CI runs it on the Compose file and on the Helm chart, each with and without
+ocpp-proxy.

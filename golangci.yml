@@ -81,10 +81,12 @@ linters:
         - github.com/evcorehq/ocpp21messages/*
     depguard:
       rules:
-        # The core opens no WebSocket. Only the examples have one.
+        # The core opens no WebSocket. Only the examples and the simulated
+        # station that checks an install have one.
         examples:
           files:
             - "**/examples/**"
+            - "**/scripts/station/**"
           allow:
             - $gostd
             - github.com/coder/websocket
@@ -92,6 +94,7 @@ linters:
         main:
           files:
             - "!**/examples/**"
+            - "!**/scripts/station/**"
           # Standard library first. A module from outside the standard
           # library comes in only when the plan lists it, and the README
           # names it with its reason.

@@ -1,0 +1,78 @@
+{{- if .Values.database.enabled }}
+{{- $part := dict "root" . "part" "database" }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "ocpp.name" $part }}
+  labels:
+    {{- include "ocpp.labels" $part | nindent 4 }}
+spec:
+  serviceName: {{ include "ocpp.name" $part }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "ocpp.selector" $part | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ocpp.labels" $part | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: postgresql
+          image: {{ .Values.database.image }}
+          {{- with $.Values.pullPolicy }}
+          imagePullPolicy: {{ . }}
+          {{- end }}
+          env:
+            - name: POSTGRES_DB
+              value: ocpp
+            - name: POSTGRES_USER
+              value: ocpp
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ocpp.secretName" . }}
+                  key: database-password
+          ports:
+            - name: postgresql
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: [pg_isready, -h, 127.0.0.1, -U, ocpp, -d, ocpp]
+            periodSeconds: 2
+          resources:
+            {{- toYaml .Values.database.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.database.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.database.storage }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ocpp.name" $part }}
+  labels:
+    {{- include "ocpp.labels" $part | nindent 4 }}
+spec:
+  selector:
+    {{- include "ocpp.selector" $part | nindent 4 }}
+  ports:
+    - name: postgresql
+      port: 5432
+      targetPort: postgresql
+{{- end }}

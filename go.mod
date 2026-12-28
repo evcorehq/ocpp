@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/coder/websocket v1.8.17
-	github.com/evcorehq/ocpp-gateway v0.1.1-0.20261228144833-9aa2e19f29a0
+	github.com/evcorehq/ocpp-gateway v0.1.1-0.20261228153606-c135def7af8b
 	github.com/evcorehq/ocpp16 v0.1.1-0.20261228142919-2514265d93e0
 	github.com/evcorehq/ocpp16j v1.2.0
 	github.com/evcorehq/ocpp16messages v1.3.0
@@ -17,10 +17,10 @@ require (
 	github.com/evcorehq/ocpp21j v1.1.0
 	github.com/evcorehq/ocpp21messages v1.1.0
 	github.com/evcorehq/ocpp21types v1.1.0
-	github.com/evcorehq/ocppapi v0.3.1-0.20261228144820-4532ee584bac
+	github.com/evcorehq/ocppapi v0.3.1-0.20261228153302-6e8b86666530
 	github.com/evcorehq/ocppcore v0.1.1-0.20261228150716-1d7706df2f1f
 	github.com/evcorehq/ocppj-ws v0.2.0
-	github.com/evcorehq/ocppqueue v0.0.0-20261228142237-a5f4a7a7880e
+	github.com/evcorehq/ocppqueue v0.0.0-20261228153521-e10b7fed80a6
 	github.com/evcorehq/ocppsecurity v0.1.0
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
 	github.com/golang-migrate/migrate/v4 v4.20.1

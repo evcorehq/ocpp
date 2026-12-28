@@ -1,0 +1,43 @@
+# Adds ocpp-proxy to compose.yaml. The stations connect to the proxy, which
+# passes them on to the engine and to other systems, such as an energy
+# management system:
+#
+#   export OCPP_API_TOKEN="$(openssl rand -hex 32)"
+#   docker compose -f compose.yaml -f compose.proxy.yaml up --build
+#
+#   station --> proxy:9000 --+--> gateway --> core
+#                            +--> the systems of OCPP_PROXY_SYSTEMS
+#
+# Set OCPP_PROXY_SYSTEMS to the JSON of the other systems. Its form is in
+# https://github.com/evcorehq/ocpp-proxy#several-systems
+#
+# The proxy keeps its tables, ocpp_proxy_*, in the database of the core.
+# When you set OCPP_DATABASE_URL, set OCPP_PROXY_DATABASE_URL too.
+
+services:
+  proxy:
+    build: "https://github.com/evcorehq/ocpp-proxy.git#fdabf776fa3b81f6047ab5389ee67d6e18fc2ea4"
+    environment:
+      OCPP_PROXY_MAIN_URL: "ws://gateway:9000"
+      OCPP_PROXY_DATABASE_URL: "${OCPP_PROXY_DATABASE_URL:-postgres://ocpp:ocpp@database:5432/ocpp}"
+      OCPP_PROXY_SYSTEMS_FILE: "/systems.json"
+      OCPP_PROXY_LOG_LEVEL: "${OCPP_PROXY_LOG_LEVEL:-info}"
+    configs:
+      - source: systems
+        target: /systems.json
+    depends_on:
+      core:
+        condition: service_healthy
+      gateway:
+        condition: service_started
+    ports:
+      - "9000:9000"
+    restart: unless-stopped
+
+  # Only the proxy reaches the gateway now.
+  gateway:
+    ports: !reset []
+
+configs:
+  systems:
+    content: "${OCPP_PROXY_SYSTEMS:-{\"systems\":[]}}"

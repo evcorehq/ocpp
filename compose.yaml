@@ -18,6 +18,9 @@
 # To use a database of your own, set OCPP_DATABASE_URL. To use a Redis or
 # Valkey server of your own, set OCPP_QUEUE_URL.
 #
+# compose.proxy.yaml adds ocpp-proxy, which shares the stations with other
+# systems. docs/install.md explains the parts and the setups.
+#
 # compose.telemetry.yaml adds a viewer for traces, metrics and logs. Set
 # OCPP_TELEMETRY_ENDPOINT for an OTLP/HTTP collector of your own.
 
@@ -85,7 +88,7 @@ services:
   # id keeps its place on the queue when the container is made again (ADR
   # 0028).
   gateway:
-    build: "https://github.com/evcorehq/ocpp-gateway.git#9aa2e19f29a04fd47b5758915215a60f861c3ee6"
+    build: "https://github.com/evcorehq/ocpp-gateway.git#c135def7af8b3f8436ae647046d6f4394b66ff91"
     environment:
       <<: *settings
       OCPP_GATEWAY_ID: gateway-1

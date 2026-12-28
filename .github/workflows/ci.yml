@@ -392,6 +392,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
       - name: Start the engine with the reference CSMS
         run: docker compose up --build --detach --wait
 
@@ -419,9 +425,61 @@ jobs:
           echo "gateway: ${code}"
           [[ "${code}" == 404 ]]
 
+      - name: Run a simulated station
+        run: go run ./scripts/station
+
+      # The station now reaches the gateway through ocpp-proxy.
+      - name: Run a simulated station through ocpp-proxy
+        env:
+          COMPOSE_FILE: compose.yaml:compose.demo.yaml:compose.proxy.yaml
+        run: |
+          docker compose up --build --detach --wait
+          go run ./scripts/station
+
       - name: Show the logs
         if: failure()
+        env:
+          COMPOSE_FILE: compose.yaml:compose.demo.yaml:compose.proxy.yaml
         run: docker compose logs
+
+  chart:
+    name: Helm chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Lint the chart
+        run: helm lint --strict charts/ocpp
+
+      # Compose already knows where each image comes from.
+      - name: Build the images
+        env:
+          COMPOSE_FILE: compose.yaml:compose.proxy.yaml
+          OCPP_API_TOKEN: not-used-by-the-build
+        run: docker compose build core gateway proxy
+
+      - name: Start a cluster
+        run: |
+          go install sigs.k8s.io/kind@v0.33.0
+          kind create cluster --wait 2m
+          kind load docker-image ocpp-core ocpp-gateway ocpp-proxy
+
+      - name: Run a simulated station, with and without ocpp-proxy
+        run: |
+          packaging/test/check-chart.sh --set pullPolicy=IfNotPresent \
+            --set core.image=ocpp-core,core.tag=latest \
+            --set gateway.image=ocpp-gateway,gateway.tag=latest \
+            --set proxy.image=ocpp-proxy,proxy.tag=latest
 
   required:
     name: Required checks
@@ -438,6 +496,7 @@ jobs:
       - docs
       - apidiff
       - compose
+      - chart
     steps:
       - name: Verify all checks passed
         run: |
@@ -446,7 +505,7 @@ jobs:
 
   # Repository job: GoReleaser builds the files of a release, and each Linux
   # package is installed, upgraded and removed on a clean host with systemd
-  # and PostgreSQL 19 (ADR 0035).
+  # with PostgreSQL 19 and Redis (ADR 0035).
   packages:
     name: Packages
     runs-on: ubuntu-latest

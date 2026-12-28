@@ -83,3 +83,18 @@ jobs:
           args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ github.token }}
+
+      # The chart has the version of the engine, and so do its images.
+      - name: Publish the Helm chart
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_USER: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          helm registry login ghcr.io --username "${GITHUB_USER}" \
+            --password-stdin <<<"${GITHUB_TOKEN}"
+          helm package charts/ocpp --destination "${RUNNER_TEMP}" \
+            --version "${version}" --app-version "${version}"
+          helm push "${RUNNER_TEMP}/ocpp-${version}.tgz" \
+            oci://ghcr.io/evcorehq/charts
