@@ -2,6 +2,8 @@
 
 - Status: Proposal
 - Date: 2026-12-21
+- Changed by: [0043](0043-queue-drivers.md): it changes
+  the heartbeats of section 5 and the queue semantics of section 7
 
 ## Context
 
