@@ -2,31 +2,13 @@ package command
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/evcorehq/ocpp/grpc16/internal/pbconv"
 	"github.com/evcorehq/ocpp16messages/clearchargingprofile"
 	"github.com/evcorehq/ocpp16messages/getcompositeschedule"
 	"github.com/evcorehq/ocpp16messages/setchargingprofile"
-	types "github.com/evcorehq/ocpp16types"
 	pb "github.com/evcorehq/ocppapi/ocpp16/command"
-)
-
-// chargePointConnector is the connectorId of the Charge Point as a whole.
-const chargePointConnector = 0
-
-// The rules that OCPP 1.6 gives to the Central System for a charging
-// profile, beyond the fields of one message.
-var (
-	errMaxProfileConnector = errors.New("connectorId must be 0 " +
-		"for a ChargePointMaxProfile (OCPP 1.6, section 3.13.1)")
-	errTxProfileConnector = errors.New("connectorId must be more than 0 " +
-		"for a TxProfile (OCPP 1.6, section 3.13.1)")
-	errTxProfileTransaction = errors.New("csChargingProfiles.transactionId " +
-		"is required for a TxProfile (OCPP 1.6, section 5.16)")
-	errRemoteStartTransaction = errors.New("chargingProfile.transactionId " +
-		"must not be set (OCPP 1.6, section 5.16.2)")
 )
 
 // ClearChargingProfile sends ClearChargingProfile.req (OCPP 1.6, section
@@ -171,8 +153,7 @@ func getCompositeScheduleRequest(
 }
 
 // setChargingProfileRequest builds SetChargingProfile.req (OCPP 1.6, section
-// 6.43) from its proto request, and checks the rules for its connector and
-// its transaction.
+// 6.43) from its proto request.
 func setChargingProfileRequest(
 	req *pb.SetChargingProfileRequest,
 ) (setchargingprofile.Req, error) {
@@ -194,37 +175,8 @@ func setChargingProfileRequest(
 		)
 	}
 
-	err = checkProfileTarget(connector, *profile)
-	if err != nil {
-		return setchargingprofile.Req{}, err
-	}
-
 	return setchargingprofile.NewReq(setchargingprofile.ReqFields{
 		ConnectorId:        connector,
 		CsChargingProfiles: *profile,
 	})
-}
-
-// checkProfileTarget checks the connector and the transaction of a charging
-// profile against its purpose (OCPP 1.6, sections 3.13.1 and 5.16).
-func checkProfileTarget(
-	connector types.Integer,
-	profile types.ChargingProfile,
-) error {
-	whole := connector.Value() == chargePointConnector
-	purpose := profile.ChargingProfilePurpose()
-	maxProfile := purpose ==
-		types.ChargingProfilePurposeTypeChargePointMaxProfile
-	txProfile := purpose == types.ChargingProfilePurposeTypeTxProfile
-
-	switch {
-	case maxProfile && !whole:
-		return errMaxProfileConnector
-	case txProfile && whole:
-		return errTxProfileConnector
-	case txProfile && profile.TransactionId() == nil:
-		return errTxProfileTransaction
-	default:
-		return nil
-	}
 }

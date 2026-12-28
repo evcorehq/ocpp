@@ -5,12 +5,9 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 
-	"github.com/evcorehq/ocpp/grpc201/command"
-	"github.com/evcorehq/ocpp/session201"
 	domain "github.com/evcorehq/ocpp201/events"
 	"github.com/evcorehq/ocpp201/memstore"
 	"github.com/evcorehq/ocpp201j"
@@ -18,7 +15,6 @@ import (
 	datapb "github.com/evcorehq/ocppapi/ocpp201/data"
 	eventspb "github.com/evcorehq/ocppapi/ocpp201/events"
 	"github.com/evcorehq/ocppapi/ocpp201/types"
-	"github.com/evcorehq/ocppcore"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -228,25 +224,6 @@ func TestCore201_SmartCharging(t *testing.T) {
 	}
 }
 
-// OCPP 2.0.1 allows no space in an identity, but OCPP 1.6 does (Part 4, section
-// 3.1.1).
-func TestEngines_Allow(t *testing.T) {
-	t.Parallel()
-
-	var (
-		older engine16
-		newer engine201
-	)
-
-	if newer.Allows("CS 001") || !newer.Allows(stationID) {
-		t.Error("OCPP 2.0.1 allows a wrong identity, or not a right one")
-	}
-
-	if !older.Allows("CS 001") {
-		t.Error("OCPP 1.6 does not allow an identity with a space")
-	}
-}
-
 // accept answers Accepted to the next CALL of the core, which must be action.
 func (fix fixture) accept(t *testing.T, action ocpp201j.Action) {
 	t.Helper()
@@ -305,69 +282,6 @@ func TestCore201_CommandToOfflineStation(t *testing.T) {
 	)
 	if status.Code(err) != codes.Unavailable {
 		t.Errorf("ClearCache: %v, want Unavailable", err)
-	}
-}
-
-// discardSender201 takes every frame and sends nothing.
-type discardSender201 struct{}
-
-func (discardSender201) Send(
-	context.Context, session201.Connection, []byte,
-) error {
-	return nil
-}
-
-// The Caller of the Command service maps the session's errors to the
-// service's: ErrOffline to ErrNotConnected, ErrNoAnswer to ErrNoAnswer.
-func TestCaller201_Errors(t *testing.T) {
-	t.Parallel()
-
-	runner := session201.New(session201.Config{
-		Store:    new(ocppcore.MemoryStore),
-		Sender:   discardSender201{},
-		Handle:   nil,
-		Sending:  nil,
-		Answered: nil,
-		Lock:     nil,
-		Timeout:  shortWait,
-		Now:      nil,
-	})
-	caller := caller201{
-		runner: runner, record: record201(portsOf(noRecord(), quiet())),
-	}
-
-	station, err := ocpp201j.NewChargingStationIdentity(stationID)
-	if err != nil {
-		t.Fatalf("NewChargingStationIdentity: %v", err)
-	}
-
-	messageId, err := ocpp201j.NewMessageId("clear-1")
-	if err != nil {
-		t.Fatalf("NewMessageId: %v", err)
-	}
-
-	call, err := ocpp201j.NewCall(
-		messageId, ocpp201j.ActionClearCache, json.RawMessage(`{}`),
-	)
-	if err != nil {
-		t.Fatalf("NewCall: %v", err)
-	}
-
-	_, err = caller.Call(t.Context(), station, call)
-	if !errors.Is(err, command.ErrNotConnected) {
-		t.Errorf("offline: %v, want %v", err, command.ErrNotConnected)
-	}
-
-	err = runner.Open(t.Context(), session201.Connection{
-		Identity: station, ConnectionId: connID,
-	})
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-
-	_, err = caller.Call(t.Context(), station, call)
-	if !errors.Is(err, command.ErrNoAnswer) {
-		t.Errorf("no answer: %v, want %v", err, command.ErrNoAnswer)
 	}
 }
 

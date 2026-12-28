@@ -6,13 +6,14 @@ import "github.com/evcorehq/ocpp/settings"
 
 Package settings reads the settings of the core program.
 
-The engine has a closed list of settings (docs/adr/0022). Each one changes
-infrastructure, never protocol behaviour. The core reads these environment
-variables:
+The engine has a closed list of settings ([ADR
+0022](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0022-closed-settings-list.md)).
+Each one changes infrastructure, never protocol behaviour. The core reads these
+environment variables:
 
 ```text
 OCPP_DATABASE_URL        required: PostgreSQL 19 or later
-OCPP_QUEUE_URL           keep it empty: the queue runs in PostgreSQL
+OCPP_QUEUE_URL           required: the Redis or Valkey server
 OCPP_API_LISTEN_ADDRESS  gRPC, REST and MCP for the CSMS
 OCPP_API_TOKEN           required: the secret of the CSMS for the APIs
 OCPP_API_TLS_CERT_FILE   PEM certificate chain of the APIs; empty: no TLS
@@ -35,6 +36,7 @@ program. docs/design.md holds the full table.
 ```go
 env := map[string]string{
     "OCPP_DATABASE_URL": "postgres://ocpp@localhost:5432/ocpp",
+    "OCPP_QUEUE_URL":    "redis://localhost:6379/0",
     "OCPP_API_TOKEN":    "0123456789abcdef0123456789abcdef",
     "OCPP_LOG_LEVEL":    "warn",
 }

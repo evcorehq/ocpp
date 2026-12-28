@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppgateway/traceparent"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
@@ -92,6 +92,24 @@ func (t *Telemetry) start(
 			connectionKey.String(msg.GetConnectionId()),
 			gatewayKey.String(msg.GetGatewayId()),
 			subprotocolKey.String(msg.GetSubprotocol()),
+		),
+	)
+}
+
+// startWork starts the span of work that a core instance posted, in the trace
+// of its caller.
+//
+//nolint:ireturn,spancheck // The caller ends the span.
+func (t *Telemetry) startWork(
+	ctx context.Context,
+	task work,
+) (context.Context, trace.Span) {
+	return t.tracer.Start(
+		traceparent.NewContext(ctx, task.Traceparent), "handle work",
+		trace.WithSpanKind(trace.SpanKindConsumer),
+		trace.WithAttributes(
+			operatorKey.String(task.Operator),
+			stationKey.String(task.StationID),
 		),
 	)
 }

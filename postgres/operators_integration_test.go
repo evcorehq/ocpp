@@ -13,7 +13,6 @@ import (
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
-	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	store16 "github.com/evcorehq/ocpp16/store"
 	"github.com/evcorehq/ocpp16/transaction"
@@ -22,6 +21,7 @@ import (
 	engine201 "github.com/evcorehq/ocpp201/store"
 	engine21 "github.com/evcorehq/ocpp21/store"
 	"github.com/evcorehq/ocppcore"
+	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/testkit/testdb"
 )
 
@@ -186,10 +186,10 @@ func fillOperator(t *testing.T, database *sql.DB, operatorID string) {
 	check(t, postgres.NewConnections(database, operatorID).Open(
 		ctx, conn(identity, connectionOne, gatewayOne),
 	))
-	check(t, postgres.NewSessions(database, operatorID).Save(
-		ctx, sessionAt(time.Now().UTC().Truncate(time.Microsecond)),
+	saveSession(t, postgres.NewSessions(database, operatorID),
+		sessionAt(time.Now().UTC().Truncate(time.Microsecond)),
 		messageKey(connectionOne, messageId),
-	))
+	)
 
 	charge := postgres.NewStore16(database, operatorID)
 	check(t, charge.SaveChargePoint(

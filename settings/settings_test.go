@@ -12,6 +12,7 @@ import (
 )
 
 const (
+	queueURL    = "redis://queue:6379/0"
 	databaseURL = "postgres://db/ocpp"
 	apiToken    = "0123456789abcdef0123456789abcdef"
 	certFile    = "api.pem"
@@ -31,7 +32,7 @@ func TestLoad_AllSettings(t *testing.T) {
 
 	got, err := Load(lookupFrom(map[string]string{
 		envDatabaseURL:       databaseURL,
-		envQueueURL:          "nats://queue:4222",
+		envQueueURL:          queueURL,
 		envAPIListenAddress:  ":9090",
 		envDeciderAddress:    "csms:7000",
 		envLogLevel:          "debug",
@@ -52,7 +53,7 @@ func TestLoad_AllSettings(t *testing.T) {
 
 	want := Core{
 		DatabaseURL:       databaseURL,
-		QueueURL:          "nats://queue:4222",
+		QueueURL:          queueURL,
 		APIListenAddress:  ":9090",
 		DeciderAddress:    "csms:7000",
 		TelemetryEndpoint: collector,
@@ -72,6 +73,7 @@ func TestLoad_Defaults(t *testing.T) {
 
 	got, err := Load(lookupFrom(map[string]string{
 		envDatabaseURL: " " + databaseURL + " ",
+		envQueueURL:    queueURL,
 		envAPIToken:    apiToken,
 	}))
 	if err != nil {
@@ -80,7 +82,7 @@ func TestLoad_Defaults(t *testing.T) {
 
 	want := Core{
 		DatabaseURL:       databaseURL,
-		QueueURL:          "",
+		QueueURL:          queueURL,
 		APIListenAddress:  DefaultAPIListenAddress,
 		DeciderAddress:    "",
 		TelemetryEndpoint: nil,
@@ -104,11 +106,40 @@ func TestLoad_MissingDatabaseURL(t *testing.T) {
 	}
 }
 
+// The core has one queue port, and its driver speaks to Redis and Valkey. The
+// address can hold a password, so the error does not show it.
+func TestLoad_QueueURL(t *testing.T) {
+	t.Parallel()
+
+	for address, want := range map[string]error{
+		"":                      ErrMissing,
+		"nats://queue:4222":     ErrInvalid,
+		"redis://":              ErrInvalid,
+		"redis://:pass@queue:x": ErrInvalid,
+		"rediss://queue:6379/0": nil,
+		"unix:///run/q.sock":    nil,
+		"unix://":               ErrInvalid,
+	} {
+		_, err := Load(lookupFrom(map[string]string{
+			envDatabaseURL: databaseURL, envQueueURL: address,
+			envAPIToken: apiToken,
+		}))
+		if !errors.Is(err, want) {
+			t.Errorf("Load with %q: error %v, want %v", address, err, want)
+		}
+
+		if err != nil && strings.Contains(err.Error(), "pass") {
+			t.Errorf("the error shows the password: %v", err)
+		}
+	}
+}
+
 func TestLoad_InvalidLogLevel(t *testing.T) {
 	t.Parallel()
 
 	_, err := Load(lookupFrom(map[string]string{
 		envDatabaseURL: databaseURL,
+		envQueueURL:    queueURL,
 		envAPIToken:    apiToken,
 		envLogLevel:    "verbose",
 	}))
@@ -120,7 +151,9 @@ func TestLoad_InvalidLogLevel(t *testing.T) {
 func TestLoad_MissingAPIToken(t *testing.T) {
 	t.Parallel()
 
-	_, err := Load(lookupFrom(map[string]string{envDatabaseURL: databaseURL}))
+	_, err := Load(lookupFrom(map[string]string{
+		envDatabaseURL: databaseURL, envQueueURL: queueURL,
+	}))
 	if !errors.Is(err, ErrMissing) {
 		t.Errorf("Load: error %v, want ErrMissing", err)
 	}
@@ -137,7 +170,8 @@ func TestLoad_InvalidAPIToken(t *testing.T) {
 		apiToken + "\u00e9",
 	} {
 		_, err := Load(lookupFrom(map[string]string{
-			envDatabaseURL: databaseURL, envAPIToken: token,
+			envDatabaseURL: databaseURL, envQueueURL: queueURL,
+			envAPIToken: token,
 		}))
 		if !errors.Is(err, ErrInvalid) {
 			t.Errorf("Load with %q: error %v, want ErrInvalid", token, err)
@@ -156,7 +190,8 @@ func TestLoad_TLSFilesTogether(t *testing.T) {
 
 	for _, name := range []string{envAPITLSCertFile, envAPITLSKeyFile} {
 		_, err := Load(lookupFrom(map[string]string{
-			envDatabaseURL: databaseURL, envAPIToken: apiToken, name: certFile,
+			envDatabaseURL: databaseURL, envQueueURL: queueURL,
+			envAPIToken: apiToken, name: certFile,
 		}))
 		if !errors.Is(err, ErrInvalid) {
 			t.Errorf("Load with only %s: error %v, want ErrInvalid", name, err)
@@ -172,6 +207,7 @@ func TestLoad_InvalidTelemetryEndpoint(t *testing.T) {
 	} {
 		_, err := Load(lookupFrom(map[string]string{
 			envDatabaseURL:       databaseURL,
+			envQueueURL:          queueURL,
 			envAPIToken:          apiToken,
 			envTelemetryEndpoint: endpoint,
 		}))
@@ -188,6 +224,7 @@ func TestLoad_TelemetryPayloads(t *testing.T) {
 	for _, value := range []string{"", "false"} {
 		got, err := Load(lookupFrom(map[string]string{
 			envDatabaseURL:       databaseURL,
+			envQueueURL:          queueURL,
 			envAPIToken:          apiToken,
 			envTelemetryPayloads: value,
 		}))
@@ -199,6 +236,7 @@ func TestLoad_TelemetryPayloads(t *testing.T) {
 
 	_, err := Load(lookupFrom(map[string]string{
 		envDatabaseURL:       databaseURL,
+		envQueueURL:          queueURL,
 		envAPIToken:          apiToken,
 		envTelemetryPayloads: "yes",
 	}))

@@ -5,8 +5,10 @@ import "github.com/evcorehq/ocpp/grpc201/command"
 ```
 
 Package command is the Command API of OCPP 2.0.1: [Server] implements the
-CommandService defined in [github.com/evcorehq/ocppapi/ocpp201/command] (ADR
-0014 and ADR 0015).
+CommandService defined in [github.com/evcorehq/ocppapi/ocpp201/command] ([ADR
+0014](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0014-apis-in-proto.md)
+and [ADR
+0015](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0015-command-api-per-version.md)).
 
 Each operation sends one message of the CSMS to a connected Charging Station.
 The Server checks the request against the spec, sends the CALL through the

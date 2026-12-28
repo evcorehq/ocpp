@@ -17,9 +17,9 @@ What belongs here:
 - The SQL migrations, embedded and run on start with golang-migrate
   (ADR 0031). Add each new file to the list in
   `migrations/migrations_functional_test.go`.
-- The station registry, a public package.
-- The packages that run a connection: `session16`, `session201` and
-  `session21`. They import no database.
+- The package `session`, which runs the connection of a station with the rules
+  of ocppcore. It imports no database. A rule of the spec goes in ocppcore
+  (ADR 0042).
 - The gRPC adapters of each OCPP version, under `grpc16`, `grpc201` and
   `grpc21`: the servers of the Command, Data and Events APIs, and the client of
   the Decider. They import no database.
@@ -42,8 +42,8 @@ What belongs to another piece:
   [ocpp201](https://github.com/evcorehq/ocpp201),
   [ocpp21](https://github.com/evcorehq/ocpp21). Only the gRPC
   adapters and the examples name an OCPP message here.
-- The websocket: [ocppj-ws](https://github.com/evcorehq/ocppj-ws) and
-  [ocpp-gateway](https://github.com/evcorehq/ocpp-gateway). The core opens
+- The websocket: [ocppws](https://github.com/evcorehq/ocppws) and
+  [ocppgateway](https://github.com/evcorehq/ocppgateway). The core opens
   no websocket.
 - Protos and generated API code:
   [ocppapi](https://github.com/evcorehq/ocppapi).
@@ -155,6 +155,8 @@ The `Makefile` is the same in every Go repository of the engine.
 - **Package READMEs.** `make readmes` writes the README of every package
   below the module root. Change the package comment or the example, not the
   README.
+- **Examples.** Each exported type that a caller starts from has an `Example`,
+  which runs when it needs no server.
 - **Open points.** When the plan leaves a point open that changes an API,
   stored data or a certification result, write your reading as "Proposal"
   in the ADR or pull request. Do not settle it alone.

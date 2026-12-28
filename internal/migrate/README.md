@@ -7,11 +7,12 @@ import "github.com/evcorehq/ocpp/internal/migrate"
 Only this module can import this package.
 
 Package migrate runs embedded SQL migrations on PostgreSQL with golang-migrate
-(docs/adr/0031).
+([ADR
+0031](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0031-golang-migrate.md)).
 
-The core runs the migrations of every piece it composes when it starts
-(docs/adr/0020). Each piece numbers its own files from 1, so each has its own
-version table.
+The core runs the migrations of every piece it composes when it starts ([ADR
+0020](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0020-sqlc-and-migrations.md)).
+Each piece numbers its own files from 1, so each has its own version table.
 
 ## Reference
 

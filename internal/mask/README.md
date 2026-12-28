@@ -7,7 +7,8 @@ import "github.com/evcorehq/ocpp/internal/mask"
 Only this module can import this package.
 
 Package mask writes payloads for the traces, with every password, token and key
-shown as "\*\*\*" (docs/adr/0038).
+shown as "\*\*\*" ([ADR
+0038](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0038-payloads-in-traces.md)).
 
 It fails closed. What it cannot read, it does not show: [JSON] gives only the
 size of data that is not JSON, and [Arguments] hides every argument of a query

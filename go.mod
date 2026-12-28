@@ -4,23 +4,24 @@ go 1.26.0
 
 require (
 	github.com/coder/websocket v1.8.17
-	github.com/evcorehq/ocpp-gateway v0.1.0
-	github.com/evcorehq/ocpp16 v0.1.0
+	github.com/evcorehq/ocpp16 v0.2.0
 	github.com/evcorehq/ocpp16j v1.2.0
 	github.com/evcorehq/ocpp16messages v1.3.0
 	github.com/evcorehq/ocpp16types v1.2.0
-	github.com/evcorehq/ocpp201 v0.2.0
+	github.com/evcorehq/ocpp201 v0.3.0
 	github.com/evcorehq/ocpp201j v1.2.0
 	github.com/evcorehq/ocpp201messages v1.1.0
 	github.com/evcorehq/ocpp201types v1.2.0
-	github.com/evcorehq/ocpp21 v0.1.1
+	github.com/evcorehq/ocpp21 v0.2.0
 	github.com/evcorehq/ocpp21j v1.1.0
 	github.com/evcorehq/ocpp21messages v1.1.0
 	github.com/evcorehq/ocpp21types v1.1.0
-	github.com/evcorehq/ocppapi v0.3.0
-	github.com/evcorehq/ocppcore v0.1.0
-	github.com/evcorehq/ocppj-ws v0.2.0
+	github.com/evcorehq/ocppapi v0.4.0
+	github.com/evcorehq/ocppcore v0.2.0
+	github.com/evcorehq/ocppgateway v0.2.0
+	github.com/evcorehq/ocppqueue v0.1.0
 	github.com/evcorehq/ocppsecurity v0.1.0
+	github.com/evcorehq/ocppws v0.3.0
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.35.0
@@ -72,7 +73,7 @@ require (
 	github.com/shirou/gopsutil/v4 v4.26.6 // indirect
 	github.com/sirupsen/logrus v1.9.4 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
-	github.com/testcontainers/testcontainers-go v0.45.0 // indirect
+	github.com/testcontainers/testcontainers-go v0.45.0
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.45.0 // indirect
 	github.com/tklauser/go-sysconf v0.4.0 // indirect
 	github.com/tklauser/numcpus v0.12.0 // indirect
@@ -94,6 +95,7 @@ require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.4 // indirect
+	github.com/redis/go-redis/v9 v9.24.1 // indirect
 	github.com/segmentio/asm v1.1.3 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
@@ -107,6 +109,7 @@ require (
 	go.opentelemetry.io/otel/metric/x v0.70.0 // indirect
 	go.opentelemetry.io/otel/sdk/log v1.48.0 // indirect
 	go.opentelemetry.io/proto/slim/otlp v1.11.1 // indirect
+	go.uber.org/atomic v1.12.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
@@ -115,4 +118,4 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
 )
 
-tool github.com/evcorehq/ocpp-gateway/cmd/ocpp-gateway
+tool github.com/evcorehq/ocppgateway/cmd/ocpp-gateway

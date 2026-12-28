@@ -28,7 +28,7 @@ placeholders. It overwrites existing files, so review the result with
 
 | Placeholder | What it is | Example |
 | --- | --- | --- |
-| `__REPO__` | Repository name and last element of the module path | `ocppj-ws` |
+| `__REPO__` | Repository name and last element of the module path | `ocppws` |
 | `__PACKAGE__` | Go package name of the root package | `ocppjws` |
 | `__SUMMARY__` | One sentence that starts with a verb and says what the piece is. It follows "Package `<package>`" in `doc.go` and "`<repo>`" in the README and AGENTS.md | `serves OCPP-J over WebSocket on the CSMS side.` |
 

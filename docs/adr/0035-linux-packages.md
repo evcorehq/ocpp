@@ -28,13 +28,18 @@ The packages follow these rules:
   gateway, as the systemd services `ocpp` and `ocpp-gateway`. They run as the
   system user `ocpp`.
 - **The gateway version is in `go.mod`.** A `tool` line pins the gateway
-  program. So the program and the `queue` package that the core imports always
-  have the same version.
+  program. So the program and the packages that the core imports always have
+  the same version.
+- **The queue is a service of the package, with the server of the host.** The
+  service `ocpp-queue` runs the Valkey or Redis program of the distribution for
+  the engine only, on a Unix socket that no other user can open. So the settings
+  that the queue needs (ADR 0043) never change a server that serves other
+  programs, and no password is necessary. The package recommends Valkey or Redis.
 - **PostgreSQL is not in the package, and not a dependency.** `dpkg -i` does
   not install dependencies, and the database can be on another host. The
   package only suggests it.
 - **The install does the rest.** When PostgreSQL 19 runs on the host,
-  `ocpp-setup` creates the role and the database `ocpp`, and starts both
+  `ocpp-setup` creates the role and the database `ocpp`, and starts the
   services. The local socket needs no password. Without PostgreSQL the install
   succeeds and says what to do.
 - **Safe defaults.** The install makes a random API token. The API listens on

@@ -8,8 +8,42 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.4.0] - 2026-12-28
+
+### ⚠ BREAKING CHANGES
+
+- The packages `session16`, `session201` and `session21` are gone. Use the new
+  package `session`.
+- The package `registry` is now in ocppcore: import
+  `github.com/evcorehq/ocppcore/registry` (ADR 0042).
+- `Save` of `postgres.Sessions` returns the saved session with its new
+  `Revision`, and `ocppcore.ErrConflict` when another writer saved it first.
+  Migration 0010 adds the column.
+- The core and the gateway need a queue server, Redis or Valkey, in
+  `OCPP_QUEUE_URL`. PostgreSQL carries the queue no longer (ADR 0043), and the
+  gateway no longer needs a database. Migration 0011 deletes the old queue
+  tables. Stop both programs before the upgrade, then start both.
+- The packages `queue` of ocpp-gateway are gone. `link.Hub` and `link.Server`
+  take an `ocppqueue.Queue`, the hub needs a `link.Nodes` store and the server
+  a `link.Replies`. `Hub.Run` reports a `link.Failure`. `link.Server.Lock` is
+  now `link.Server.Post`.
+
 ### Features
 
+- Add a Helm chart, `charts/ocpp`, with the core, the gateway, Valkey,
+  PostgreSQL and, as an option, ocpp-proxy. Each release puts it on
+  `oci://ghcr.io/evcorehq/charts/ocpp`.
+- Add `compose.proxy.yaml`, which puts ocpp-proxy between the stations and the
+  engine.
+- Add `docs/install.md`: the parts of an install, and how a CSMS, a test bench
+  or an energy management system uses the engine.
+- The Linux packages run a Valkey or Redis server for the engine as the service
+  `ocpp-queue`, on a Unix socket. An upgrade adds `OCPP_QUEUE_URL` to the
+  settings. Install Valkey or Redis before the upgrade. `OCPP_QUEUE_URL` also
+  takes a `unix://` address.
+- Add the package `session`, which runs the OCPP-J sessions of the stations for
+  every OCPP version, with the rules of the package `engine` of ocppcore
+  (ADR 0042). It imports no database.
 - Add the gRPC adapters of each OCPP version under `grpc16`, `grpc201` and
   `grpc21`, with the packages `command`, `data`, `events` and `decider`. They
   come from the packages `grpc` of ocpp16, ocpp201 and ocpp21 without a change
@@ -17,11 +51,28 @@ with the section names of Conventional Changelog. The project follows
 - `examples/csms16` and `examples/csms201`: a whole CSMS in one process, without
   a database. They come from ocpp16 and ocpp201.
 
+### Bug Fixes
+
+- A command for a station that is connected with another OCPP version than the
+  one of the API fails at once with Unavailable. It was sent, and the station
+  could not read it.
+- A fault in a frame that got its answer is logged, and the queue does not
+  deliver the frame again.
+- A command gets its answer when another core instance than the one with the
+  request takes the frame of the station. It got no answer.
+
+### Build System
+
+- The core uses `github.com/evcorehq/ocppgateway` and
+  `github.com/evcorehq/ocppws`, the new names of `ocpp-gateway` and `ocppj-ws`.
+  The program, the image and the service keep the name `ocpp-gateway`.
+
 ### Documentation
 
 - Each package has a README with its overview, its examples if it has any, and an
   index. `make readmes` writes them from the Go doc comments, and CI checks
   them. The repository template has the same.
+- More examples run in the documentation.
 - Package `postgres` tells how to open the stores and names those of OCPP 2.0.1
   and 2.1. Package `postgres/gen` has a package comment.
 

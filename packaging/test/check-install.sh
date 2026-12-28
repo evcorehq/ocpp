@@ -31,7 +31,7 @@ step() { echo "--- $*"; }
 
 fail() {
   echo "FAILED: $*" >&2
-  journalctl --no-pager -n 40 -u ocpp -u ocpp-gateway >&2 || true
+  journalctl --no-pager -n 40 -u ocpp-queue -u ocpp -u ocpp-gateway >&2 || true
   exit 1
 }
 
@@ -55,6 +55,7 @@ station() {
 }
 
 services_run() {
+  systemctl is-active --quiet ocpp-queue.service || fail "the queue does not run"
   systemctl is-active --quiet ocpp.service || fail "the core does not run"
   systemctl is-active --quiet ocpp-gateway.service \
     || fail "the gateway does not run"
@@ -67,8 +68,14 @@ output="$(install_package 2>&1)" || fail "install: ${output}"
   || fail "the install does not say that PostgreSQL is missing: ${output}"
 systemctl is-active --quiet ocpp.service && fail "the core runs"
 
-step "ocpp-setup after PostgreSQL starts"
+step "ocpp-setup without a queue server, then with all it needs"
 systemctl start "${postgresql}"
+server="$(command -v redis-server)"
+mv "${server}" /root/redis-server
+output="$(ocpp-setup 2>&1)" && fail "ocpp-setup works without a queue server"
+[[ "${output}" == *"no Valkey or Redis on this host"* ]] \
+  || fail "ocpp-setup does not say that the queue server is missing: ${output}"
+mv /root/redis-server "${server}"
 ocpp-setup
 services_run
 
@@ -93,8 +100,19 @@ curl --silent --max-time 3 "http://${address}:8080/" >/dev/null \
   && fail "the API answers on ${address}, not only on this host"
 
 pid="$(systemctl show --property MainPID --value ocpp-gateway.service)"
-grep -qz '^OCPP_API_TOKEN=' "/proc/${pid}/environ" \
-  && fail "the gateway has the API token"
+grep -qzE '^OCPP_(API_TOKEN|DATABASE_URL)=' "/proc/${pid}/environ" \
+  && fail "the gateway has the API token or the database"
+
+runuser -u nobody -- test -S /run/ocpp-queue/queue.sock \
+  && fail "another user can reach the queue"
+
+step "upgrade from a version without a queue server"
+systemctl disable --quiet --now ocpp-queue.service
+sed -i '/^OCPP_QUEUE_URL=/d' "${settings}"
+upgrade_package
+services_run
+equal "mode of the settings" "$(stat -c '%a %U %G' "${settings}")" "640 root ocpp"
+equal "a known station" "$(station CP001)" 101
 
 step "upgrade"
 before="$(token)"
@@ -106,7 +124,7 @@ equal "the token after an upgrade" "$(token)" "${before}"
   || fail "the upgrade did not restart the core"
 
 step "restart"
-systemctl is-enabled --quiet ocpp.service ocpp-gateway.service \
+systemctl is-enabled --quiet ocpp-queue.service ocpp.service ocpp-gateway.service \
   || fail "the services do not start with the host"
 
 step "remove"

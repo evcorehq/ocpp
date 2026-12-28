@@ -17,14 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
-	"github.com/evcorehq/ocpp-gateway/queue/memory"
 	"github.com/evcorehq/ocpp/apiserver"
-	"github.com/evcorehq/ocpp/grpc16/command"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/operator"
-	"github.com/evcorehq/ocpp/registry"
-	"github.com/evcorehq/ocpp/session16"
 	"github.com/evcorehq/ocpp/settings"
 	domain "github.com/evcorehq/ocpp16/events"
 	"github.com/evcorehq/ocpp16/memstore"
@@ -35,13 +30,15 @@ import (
 	datapb "github.com/evcorehq/ocppapi/ocpp16/data"
 	eventspb "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppcore"
+	"github.com/evcorehq/ocppcore/registry"
+	"github.com/evcorehq/ocppqueue"
+	"github.com/evcorehq/ocppqueue/memory"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -72,7 +69,7 @@ const (
 // fixture runs a composed core on the in-memory queue, with the Command
 // service on a loopback port, and plays the gateway node.
 type fixture struct {
-	gateway *memory.Gateway
+	gateway testNode
 	command commandpb.CommandServiceClient
 	admin   adminpb.AdministrationServiceClient
 	data    datapb.DataServiceClient
@@ -105,17 +102,18 @@ func (memoryStore16) After(
 
 // newMemoryCore composes a core whose stores live in memory, and which records
 // nothing.
-func newMemoryCore(end queue.Core) *core {
-	return newCore(memoryConfig(end))
+func newMemoryCore(queue ocppqueue.Queue) *core {
+	return newCore(memoryConfig(queue))
 }
 
 // memoryConfig returns the config of a core whose stores live in memory.
-func memoryConfig(end queue.Core) coreConfig {
+func memoryConfig(queue ocppqueue.Queue) coreConfig {
 	return coreConfig{
-		Queue:     end,
+		Queue:     queue,
+		Nodes:     new(link.MemoryNodes),
 		Operators: operator.NewMemory(),
 		OnNode: func(context.Context, string) ([]string, error) {
-			return []string{queue.DefaultOperator}, nil
+			return []string{gateway.DefaultOperator}, nil
 		},
 		Stores: memoryStores,
 		Dial:   noDecider,
@@ -176,12 +174,7 @@ func newRecordedFixture(
 
 	broker := memory.NewBroker()
 
-	node, err := broker.Gateway(gatewayID)
-	if err != nil {
-		t.Fatalf("Gateway: %v", err)
-	}
-
-	config := memoryConfig(broker.Core())
+	config := memoryConfig(broker.Open())
 	config.Record, config.Logger = record, logger
 	composed := newCore(config)
 
@@ -210,7 +203,7 @@ func newRecordedFixture(
 	t.Cleanup(func() { _ = conn.Close() })
 
 	return fixture{
-		gateway: node,
+		gateway: testNode{queue: broker.Open(), id: gatewayID},
 		command: commandpb.NewCommandServiceClient(conn),
 		admin:   adminpb.NewAdministrationServiceClient(conn),
 		data:    datapb.NewDataServiceClient(conn),
@@ -250,27 +243,9 @@ func (fix fixture) envelope() *gateway.GatewayMessage {
 		StationId:    stationID,
 		ConnectionId: connID,
 		GatewayId:    gatewayID,
+		BootId:       nodeBoot,
 		Subprotocol:  fix.version,
 		Body:         nil,
-	}
-}
-
-// publish sends msg from the gateway node to the core.
-func (fix fixture) publish(t *testing.T, msg *gateway.GatewayMessage) {
-	t.Helper()
-
-	body, err := proto.Marshal(msg)
-	if err != nil {
-		t.Fatalf("Marshal: %v", err)
-	}
-
-	err = fix.gateway.Publish(context.Background(), queue.Message{
-		StationID: queue.StationID(msg.GetOperatorSlug(), stationID),
-		Node:      gatewayID,
-		Body:      body,
-	})
-	if err != nil {
-		t.Fatalf("Publish: %v", err)
 	}
 }
 
@@ -303,9 +278,9 @@ func (fix fixture) dial(
 			Authorization:      authorization,
 		},
 	}
-	fix.publish(t, msg)
+	fix.gateway.publish(t, msg)
 
-	return fix.receive(t).GetConnectResult()
+	return fix.gateway.receive(t).GetConnectResult()
 }
 
 func (fix fixture) frame(t *testing.T, data string) {
@@ -313,43 +288,20 @@ func (fix fixture) frame(t *testing.T, data string) {
 
 	msg := fix.envelope()
 	msg.Body = &gateway.GatewayMessage_Frame{
-		Frame: &gateway.Frame{Data: []byte(data), ReceivedAt: nil},
+		Frame: &gateway.Frame{
+			Data:       []byte(data),
+			ReceivedAt: nil,
+			Number:     noMessage,
+		},
 	}
-	fix.publish(t, msg)
-}
-
-// receive takes the next message of the core to the gateway node.
-func (fix fixture) receive(t *testing.T) *gateway.CoreMessage {
-	t.Helper()
-
-	ctx, cancel := context.WithTimeout(context.Background(), waitTimeout)
-	defer cancel()
-
-	delivery, err := fix.gateway.Receive(ctx)
-	if err != nil {
-		t.Fatalf("Receive: %v", err)
-	}
-
-	msg := new(gateway.CoreMessage)
-
-	err = proto.Unmarshal(delivery.Message().Body, msg)
-	if err != nil {
-		t.Fatalf("Unmarshal: %v", err)
-	}
-
-	err = delivery.Ack(ctx)
-	if err != nil {
-		t.Fatalf("Ack: %v", err)
-	}
-
-	return msg
+	fix.gateway.publish(t, msg)
 }
 
 // sent returns the frame of the next Send of the core.
 func (fix fixture) sent(t *testing.T) string {
 	t.Helper()
 
-	msg := fix.receive(t)
+	msg := fix.gateway.receive(t)
 	if msg.GetSend() == nil {
 		t.Fatalf("got %v, want a Send", msg)
 	}
@@ -533,13 +485,17 @@ func TestCore_CommandToOfflineStation(t *testing.T) {
 		t.Errorf("Reset: %v, want Unavailable", err)
 	}
 
-	backlog, err := fix.gateway.Backlog(ctx, stationID)
-	if err != nil {
-		t.Fatalf("Backlog: %v", err)
-	}
+	// The station that connects later gets no old command.
+	fix.connect(t)
 
-	if backlog.Messages != noMessage {
-		t.Errorf("backlog %v, want nothing kept for the station", backlog)
+	quietCtx, stop := context.WithTimeout(context.Background(), shortWait)
+	defer stop()
+
+	_, err = fix.gateway.queue.Receive(
+		quietCtx, gateway.NodeDestination(gatewayID, nodeBoot),
+	)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Receive: %v, want nothing kept for the station", err)
 	}
 }
 
@@ -698,7 +654,7 @@ func TestCore_DeletesStation(t *testing.T) {
 		t.Fatalf("DeleteStation: %v", err)
 	}
 
-	got := fix.receive(t)
+	got := fix.gateway.receive(t)
 	if got.GetClose() == nil {
 		t.Errorf("got %v, want a Close", got)
 	}
@@ -739,7 +695,7 @@ func TestServe_StopsAtOnce(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 
-		composed := newMemoryCore(memory.NewBroker().Core())
+		composed := newMemoryCore(memory.NewBroker().Open())
 
 		err := serve(ctx, composed, settings.Core{
 			DatabaseURL:       "",
@@ -756,61 +712,6 @@ func TestServe_StopsAtOnce(t *testing.T) {
 		if err != nil {
 			t.Fatalf("serve: %v", err)
 		}
-	}
-}
-
-// discardSender takes every frame and sends nothing.
-type discardSender struct{}
-
-func (discardSender) Send(context.Context, session16.Connection, []byte) error {
-	return nil
-}
-
-// The Caller of the Command service maps the session's errors to the
-// service's: ErrOffline to ErrNotConnected, ErrNoAnswer to ErrNoAnswer.
-func TestCaller16_Errors(t *testing.T) {
-	t.Parallel()
-
-	runner := session16.New(session16.Config{
-		Store:    new(ocppcore.MemoryStore),
-		Sender:   discardSender{},
-		Handle:   nil,
-		Answered: nil,
-		Lock:     nil,
-		Timeout:  shortWait,
-		Now:      nil,
-	})
-	caller := caller16{
-		sender: runner, record: record16(portsOf(noRecord(), quiet())),
-	}
-
-	uniqueId, err := ocpp16j.NewUniqueId("reset-1")
-	if err != nil {
-		t.Fatalf("NewUniqueId: %v", err)
-	}
-
-	call, err := ocpp16j.NewCall(
-		uniqueId, ocpp16j.ActionReset, json.RawMessage(`{"type":"Hard"}`),
-	)
-	if err != nil {
-		t.Fatalf("NewCall: %v", err)
-	}
-
-	_, err = caller.Call(context.Background(), stationID, call)
-	if !errors.Is(err, command.ErrNotConnected) {
-		t.Errorf("offline: %v, want %v", err, command.ErrNotConnected)
-	}
-
-	err = runner.Open(context.Background(), session16.Connection{
-		Identity: stationID, ConnectionId: connID,
-	})
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-
-	_, err = caller.Call(context.Background(), stationID, call)
-	if !errors.Is(err, command.ErrNoAnswer) {
-		t.Errorf("no answer: %v, want %v", err, command.ErrNoAnswer)
 	}
 }
 
@@ -836,7 +737,7 @@ func TestServe_TLSFileMissing(t *testing.T) {
 	config.APITLSKeyFile = missing
 
 	err := serve(
-		t.Context(), newMemoryCore(memory.NewBroker().Core()), *config,
+		t.Context(), newMemoryCore(memory.NewBroker().Open()), *config,
 		slog.New(slog.DiscardHandler),
 	)
 	if !errors.Is(err, os.ErrNotExist) {

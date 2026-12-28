@@ -6,14 +6,14 @@ import (
 	"fmt"
 
 	"github.com/evcorehq/ocpp/grpc201/events"
-	"github.com/evcorehq/ocpp/session201"
 	domain "github.com/evcorehq/ocpp201/events"
 	pb "github.com/evcorehq/ocppapi/ocpp201/events"
+	"github.com/evcorehq/ocppcore/engine"
 )
 
-// EventLog201 is the [events.Log] of the OCPP 2.0.1 Events API on the table
-// event, which [Store201] writes. Build it with [NewEventLog201]. It is safe
-// for concurrent use.
+// EventLog201 is the [github.com/evcorehq/ocpp/grpc201/events.Log] of the OCPP
+// 2.0.1 Events API on the table event, which [Store201] writes. Build it with
+// [NewEventLog201]. It is safe for concurrent use.
 //
 // The engine keeps every event for ever. The events of a deleted station stay
 // too, without its personal data (docs/adr/0033).
@@ -28,7 +28,7 @@ var _ events.Log = (*EventLog201)(nil)
 func NewEventLog201(database *sql.DB, operatorID string) *EventLog201 {
 	return &EventLog201{log: &eventLog[*pb.Event]{
 		scope:        scope{database: database, operatorID: operatorID},
-		subprotocol:  session201.Subprotocol,
+		subprotocol:  engine.OCPP201,
 		errInvalidId: events.ErrInvalidEventId,
 		newEvent: func(eventId string) *pb.Event {
 			event := new(pb.Event)
@@ -39,7 +39,7 @@ func NewEventLog201(database *sql.DB, operatorID string) *EventLog201 {
 	}}
 }
 
-// After implements [events.Log].
+// After implements [github.com/evcorehq/ocpp/grpc201/events.Log].
 func (l *EventLog201) After(
 	ctx context.Context,
 	eventId string,
@@ -78,7 +78,7 @@ func encodeEvent201(record domain.Record) (storedEvent, error) {
 
 	return storedEvent{
 		identity:    event.GetStationId(),
-		subprotocol: session201.Subprotocol,
+		subprotocol: engine.OCPP201,
 		name:        record.Event.EventName(),
 		payload:     payload,
 	}, nil

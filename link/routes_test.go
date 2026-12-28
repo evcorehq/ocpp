@@ -27,6 +27,7 @@ func routeConnOf(connID string) Conn {
 		StationID:    routeStation,
 		ConnectionID: connID,
 		GatewayID:    routeGateway,
+		BootID:       otherConn,
 		Subprotocol:  routeProtocol,
 	}
 }

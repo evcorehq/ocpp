@@ -51,20 +51,20 @@ with one job named in the spec's words.
 
 | Piece                 | Repository                                                                | Job                                                                                                                                                   | Depends on                                         |
 | --------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| OCPP-J session        | [evcorehq/ocppcore](https://github.com/evcorehq/ocppcore)                 | Session mechanics of OCPP-J: pending CALLs, timeouts, queues, SEND and CALLRESULTERROR. It knows no message name.                                     | The standard library                               |
-| OCPP-J over WebSocket | [evcorehq/ocppj-ws](https://github.com/evcorehq/ocppj-ws)                 | Only the transport layer: serves the WebSocket, reads the station identity, moves text frames                                                         | A websocket library                                |
+| OCPP-J session        | [evcorehq/ocppcore](https://github.com/evcorehq/ocppcore)                 | The OCPP rules of every version, without a database: the session of OCPP-J, the credentials, the station registry and the store ports                  | The three version engines, ocppsecurity            |
+| OCPP-J over WebSocket | [evcorehq/ocppws](https://github.com/evcorehq/ocppws)                 | Only the transport layer: serves the WebSocket, reads the station identity, moves text frames                                                         | A websocket library                                |
 | OCPP security         | evcorehq/ocppsecurity (M2)                                                | Security profiles 1 to 3: TLS policies, basic authentication, certificate identity                                                                    | The standard library                               |
 | API contracts         | [evcorehq/ocppapi](https://github.com/evcorehq/ocppapi)                   | Protos and generated Go: Administration API; Command, Events, Data and Decider APIs of each version; gateway contract                                 | gRPC and protobuf                                  |
-| OCPP-J gateway        | [evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway)         | The program that holds the station sockets and moves raw text                                                                                         | ocppj-ws, ocppapi; ocppsecurity from M2            |
-| OCPP 1.6 engine       | [evcorehq/ocpp16](https://github.com/evcorehq/ocpp16)                     | The CSMS side of OCPP 1.6 as an embeddable library                                                                                                    | ocppcore; ocpp16types, ocpp16messages, ocpp16j     |
-| OCPP 2.0.1 engine     | [evcorehq/ocpp201](https://github.com/evcorehq/ocpp201)                   | The same for OCPP 2.0.1                                                                                                                               | ocppcore; ocpp201types, ocpp201messages, ocpp201j  |
-| OCPP 2.1 engine       | [evcorehq/ocpp21](https://github.com/evcorehq/ocpp21)                     | The same for OCPP 2.1                                                                                                                                 | ocppcore; ocpp21types, ocpp21messages, ocpp21j     |
-| The core              | [evcorehq/ocpp](https://github.com/evcorehq/ocpp) (this repository)       | The binary, the settings, the sessions of the connections, the station registry, the gateway contract server, the Administration API server and the migrations | Every piece above, except ocppj-ws and the gateway |
+| OCPP-J gateway        | [evcorehq/ocppgateway](https://github.com/evcorehq/ocppgateway)         | The program that holds the station sockets and moves raw text                                                                                         | ocppws, ocppapi; ocppsecurity from M2            |
+| OCPP 1.6 engine       | [evcorehq/ocpp16](https://github.com/evcorehq/ocpp16)                     | The CSMS side of OCPP 1.6 as an embeddable library                                                                                                    | ocpp16types, ocpp16messages, ocpp16j               |
+| OCPP 2.0.1 engine     | [evcorehq/ocpp201](https://github.com/evcorehq/ocpp201)                   | The same for OCPP 2.0.1                                                                                                                               | ocpp201types, ocpp201messages, ocpp201j            |
+| OCPP 2.1 engine       | [evcorehq/ocpp21](https://github.com/evcorehq/ocpp21)                     | The same for OCPP 2.1                                                                                                                                 | ocpp21types, ocpp21messages, ocpp21j               |
+| The core              | [evcorehq/ocpp](https://github.com/evcorehq/ocpp) (this repository)       | The binary, the settings, the sessions of the connections, the PostgreSQL stores, the gateway contract server, the Administration API server and the migrations | Every piece above, except ocppws and the gateway |
 | Reference CSMS        | [evcorehq/reference-csms](https://github.com/evcorehq/reference-csms)     | A small CSMS on top of the engine: Decider with a token table, token API, operator commands                                                           | ocppapi only                                       |
 | Conformance kit       | [evcorehq/ocpp-conformance](https://github.com/evcorehq/ocpp-conformance) | The test rig, control adapters, recorded CitrineOS results, certification map, discrepancy log, draft PICS                                            | Octane, CitrineOS-Server                           |
 
 A part that shares the dependencies and the release rhythm of its repository
-stays there as a public, documented package. The station registry in this
+stays there as a public, documented package. The package `session` in this
 repository and the device model in ocpp201 are examples.
 
 ### Imports run one way
@@ -82,7 +82,7 @@ flowchart BT
   ocpp21 --> core
   ocppapi --> core
   ocppcore --> core
-  ocppjws["ocppj-ws"] --> gateway["ocpp-gateway"]
+  ocppjws["ocppws"] --> gateway["ocpp-gateway"]
   ocppapi --> gateway
   ocppapi --> csms["reference-csms"]
 ```
@@ -95,9 +95,9 @@ commit.
 
 | Piece            | Never does                                                                                                                                    |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| ocppj-ws         | Parse an OCPP-J message, track a CALL, pick a version, decide whether a station may connect ([ADR 0008](adr/0008-ocppj-ws-transport-only.md)) |
+| ocppws         | Parse an OCPP-J message, track a CALL, pick a version, decide whether a station may connect ([ADR 0008](adr/0008-ocppj-ws-transport-only.md)) |
 | ocpp-gateway     | Understand OCPP. It moves raw text only ([ADR 0010](adr/0010-pure-go-core-replaceable-transport.md)).                                         |
-| ocppcore         | Know a message name ([ADR 0007](adr/0007-ocppcore-session-mechanics.md))                                                                      |
+| ocppcore         | Know a database, a queue, gRPC or a websocket ([ADR 0042](adr/0042-spec-rules-in-ocppcore.md))                                                |
 | A version engine | Know SQL, gRPC, a queue or a websocket inside its domain packages                                                                             |
 | The core         | Know a message name. It picks the version engine by the websocket subprotocol and passes raw frames.                                          |
 
@@ -108,26 +108,27 @@ so there is one code path ([ADR 0009](adr/0009-gateway-apart-from-core.md)).
 
 |                  | Gateway                               | Core                                                           |
 | ---------------- | ------------------------------------- | -------------------------------------------------------------- |
-| Repository       | evcorehq/ocpp-gateway                 | evcorehq/ocpp                                                  |
-| Holds            | The station sockets, through ocppj-ws | The OCPP sessions, the version engines, the store and the APIs |
+| Repository       | evcorehq/ocppgateway                 | evcorehq/ocpp                                                  |
+| Holds            | The station sockets, through ocppws | The OCPP sessions, the version engines, the store and the APIs |
 | Understands OCPP | No                                    | Yes                                                            |
 | When it restarts | Its stations reconnect                | The stations keep their sockets                                |
 
 ```mermaid
 flowchart LR
   station["Charging station"] -- "OCPP-J over WebSocket" --> gateway["ocpp-gateway"]
-  gateway -- "gateway contract over the queue port" --> core["ocpp (core)"]
+  gateway <-- "gateway contract" --> queue[["Queue: Redis or Valkey"]]
+  queue <--> core["ocpp (core)"]
   core -- "Decider (gRPC)" --> csms["CSMS"]
   csms -- "Command, Data, Administration APIs" --> core
   core -- "Events API" --> csms
   core --- db[("PostgreSQL 19")]
-  gateway --- db
 ```
 
 ### The gateway contract
 
 The gateway and the core speak the gateway contract of the 2026-12-01 design. It
-has six messages, keyed by operator and station id. The protos live in ocppapi.
+has eight messages. All but the heartbeat are keyed by operator and station id.
+The protos live in ocppapi.
 
 | Message       | From    | Meaning                                                                                                                                           |
 | ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -137,22 +138,28 @@ has six messages, keyed by operator and station id. The protos live in ocppapi.
 | Send          | Core    | A text frame for the station.                                                                                                                     |
 | Closed        | Gateway | The socket closed, with the reason.                                                                                                               |
 | Close         | Core    | Close the socket.                                                                                                                                 |
+| FrameHandled  | Core    | The core is done with the frame that has this number.                                                                                             |
+| NodeHeartbeat | Gateway | The gateway node runs. It sends one every 10 seconds.                                                                                             |
 
 ### The queue port
 
-The contract travels over a queue port, keyed by operator and station id
-([ADR 0011](adr/0011-gateway-contract-over-queue.md)). PostgreSQL is the default
-backend, so a small install needs nothing more. NATS JetStream or Kafka come in
-through the Queue URL setting.
+The contract travels over a queue port, in the repository
+[ocppqueue](https://github.com/evcorehq/ocppqueue), with one driver for each
+queue server ([ADR 0043](adr/0043-queue-drivers.md)). The first driver is for
+Redis and Valkey. NATS and RabbitMQ can follow. The Queue URL setting selects
+the server, and the gateway needs no database.
 
-Each backend gives order per station, one consumer per station at a time, at
-least once delivery with dedupe, a backlog count per station and node
-heartbeats: an advisory lock per station in PostgreSQL, a subject per
-station in NATS, a partition key in Kafka
-([ADR 0030](adr/0030-gateway-link-recovery-and-contract.md) section 7).
-Proposal: the port and its in-memory and PostgreSQL backends live in packages
-`queue`, `queue/memory` and `queue/postgres` of evcorehq/ocpp-gateway, and the
-core imports them.
+A driver has four operations: publish, receive, ack and release. It keeps the
+messages of a station in order, hands out one of them at a time, and delivers at
+least once. The rest is work of the two programs:
+
+- **Commands.** A command goes on the queue with the key of its station. So it
+  never overtakes the answer to a CALL that the core still handles. Any core
+  instance takes it, and the answer goes back to the instance that waits.
+- **Gateway nodes.** A node sends heartbeats, and the core keeps the last one in
+  its database.
+- **Frames that wait.** The gateway numbers the frames of a socket. The core
+  confirms each one, so the gateway knows how many wait, and for how long.
 
 Every GatewayMessage carries the slug of the operator, the station id, the
 connection id, the gateway node id and the agreed subprotocol. So a core that
@@ -362,15 +369,17 @@ operator, and each store works for one operator.
 | `transaction_event`       | The Updated events of each OCPP 2.0.1 and 2.1 transaction              |
 | `device_variable`         | The device model that each OCPP 2.0.1 and 2.1 station reported         |
 | `event`                   | The outbox: the events of the Events API, in order                     |
+| `gateway_node`            | The last heartbeat of each gateway node                                |
 
 ### Station credentials
 
 The core keeps the password of a station only as a salted PBKDF2 hash. A new
 password is in clear text in two places, each for a short time:
 
-- `queue_message`, in the Connect message of the station and in the
+- The queue, in the Connect message of the station and in the
   ChangeConfiguration.req or SetVariablesRequest that carries it, until the
-  message is handled.
+  message is handled. The queue server writes it to its disk, so protect the
+  server and its files like the database.
 - `station_session`, in the same request, until the station answers or its
   connection ends.
 
@@ -392,8 +401,8 @@ program reads its settings from these environment variables.
 
 | Setting                              | Environment variable          | Program | Required | Purpose                                                                                                                     |
 | ------------------------------------ | ----------------------------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Database URL                         | `OCPP_DATABASE_URL`           | Both    | Yes      | PostgreSQL 19 or later. Migrations run on start. It also carries the queue unless a queue URL is set.                       |
-| Queue URL                            | `OCPP_QUEUE_URL`              | Both    | No       | NATS JetStream or Kafka for the link between gateway and core, and for events. Empty: the queue runs in PostgreSQL.         |
+| Database URL                         | `OCPP_DATABASE_URL`           | Core    | Yes      | PostgreSQL 19 or later. Migrations run on start.                                                                            |
+| Queue URL                            | `OCPP_QUEUE_URL`              | Both    | Yes      | Redis or Valkey: `redis://`, `rediss://` (TLS) or `unix://` (a Unix socket). Both programs use the same server.             |
 | API listener address                 | `OCPP_API_LISTEN_ADDRESS`     | Core    | No       | gRPC, REST and MCP for the CSMS. Default: `:8080`.                                                                          |
 | API token                            | `OCPP_API_TOKEN`              | Core    | Yes      | The secret that the CSMS sends with each request to the API. At least 32 visible ASCII characters.                          |
 | API certificate                      | `OCPP_API_TLS_CERT_FILE`      | Core    | No       | With the key, turns on TLS for the API. Empty: no TLS, and a warning in the log.                                            |
@@ -452,10 +461,10 @@ Both programs track everything they do with OpenTelemetry
 | AI           | AGENTS.md in every repository; MCP server on the API address; no AI reasoning inside the engine | [0024](adr/0024-ai-first.md)                           |
 
 Allowed modules outside the standard library: github.com/coder/websocket in
-ocppj-ws; gRPC and protobuf; grpc-gateway; pgx behind database/sql;
+ocppws; gRPC and protobuf; grpc-gateway; pgx behind database/sql;
 golang-migrate; golang.org/x/text for the slug of an operator; OpenTelemetry
-([ADR 0037](adr/0037-opentelemetry.md)); a NATS or Kafka client only inside its
-own queue adapter package; testcontainers-go in test files only, through
+([ADR 0037](adr/0037-opentelemetry.md)); ocppqueue, which has the client of each
+queue server; testcontainers-go in test files only, for PostgreSQL through
 evcorehq/testkit ([ADR 0029](adr/0029-testcontainers-for-integration-tests.md)).
 Logging is log/slog. Tests use `testing` only, plus `testdb` for integration
 tests. sqlc and buf are build tools, not dependencies.

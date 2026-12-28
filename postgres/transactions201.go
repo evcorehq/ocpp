@@ -8,19 +8,19 @@ import (
 	"fmt"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
-	"github.com/evcorehq/ocpp/session201"
 	"github.com/evcorehq/ocpp201/events"
 	"github.com/evcorehq/ocpp201/store"
 	"github.com/evcorehq/ocpp201/transaction"
 	"github.com/evcorehq/ocpp201j"
 	"github.com/evcorehq/ocpp201messages/transactionevent"
 	types "github.com/evcorehq/ocpp201types"
+	"github.com/evcorehq/ocppcore/engine"
 )
 
 // newestTransaction is the position that sets no bound.
 const newestTransaction = 0
 
-// SaveTransactionEvent implements [store.Store].
+// SaveTransactionEvent implements [github.com/evcorehq/ocpp201/store.Store].
 func (s *Store201) SaveTransactionEvent(
 	ctx context.Context,
 	station ocpp201j.ChargingStationIdentity,
@@ -35,7 +35,7 @@ func (s *Store201) SaveTransactionEvent(
 	row := gen.PutTransactionEventsParams{
 		OperatorID:    s.operatorID,
 		Identity:      station.Value(),
-		Subprotocol:   session201.Subprotocol,
+		Subprotocol:   engine.OCPP201,
 		TransactionID: event.TransactionInfo().TransactionId().Value(),
 		StartRequest:  json.RawMessage(noMessage),
 		StopRequest:   json.RawMessage(noMessage),
@@ -150,7 +150,7 @@ func (s *Store201) Transactions(
 		ctx, gen.ListNewestTransactionsParams{
 			OperatorID:  queries.operatorID,
 			Identity:    station.Value(),
-			Subprotocol: session201.Subprotocol,
+			Subprotocol: engine.OCPP201,
 			Before:      bound,
 			MaxCount:    int32(limit), //nolint:gosec // a page size
 		},
@@ -180,7 +180,7 @@ func getTransaction201(
 	row, err := queries.GetTransaction(ctx, gen.GetTransactionParams{
 		OperatorID:    queries.operatorID,
 		Identity:      station.Value(),
-		Subprotocol:   session201.Subprotocol,
+		Subprotocol:   engine.OCPP201,
 		TransactionID: transactionId.Value(),
 	})
 	if errors.Is(err, sql.ErrNoRows) {

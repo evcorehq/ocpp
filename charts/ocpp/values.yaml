@@ -1,0 +1,99 @@
+# The values of the ocpp chart. The defaults give a whole engine that needs
+# nothing else. docs/install.md explains the setups.
+
+core:
+  image: ghcr.io/evcorehq/ocpp
+  # Empty: the version of the chart.
+  tag: ""
+  # Any instance can serve any station.
+  replicas: 1
+  # The Decider service of your CSMS, host:port. Empty: the engine gives the
+  # fallback answers of the spec.
+  deciderAddress: ""
+  # Secret of type kubernetes.io/tls. It turns on TLS for the APIs.
+  tlsSecret: ""
+  service:
+    type: ClusterIP
+  resources: {}
+
+gateway:
+  # false: the stations connect to a gateway that you run elsewhere, on the
+  # same queue.
+  enabled: true
+  image: ghcr.io/evcorehq/ocpp-gateway
+  tag: ""
+  replicas: 1
+  # Secret of type kubernetes.io/tls. It turns on wss.
+  tlsSecret: ""
+  # Secret with the key ca.crt: the CAs of the client certificates of the
+  # stations (security profile 3). It needs tlsSecret.
+  stationCaSecret: ""
+  # Domain whose subdomains are the operators, when several share the engine.
+  stationDomain: ""
+  resources: {}
+
+# Where the stations connect: the gateway, or the proxy when it is on. Use the
+# type LoadBalancer for stations outside the cluster.
+stations:
+  service:
+    type: ClusterIP
+    port: 9000
+    annotations: {}
+
+# ocpp-proxy between the stations and the engine. It lets other systems, such
+# as an energy management system, see the stations and send them commands.
+proxy:
+  enabled: false
+  image: ghcr.io/evcorehq/ocpp-proxy
+  tag: "0.1.0"
+  # The main CSMS of the proxy. Empty: the gateway of this chart.
+  mainUrl: ""
+  # The other systems: https://github.com/evcorehq/ocpp-proxy#several-systems
+  systems: []
+  # Secret of type kubernetes.io/tls. It turns on wss.
+  tlsSecret: ""
+  resources: {}
+
+# The secrets of the engine. Empty: the chart makes a Secret with a random API
+# token, and keeps it in an upgrade.
+#
+# Your own Secret has the keys api-token, database-url and queue-url, the key
+# database-password when database.enabled is true, and the key
+# proxy-database-url when proxy.enabled is true. Use one when you render the
+# chart without a cluster, for example with Argo CD: the chart cannot read the
+# token that it made before.
+existingSecret: ""
+
+database:
+  # false: use the PostgreSQL 19 server of url.
+  enabled: true
+  url: ""
+  image: postgres:19
+  storage: 8Gi
+  # Empty: the default class of the cluster.
+  storageClass: ""
+  resources: {}
+
+queue:
+  # false: use the Redis or Valkey server of url. It needs appendonly yes and
+  # maxmemory-policy noeviction.
+  enabled: true
+  url: ""
+  image: valkey/valkey:9
+  storage: 1Gi
+  storageClass: ""
+  resources: {}
+
+# debug, info, warn or error.
+logLevel: info
+
+telemetry:
+  # Base URL of an OTLP/HTTP collector. Empty: none.
+  endpoint: ""
+  # true adds the payloads and the idTags to the traces.
+  payloads: false
+
+# Empty: the default of Kubernetes.
+pullPolicy: ""
+
+imagePullSecrets: []

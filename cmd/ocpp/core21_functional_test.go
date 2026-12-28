@@ -10,20 +10,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/evcorehq/ocpp/grpc21/command"
-	"github.com/evcorehq/ocpp/session21"
-	"github.com/evcorehq/ocpp21/chargingstation"
 	domain "github.com/evcorehq/ocpp21/events"
 	"github.com/evcorehq/ocpp21/memstore"
-	"github.com/evcorehq/ocpp21/store"
 	"github.com/evcorehq/ocpp21j"
 	commandpb "github.com/evcorehq/ocppapi/ocpp21/command"
 	datapb "github.com/evcorehq/ocppapi/ocpp21/data"
 	eventspb "github.com/evcorehq/ocppapi/ocpp21/events"
 	"github.com/evcorehq/ocppapi/ocpp21/types"
-	"github.com/evcorehq/ocppcore"
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -183,17 +177,6 @@ func TestCore21_NoTransactionWhilePending(t *testing.T) {
 	}
 }
 
-// An identity has no space (Part 4, section 3.1.1).
-func TestEngine21_Allows(t *testing.T) {
-	t.Parallel()
-
-	var engine engine21
-
-	if engine.Allows("CS 001") || !engine.Allows(stationID) {
-		t.Error("OCPP 2.1 allows a wrong identity, or not a right one")
-	}
-}
-
 // accept21 answers Accepted to the next CALL of the core, which must be action.
 func (fix fixture) accept21(t *testing.T, action ocpp21j.Action) {
 	t.Helper()
@@ -288,68 +271,7 @@ func TestCore21_TakesSend(t *testing.T) {
 	}
 }
 
-// closedStore21 cannot read a Charging Station.
-type closedStore21 struct {
-	store.Store
-}
-
-func (closedStore21) ChargingStation(
-	context.Context, ocpp21j.ChargingStationIdentity,
-) (chargingstation.ChargingStation, error) {
-	return chargingstation.ChargingStation{}, errStoreClosed
-}
-
-// The data of a stream is an event (use case N11). A SEND message that breaks
-// the spec is dropped, and a fault of the store is not.
-func TestHandleSend21(t *testing.T) {
-	t.Parallel()
-
-	const (
-		oneEvent = 1
-		first    = 0
-	)
-
-	station, err := ocpp21j.NewChargingStationIdentity(stationID)
-	if err != nil {
-		t.Fatalf("NewChargingStationIdentity: %v", err)
-	}
-
-	kept, now := memstore.New(), time.Now()
-	valid := send21(t, ocpp21j.ActionNotifyPeriodicEventStream, streamData21)
-	record := newRecording()
-	providers := record.providers()
-	providers.Payloads = true
-
-	messages := record21(portsOf(providers, record.logger()))
-	take := handleSend21(kept, messages)
-
-	for _, message := range []ocpp21j.Send{
-		valid,
-		send21(t, ocpp21j.ActionNotifyPeriodicEventStream, noFields21),
-		send21(t, ocpp21j.ActionHeartbeat, noFields21),
-	} {
-		err = take(t.Context(), station, message, now)
-		if err != nil {
-			t.Errorf("%s: %v, want no error", message.Payload(), err)
-		}
-	}
-
-	saved := kept.Events()
-	if len(saved) != oneEvent || !saved[first].ReceivedAt.Equal(now) {
-		t.Errorf("saved %v, want one event at %v", saved, now)
-	}
-
-	err = handleSend21(
-		closedStore21{Store: kept}, messages,
-	)(t.Context(), station, valid, now)
-	if !errors.Is(err, errStoreClosed) {
-		t.Errorf("closed store: %v, want %v", err, errStoreClosed)
-	}
-
-	checkSends(t, record)
-}
-
-// checkSends checks the telemetry of TestHandleSend21.
+// checkSends checks the telemetry of TestVersionEngine_Send.
 func checkSends(t *testing.T, record recording) {
 	t.Helper()
 
@@ -385,24 +307,32 @@ func checkSends(t *testing.T, record recording) {
 	}
 }
 
-func send21(
-	t *testing.T, action ocpp21j.Action, payload string,
-) ocpp21j.Send {
-	t.Helper()
+// EnterService and Gradients exist only as default controls (R04.FR.14), so
+// the core sends no scheduled control of these types.
+func TestCore21_RefusesScheduledDERControl(t *testing.T) {
+	t.Parallel()
 
-	messageId, err := ocpp21j.NewMessageId("send-1")
-	if err != nil {
-		t.Fatalf("NewMessageId: %v", err)
+	fix := newFixture21(t)
+	fix.connect(t)
+
+	for _, controlType := range []types.DERControlEnumType{
+		types.DERControlEnumType_DER_CONTROL_ENUM_TYPE_ENTER_SERVICE,
+		types.DERControlEnumType_DER_CONTROL_ENUM_TYPE_GRADIENTS,
+	} {
+		request := new(commandpb.SetDERControlRequest)
+		request.StationId = stationID
+		request.ControlId = "C1"
+		request.ControlType = controlType
+
+		_, err := commandpb.NewCommandServiceClient(fix.conn).SetDERControl(
+			t.Context(), request,
+		)
+		if status.Code(err) != codes.InvalidArgument ||
+			!strings.Contains(err.Error(), "R04.FR.14") {
+			t.Errorf("%v: %v, want InvalidArgument by R04.FR.14",
+				controlType, err)
+		}
 	}
-
-	message, err := ocpp21j.NewSend(
-		messageId, action, json.RawMessage(payload),
-	)
-	if err != nil {
-		t.Fatalf("NewSend: %v", err)
-	}
-
-	return message
 }
 
 // A CALLRESULT that breaks the spec gets a CALLRESULTERROR (Part 2, Generic
@@ -452,70 +382,5 @@ func TestCore21_CommandToOfflineStation(t *testing.T) {
 	)
 	if status.Code(err) != codes.Unavailable {
 		t.Errorf("ClearCache: %v, want Unavailable", err)
-	}
-}
-
-// discardSender21 takes every frame and sends nothing.
-type discardSender21 struct{}
-
-func (discardSender21) Send(
-	context.Context, session21.Connection, []byte,
-) error {
-	return nil
-}
-
-// The Caller of the Command service maps the session's errors to the
-// service's: ErrOffline to ErrNotConnected, ErrNoAnswer to ErrNoAnswer.
-func TestCaller21_Errors(t *testing.T) {
-	t.Parallel()
-
-	runner := session21.New(session21.Config{
-		Store:      new(ocppcore.MemoryStore),
-		Sender:     discardSender21{},
-		Handle:     nil,
-		HandleSend: nil,
-		Sending:    nil,
-		Check:      nil,
-		Answered:   nil,
-		Lock:       nil,
-		Timeout:    shortWait,
-		Now:        nil,
-	})
-	caller := caller21{
-		runner: runner, record: record21(portsOf(noRecord(), quiet())),
-	}
-
-	station, err := ocpp21j.NewChargingStationIdentity(stationID)
-	if err != nil {
-		t.Fatalf("NewChargingStationIdentity: %v", err)
-	}
-
-	messageId, err := ocpp21j.NewMessageId("clear-1")
-	if err != nil {
-		t.Fatalf("NewMessageId: %v", err)
-	}
-
-	call, err := ocpp21j.NewCall(
-		messageId, ocpp21j.ActionClearCache, json.RawMessage(noFields21),
-	)
-	if err != nil {
-		t.Fatalf("NewCall: %v", err)
-	}
-
-	_, err = caller.Call(t.Context(), station, call)
-	if !errors.Is(err, command.ErrNotConnected) {
-		t.Errorf("offline: %v, want %v", err, command.ErrNotConnected)
-	}
-
-	err = runner.Open(t.Context(), session21.Connection{
-		Identity: station, ConnectionId: connID,
-	})
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-
-	_, err = caller.Call(t.Context(), station, call)
-	if !errors.Is(err, command.ErrNoAnswer) {
-		t.Errorf("no answer: %v, want %v", err, command.ErrNoAnswer)
 	}
 }

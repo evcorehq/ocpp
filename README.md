@@ -31,7 +31,7 @@ does.
 | Read the closed list of settings | Change protocol behaviour by a setting |
 | Run the embedded SQL migrations on start | Hold session state in memory: it lives in PostgreSQL |
 | Keep the station registry: identity, credentials, version | Store idTags or answer a business question: the CSMS does, through the Decider |
-| Serve the gateway contract over the queue port | Open a websocket: [ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) does, with [ocppj-ws](https://github.com/evcorehq/ocppj-ws) |
+| Serve the gateway contract over the queue port | Open a websocket: [ocppgateway](https://github.com/evcorehq/ocppgateway) does, with [ocppws](https://github.com/evcorehq/ocppws) |
 | Pick the version engine by subprotocol | Parse a message: [ocpp16](https://github.com/evcorehq/ocpp16), [ocpp201](https://github.com/evcorehq/ocpp201) and [ocpp21](https://github.com/evcorehq/ocpp21) do |
 | Serve the Administration API | Track a pending CALL: [ocppcore](https://github.com/evcorehq/ocppcore) does |
 
@@ -49,7 +49,8 @@ alone, by any project.
 ## Quick start
 
 One compose file starts the core, a
-[gateway](https://github.com/evcorehq/ocpp-gateway) and PostgreSQL:
+[gateway](https://github.com/evcorehq/ocppgateway), the queue between them
+(Valkey) and PostgreSQL:
 
 ```sh
 export OCPP_API_TOKEN="$(openssl rand -hex 32)"
@@ -70,22 +71,39 @@ docker compose -f compose.yaml -f compose.demo.yaml up --build
 Add `-f compose.telemetry.yaml` to see the traces, metrics and logs in Grafana on
 <http://localhost:3000>: see [docs/telemetry.md](docs/telemetry.md).
 
-The database keeps its data in a volume. `docker compose down -v` deletes it.
+The database and the queue keep their data in volumes. `docker compose down -v`
+deletes them.
+
+On Kubernetes, the Helm chart installs the same parts:
+
+```sh
+helm install ocpp oci://ghcr.io/evcorehq/charts/ocpp
+```
+
+[docs/install.md](docs/install.md) shows how to use your own database and
+queue, how to add [ocpp-proxy](https://github.com/evcorehq/ocpp-proxy), and how
+to use the engine for a CSMS, a test bench or an energy management system.
 
 ## Linux packages
 
 Each [release](https://github.com/evcorehq/ocpp/releases) has a `.deb` and an
 `.rpm`, for amd64 and arm64. A package holds the core and the gateway, as two
-systemd services. PostgreSQL 19 is not in it: install that first, from your
-distribution or from [postgresql.org](https://www.postgresql.org/download/).
+systemd services. Two servers are not in it, so install them first:
+
+- PostgreSQL 19, from your distribution or from
+  [postgresql.org](https://www.postgresql.org/download/).
+- Valkey or Redis, from your distribution: `valkey-server` or `redis-server` on
+  Debian and Ubuntu, `valkey` or `redis` on Red Hat.
 
 ```sh
 sudo dpkg -i ocpp_*_linux_amd64.deb   # Debian, Ubuntu
 sudo rpm -i ocpp_*_linux_amd64.rpm    # Red Hat, Rocky, Alma
 ```
 
-When PostgreSQL 19 runs on the same host, the install creates the database
-`ocpp`, makes a random API token and starts both services. The engine is then
+When both are on the same host, the install creates the database `ocpp`, makes a
+random API token and starts the services. The queue is a third service,
+`ocpp-queue`: a Valkey or Redis server for the engine only, on a Unix socket. It
+does not touch the server that your distribution runs. The engine is then
 ready. Create a station, and it can connect to `ws://<host>:9000/CP001`:
 
 ```sh
@@ -94,14 +112,14 @@ curl -X POST localhost:8080/v1/stations \
     -H "Authorization: Bearer $token" -d '{"stationId":"CP001"}'
 ```
 
-When PostgreSQL is not there yet, or is on another host, the package installs
-and the services wait. Start PostgreSQL, or set `OCPP_DATABASE_URL` in
-`/etc/ocpp/ocpp.env`. Then run `sudo ocpp-setup`.
+When one is not there yet, or is on another host, the package installs and the
+services wait. Install the missing server, or set `OCPP_DATABASE_URL` or
+`OCPP_QUEUE_URL` in `/etc/ocpp/ocpp.env`. Then run `sudo ocpp-setup`.
 
 | To | Do |
 | --- | --- |
 | Change a setting | Edit `/etc/ocpp/ocpp.env`, then `sudo systemctl restart ocpp ocpp-gateway` |
-| Read the log | `journalctl -u ocpp -u ocpp-gateway` |
+| Read the log | `journalctl -u ocpp -u ocpp-gateway -u ocpp-queue` |
 | Open the API to other hosts | Set `OCPP_API_LISTEN_ADDRESS` and the two `OCPP_API_TLS_` files. The API listens on `127.0.0.1:8080` until then |
 | Upgrade | Install the new package. It keeps the settings and the data, and restarts both services, so the stations connect again |
 | Remove | `sudo dpkg -r ocpp` or `sudo rpm -e ocpp`. The settings stay; `sudo dpkg --purge ocpp` deletes them. The database always stays |
@@ -121,23 +139,27 @@ cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
 ## Usage
 
 The core program reads its settings from environment variables. The required
-ones are the database URL and the API token. On start it runs its migrations
-and those of the queue. Then it takes the gateway contract from the queue,
-runs the engines of OCPP 1.6, 2.0.1 and 2.1, and serves the Administration
+ones are the database URL, the queue URL and the API token. On start it runs
+its migrations. Then it takes the gateway contract from the queue, a Redis or
+Valkey server, runs the engines of OCPP 1.6, 2.0.1 and 2.1, and serves the Administration
 API, the Command, Data and Events services of each version and the gRPC health
 service on `:8080`. It opens no websocket: the gateway does.
 
 ```sh
 go install github.com/evcorehq/ocpp/cmd/ocpp@latest
 export OCPP_API_TOKEN="$(openssl rand -hex 32)"
-OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp ocpp
+OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp \
+    OCPP_QUEUE_URL=redis://localhost:6379/0 ocpp
 ```
+
+The queue server needs `appendonly yes` and `maxmemory-policy noeviction`, so
+that it loses no message when it starts again or when its memory is full.
 
 Or with the container image, built from the `Dockerfile`:
 
 ```sh
 docker build -t ocpp .
-docker run -e OCPP_API_TOKEN \
+docker run -e OCPP_API_TOKEN -e OCPP_QUEUE_URL=redis://queue:6379/0 \
     -e OCPP_DATABASE_URL=postgres://ocpp@db:5432/ocpp ocpp
 ```
 
@@ -282,8 +304,7 @@ to the Decider has no TLS: keep it on a private network.
 | [`settings`](settings) | The core settings, read from `OCPP_*` environment variables |
 | [`migrations`](migrations) | The SQL migrations of the shared data model of every OCPP version, and `Up`, which applies them |
 | [`postgres`](postgres) | The store ports of the core on PostgreSQL: the operators, the station registry, the connections, the OCPP-J sessions, and the state and events of OCPP 1.6, 2.0.1 and 2.1 |
-| [`registry`](registry) | The station registry: the stations with their password hash and security profile, the check of a connection request, the `Store` port and an in-memory store |
-| [`session16`](session16), [`session201`](session201), [`session21`](session21) | The OCPP-J session of a connection for each OCPP version: takes the frames of the station, sends the CALLs of the CSMS one at a time and gives each answer to its caller. They import no database ([ADR 0042](docs/adr/0042-spec-rules-in-ocppcore.md)) |
+| [`session`](session) | Runs the OCPP-J sessions of the stations, for every OCPP version, with the rules of [ocppcore](https://github.com/evcorehq/ocppcore): loads and saves the session, orders the work of each station and gives each answer to its caller. It imports no database ([ADR 0042](docs/adr/0042-spec-rules-in-ocppcore.md)) |
 | `command`, `data`, `events` and `decider`, under [`grpc16`](grpc16), [`grpc201`](grpc201) and [`grpc21`](grpc21) | The gRPC side of each OCPP version: the servers of the Command, Data and Events APIs, and the client of the Decider of the CSMS. They import no database ([ADR 0042](docs/adr/0042-spec-rules-in-ocppcore.md)) |
 | [`link`](link) | The core side of the gateway contract: answers Connect after the check of the registry, picks the version engine by subprotocol, passes frames to the operator of the station, lets the newest connection win, ends the connections of a gone gateway node |
 
@@ -312,31 +333,27 @@ modules:
 | [github.com/jackc/pgx/v5](https://github.com/jackc/pgx) | The PostgreSQL driver, used only through `database/sql` (ADR 0020). Only `cmd/ocpp` and tests import it. |
 | [github.com/golang-migrate/migrate/v4](https://github.com/golang-migrate/migrate) | Runs the SQL migrations on start ([ADR 0031](docs/adr/0031-golang-migrate.md)). The standard library has no migration tool; this one replaced 400 lines of our own, and its command line tool repairs a failed migration. It adds one more module, `jackc/pgerrcode`. Only `internal/migrate` imports it. |
 | [github.com/evcorehq/ocppapi](https://github.com/evcorehq/ocppapi) | The gateway contract and the API protos, with their generated Go code (ADR 0011, ADR 0014). It brings in [google.golang.org/protobuf](https://pkg.go.dev/google.golang.org/protobuf). |
-| [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: its message handling, state, credentials and store ports, with [ocpp16j](https://github.com/evcorehq/ocpp16j) for the CALL type of the Command API. Only `cmd/ocpp`, `session16`, `grpc16`, `postgres` and `examples` import them. |
+| [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: its message handling, state, credentials and store ports, with [ocpp16j](https://github.com/evcorehq/ocpp16j) for the CALL type of the Command API. Only `cmd/ocpp`, `grpc16`, `postgres` and `examples` import them. |
 | [github.com/evcorehq/ocpp201](https://github.com/evcorehq/ocpp201) | The OCPP 2.0.1 engine: the same packages as `ocpp16` for OCPP 2.0.1, with [ocpp201j](https://github.com/evcorehq/ocpp201j) for the CALL type and the identity of the station. |
 | [github.com/evcorehq/ocpp21](https://github.com/evcorehq/ocpp21) | The OCPP 2.1 engine: the same packages for OCPP 2.1, with [ocpp21j](https://github.com/evcorehq/ocpp21j) for the CALL type and the identity of the station. |
-| [github.com/evcorehq/ocppcore](https://github.com/evcorehq/ocppcore) | The rules of OCPP-J for a CALL, which the session packages apply, and the session store port, which `postgres` implements. |
+| [github.com/evcorehq/ocppcore](https://github.com/evcorehq/ocppcore) | The OCPP rules of every version (`engine`), the station registry and the store ports, which `postgres` implements. Its package `storetest` checks the stores. |
 | [github.com/evcorehq/ocppsecurity](https://github.com/evcorehq/ocppsecurity) | The passwords, their salted hash and the security profiles of the OCPP 1.6 Security Whitepaper. |
 | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | The API server, the Decider client and the health service (ADR 0014). |
 | [github.com/grpc-ecosystem/grpc-gateway/v2](https://github.com/grpc-ecosystem/grpc-gateway) | The REST form of the gRPC services (ADR 0014). Only `apiserver` imports it. |
 | [github.com/modelcontextprotocol/go-sdk](https://github.com/modelcontextprotocol/go-sdk) | The MCP server, for every version of the protocol ([ADR 0032](docs/adr/0032-mcp-go-sdk.md)). Only `apiserver` imports it. |
 | [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | Takes the accents off a letter, for the slug of an operator ([ADR 0040](docs/adr/0040-operators.md)). The standard library cannot decompose a character. Only `operator` imports it. |
 | [go.opentelemetry.io/otel](https://github.com/open-telemetry/opentelemetry-go) | The OpenTelemetry API: traces and metrics ([ADR 0037](docs/adr/0037-opentelemetry.md)). The SDK comes in through package `telemetry` of the gateway. Tests also read OTLP with `go.opentelemetry.io/proto/otlp`. |
-| [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | The packages that the core and the gateway share: `queue`, `queue/memory` and `queue/postgres` for the queue port (ADR 0030 section 7, Proposal), and `telemetry` and `traceparent` for OpenTelemetry ([ADR 0037](docs/adr/0037-opentelemetry.md)). The core imports nothing else of the gateway. The `tool` line of `go.mod` pins the gateway program that the release packages hold ([ADR 0035](docs/adr/0035-linux-packages.md)). |
-| [github.com/evcorehq/ocppj-ws](https://github.com/evcorehq/ocppj-ws) | The WebSocket, used only under `examples`. |
-| [github.com/coder/websocket](https://github.com/coder/websocket) | The station in the tests of the examples, used only under `examples`. |
+| [github.com/evcorehq/ocppqueue](https://github.com/evcorehq/ocppqueue) | The queue port and its drivers (ADR 0043). Its driver for Redis and Valkey brings in [go-redis](https://github.com/redis/go-redis). |
+| [github.com/evcorehq/ocppgateway](https://github.com/evcorehq/ocppgateway) | The packages `telemetry` and `traceparent` for OpenTelemetry, which the core and the gateway share ([ADR 0037](docs/adr/0037-opentelemetry.md)). The core imports nothing else of the gateway. The `tool` line of `go.mod` pins the gateway program that the release packages hold ([ADR 0035](docs/adr/0035-linux-packages.md)). |
+| [github.com/evcorehq/ocppws](https://github.com/evcorehq/ocppws) | The WebSocket, used only under `examples`. |
+| [github.com/coder/websocket](https://github.com/coder/websocket) | The simulated station in the tests of the examples and in `scripts/station`. |
 | [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |
 
 ## Migrations
 
 The core applies its SQL migrations when it starts, with
-[golang-migrate](https://github.com/golang-migrate/migrate). It runs two
-sets, each with its own version table:
-
-| Files | Version table |
-| --- | --- |
-| [`migrations`](migrations) | `migration_ocpp` |
-| [`queue/postgres/migrations`](https://github.com/evcorehq/ocpp-gateway/tree/main/queue/postgres/migrations) of ocpp-gateway | `migration_queue` |
+[golang-migrate](https://github.com/golang-migrate/migrate). The files are in
+[`migrations`](migrations), and the version table is `migration_ocpp`.
 
 A database made before the change to golang-migrate has the table
 `schema_migration`. The core cannot use it: delete the database and create
@@ -358,7 +375,6 @@ it:
      force 2
    ```
 
-   For the queue, use its files and `x-migrations-table=migration_queue`.
    The [command](https://github.com/golang-migrate/migrate/tree/master/cmd/migrate)
    needs the build tag `pgx5`, or use `postgres://` with a release binary.
 

@@ -1,0 +1,21 @@
+The OCPP engine starts. The core serves its APIs on
+{{ include "ocpp.name" (dict "root" . "part" "core") }}:8080.
+{{- if or .Values.gateway.enabled .Values.proxy.enabled }}
+The stations connect to
+ws{{ if or .Values.proxy.tlsSecret (and (not .Values.proxy.enabled) .Values.gateway.tlsSecret) }}s{{ end }}://{{ include "ocpp.name" (dict "root" . "part" "stations") }}:{{ .Values.stations.service.port }}/<station id>
+{{- if eq .Values.stations.service.type "ClusterIP" }}
+from inside the cluster. For stations outside, set
+stations.service.type=LoadBalancer.
+{{- end }}
+{{- end }}
+
+Read the API token:
+
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "ocpp.secretName" . }} \
+    -o jsonpath='{.data.api-token}' | base64 -d
+
+Create a station before it connects:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "ocpp.name" (dict "root" . "part" "core") }} 8080
+  curl -X POST localhost:8080/v1/stations \
+    -H "Authorization: Bearer <token>" -d '{"stationId":"CP001"}'

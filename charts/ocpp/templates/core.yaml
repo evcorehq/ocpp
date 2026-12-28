@@ -1,0 +1,101 @@
+{{- $part := dict "root" . "part" "core" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ocpp.name" $part }}
+  labels:
+    {{- include "ocpp.labels" $part | nindent 4 }}
+spec:
+  replicas: {{ .Values.core.replicas }}
+  selector:
+    matchLabels:
+      {{- include "ocpp.selector" $part | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ocpp.labels" $part | nindent 8 }}
+      annotations:
+        {{- include "ocpp.checksum" . | nindent 8 }}
+    spec:
+      {{- include "ocpp.podSecurity" . | nindent 6 }}
+      containers:
+        - name: core
+          image: "{{ .Values.core.image }}:{{ .Values.core.tag | default .Chart.AppVersion }}"
+          {{- with $.Values.pullPolicy }}
+          imagePullPolicy: {{ . }}
+          {{- end }}
+          {{- include "ocpp.containerSecurity" . | nindent 10 }}
+          env:
+            {{- include "ocpp.sharedEnv" . | nindent 12 }}
+            - name: OCPP_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ocpp.secretName" . }}
+                  key: database-url
+            - name: OCPP_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ocpp.secretName" . }}
+                  key: api-token
+            {{- with .Values.core.deciderAddress }}
+            - name: OCPP_DECIDER_ADDRESS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if .Values.telemetry.payloads }}
+            - name: OCPP_TELEMETRY_PAYLOADS
+              value: "true"
+            {{- end }}
+            {{- if .Values.core.tlsSecret }}
+            - name: OCPP_API_TLS_CERT_FILE
+              value: /tls/tls.crt
+            - name: OCPP_API_TLS_KEY_FILE
+              value: /tls/tls.key
+            {{- end }}
+          ports:
+            - name: api
+              containerPort: 8080
+          # The core serves once its migrations are done.
+          startupProbe:
+            exec:
+              command: [/ocpp, healthcheck]
+            timeoutSeconds: 5
+            periodSeconds: 2
+            failureThreshold: 150
+          readinessProbe:
+            exec:
+              command: [/ocpp, healthcheck]
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: [/ocpp, healthcheck]
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.core.resources | nindent 12 }}
+          {{- if .Values.core.tlsSecret }}
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+          {{- end }}
+      {{- with .Values.core.tlsSecret }}
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ . }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ocpp.name" $part }}
+  labels:
+    {{- include "ocpp.labels" $part | nindent 4 }}
+spec:
+  type: {{ .Values.core.service.type }}
+  selector:
+    {{- include "ocpp.selector" $part | nindent 4 }}
+  ports:
+    - name: api
+      port: 8080
+      targetPort: api

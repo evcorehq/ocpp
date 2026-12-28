@@ -6,7 +6,10 @@ import "github.com/evcorehq/ocpp/grpc21/events"
 
 Package events is the Events API of OCPP 2.1: [Server] sends what the Charging
 Stations reported to the CSMS, as the EventsService defined in
-[github.com/evcorehq/ocppapi/ocpp21/events] (ADR 0014 and ADR 0015).
+[github.com/evcorehq/ocppapi/ocpp21/events] ([ADR
+0014](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0014-apis-in-proto.md)
+and [ADR
+0015](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0015-command-api-per-version.md)).
 
 The store saves each domain event with the state change it describes, in its
 outbox. The Server reads that outbox through the [Log] port, so it holds no

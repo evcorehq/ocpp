@@ -10,9 +10,9 @@ import (
 
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
-	"github.com/evcorehq/ocpp/registry"
 	store16 "github.com/evcorehq/ocpp16/store"
 	pb "github.com/evcorehq/ocppapi/ocpp16/events"
+	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/testkit/testdb"
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
@@ -128,13 +128,15 @@ func fillPersonal(t *testing.T, database *sql.DB, name string) {
 func personalState() []string {
 	return []string{
 		`INSERT INTO station_connection
-			(identity_key, identity, connection_id, gateway_id, subprotocol,
-			open, operator_id)
-			VALUES (lower($1), $1, 'c', 'g', 'ocpp1.6', false, $2)`,
+			(identity_key, identity, connection_id, gateway_id, boot_id,
+			subprotocol, open, operator_id)
+			VALUES (lower($1), $1, 'c', 'g', 'b', 'ocpp1.6', false, $2)`,
 		`INSERT INTO station_session
 			(identity_key, identity, connection_id, subprotocol, connected_at,
-			call_timeout_ms, to_station, from_station, outbox, operator_id)
-			VALUES (lower($1), $1, 'c', '', now(), 0, 'null', '[]', '[]', $2)`,
+			call_timeout_ms, to_station, from_station, outbox, operator_id,
+			revision)
+			VALUES (lower($1), $1, 'c', '', now(), 0, 'null', '[]', '[]', $2,
+				1)`,
 		`INSERT INTO station_message_id
 			(identity_key, connection_id, sender, message_id, operator_id)
 			VALUES (lower($1), 'c', 1, 'm', $2)`,

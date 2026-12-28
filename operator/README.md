@@ -5,8 +5,10 @@ import "github.com/evcorehq/ocpp/operator"
 ```
 
 Package operator holds the operators of the engine: the companies that run the
-stations (docs/adr/0040). Every station belongs to one operator, and its
-identity is unique for that operator.
+stations ([ADR
+0040](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0040-operators.md)).
+Every station belongs to one operator, and its identity is unique for that
+operator.
 
 The engine always has the [Default] operator. A self-hosted engine needs no
 other one.

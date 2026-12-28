@@ -17,13 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
-	queuepostgres "github.com/evcorehq/ocpp-gateway/queue/postgres"
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
-	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocppapi/gateway"
 	deciderpb "github.com/evcorehq/ocppapi/ocpp16/decider"
+	"github.com/evcorehq/ocppcore/registry"
+	"github.com/evcorehq/ocppqueue/memory"
 	"github.com/evcorehq/testkit/testdb"
 	collectorpb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	"google.golang.org/grpc"
@@ -142,11 +141,13 @@ func (c *otlpCollector) keep(body []byte) {
 
 // station plays the gateway node of one station on the queue.
 type queuedStation struct {
-	end *queuepostgres.Gateway
+	node testNode
 }
 
 // newQueuedStation registers the station and opens the gateway end.
-func newQueuedStation(t *testing.T, database *sql.DB) queuedStation {
+func newQueuedStation(
+	t *testing.T, database *sql.DB, broker *memory.Broker,
+) queuedStation {
 	t.Helper()
 
 	err := postgres.NewStations(database, operator.DefaultID).Create(
@@ -156,12 +157,9 @@ func newQueuedStation(t *testing.T, database *sql.DB) queuedStation {
 		t.Fatalf("Create: %v", err)
 	}
 
-	end, err := queuepostgres.NewGateway(database, telemetryNode)
-	if err != nil {
-		t.Fatalf("NewGateway: %v", err)
+	return queuedStation{
+		node: testNode{queue: broker.Open(), id: telemetryNode},
 	}
-
-	return queuedStation{end: end}
 }
 
 // send publishes message, and returns the answer of the core.
@@ -172,41 +170,10 @@ func (s queuedStation) send(
 
 	message.StationId = restartStation
 	message.ConnectionId = restartConnection
-	message.GatewayId = telemetryNode
 
-	body, err := proto.Marshal(message)
-	if err != nil {
-		t.Fatal(err)
-	}
+	s.node.publish(t, message)
 
-	err = s.end.Publish(t.Context(), queue.Message{
-		StationID: restartStation, Node: "", Body: body,
-	})
-	if err != nil {
-		t.Fatalf("Publish: %v", err)
-	}
-
-	ctx, cancel := context.WithTimeout(t.Context(), startTimeout)
-	defer cancel()
-
-	delivery, err := s.end.Receive(ctx)
-	if err != nil {
-		t.Fatalf("no answer of the core: %v", err)
-	}
-
-	answer := new(gateway.CoreMessage)
-
-	err = proto.Unmarshal(delivery.Message().Body, answer)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = delivery.Ack(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return answer
+	return s.node.receive(t)
 }
 
 // call sends a CALL in the trace that traceparent names.
@@ -225,11 +192,28 @@ func (s queuedStation) call(
 	})
 }
 
-// startRun runs the core on database with config until the function it returns
-// is called. That one returns the log. startRun also returns the address of
-// the APIs.
+// startRun runs the core on database and broker with config until the function
+// it returns is called. That one returns the log. startRun also returns the
+// address of the APIs.
 func startRun(
-	t *testing.T, database *sql.DB, config map[string]string,
+	t *testing.T,
+	database *sql.DB,
+	broker *memory.Broker,
+	config map[string]string,
+) (string, func() string) {
+	t.Helper()
+
+	config[queueURLSetting] = "redis://queue:6379/0"
+
+	return startRunWith(t, database, opener(broker), config)
+}
+
+// startRunWith is startRun with the queue that open opens.
+func startRunWith(
+	t *testing.T,
+	database *sql.DB,
+	open openQueue,
+	config map[string]string,
 ) (string, func() string) {
 	t.Helper()
 
@@ -248,7 +232,7 @@ func startRun(
 
 	t.Cleanup(cancel)
 
-	go func() { done <- run(ctx, lookupOf(config), logs) }()
+	go func() { done <- run(ctx, lookupOf(config), logs, open) }()
 
 	select {
 	case <-logs.ready:
@@ -269,10 +253,12 @@ func startRun(
 }
 
 // bootAndAuthorize connects the station and sends two CALLs.
-func bootAndAuthorize(t *testing.T, database *sql.DB) {
+func bootAndAuthorize(
+	t *testing.T, database *sql.DB, broker *memory.Broker,
+) {
 	t.Helper()
 
-	station := newQueuedStation(t, database)
+	station := newQueuedStation(t, database, broker)
 
 	offer := new(gateway.Connect)
 	offer.Subprotocols = []string{restartVersion}
@@ -300,6 +286,7 @@ func TestRun_Telemetry(t *testing.T) {
 	t.Parallel()
 
 	database := testdb.Pool(t)
+	broker := memory.NewBroker()
 	csms := awayCSMS{
 		UnimplementedDeciderServiceServer: deciderpb.
 			UnimplementedDeciderServiceServer{},
@@ -312,13 +299,13 @@ func TestRun_Telemetry(t *testing.T) {
 	server := httptest.NewServer(collector)
 	defer server.Close()
 
-	_, stop := startRun(t, database, map[string]string{
+	_, stop := startRun(t, database, broker, map[string]string{
 		"OCPP_DECIDER_ADDRESS": startCSMS(t, csms),
 		endpointSetting:        server.URL,
 		"OCPP_LOG_LEVEL":       "debug",
 	})
 
-	bootAndAuthorize(t, database)
+	bootAndAuthorize(t, database, broker)
 
 	if got := <-csms.traces; !strings.Contains(got, bootTrace) {
 		t.Errorf("traceparent of the Decider = %q, want %s", got, bootTrace)
@@ -346,6 +333,7 @@ func TestRun_TelemetryPayloads(t *testing.T) {
 	t.Parallel()
 
 	database := testdb.Pool(t)
+	broker := memory.NewBroker()
 	collector := &otlpCollector{
 		spans: map[string][]string{}, all: bytes.Buffer{}, mu: sync.Mutex{},
 	}
@@ -353,13 +341,13 @@ func TestRun_TelemetryPayloads(t *testing.T) {
 	server := httptest.NewServer(collector)
 	defer server.Close()
 
-	_, stop := startRun(t, database, map[string]string{
+	_, stop := startRun(t, database, broker, map[string]string{
 		endpointSetting:           server.URL,
 		"OCPP_TELEMETRY_PAYLOADS": "true",
 		"OCPP_LOG_LEVEL":          "debug",
 	})
 
-	bootAndAuthorize(t, database)
+	bootAndAuthorize(t, database, broker)
 
 	logs := stop()
 
@@ -392,7 +380,7 @@ func wantSpans(t *testing.T, names []string) {
 	for _, want := range []string{
 		"handle frame",
 		"ocppapi.ocpp16.decider.v1.DeciderService/BootNotification",
-		"SQL INSERT",
+		"SQL AddEvent",
 	} {
 		if !slices.Contains(names, want) {
 			t.Errorf("spans of the trace = %q, want %q", names, want)
@@ -428,11 +416,12 @@ func TestRun_CollectorAway(t *testing.T) {
 	const bound = 15 * time.Second
 
 	database := testdb.Pool(t)
-	_, stop := startRun(t, database, map[string]string{
+	broker := memory.NewBroker()
+	_, stop := startRun(t, database, broker, map[string]string{
 		endpointSetting: "http://127.0.0.1:1",
 	})
 
-	bootAndAuthorize(t, database)
+	bootAndAuthorize(t, database, broker)
 
 	start := time.Now()
 

@@ -191,7 +191,7 @@ package's number counts only its own tests: test code beside the code.
 
 | Package category | Floor |
 | --- | --- |
-| Primitive libraries (types, messages, OCPP-J, ocppj-ws, ocppcore, ocppapi, testkit) | 90% |
+| Primitive libraries (types, messages, OCPP-J, ocppws, ocppcore, ocppapi, testkit) | 90% |
 | Engine and tools (ocpp, ocpp16, ocpp201, ocpp21, ocpp-gateway, reference-csms, ocpp-conformance, octane, virtual-evse) | 70% |
 | Binaries (`cmd/*`) | 50% |
 
@@ -222,12 +222,11 @@ CI runs the same commands. Run `make check` before pushing.
 - Category: engine. Coverage floor: 70%; `cmd/ocpp` 50%.
 - Levels: unit, functional and integration. End-to-end: none here; Octane
   stories, run by `ocpp-conformance`, drive the running engine.
-- Unit tests: `settings`, `registry` (the in-memory store is the code under
-  test, not a fake), the settings refusals of `cmd/ocpp`, and the conversions
-  of `grpc16` between ocpp16types and the proto types.
+- Unit tests: `settings`, the settings refusals of `cmd/ocpp`, and the
+  conversions of `grpc16` between ocpp16types and the proto types.
 - Functional tests: `link` (the gateway contract on the in-memory queue),
-  `session16`, `session201` and `session21` (a station and the CSMS over an
-  in-memory connection), `examples/csms16` and `examples/csms201` (a station
+  `session` (the frames of a station and the CALLs of the CSMS, with the
+  store in memory), `examples/csms16` and `examples/csms201` (a station
   connects to the example over a WebSocket), the packages under `grpc16`,
   `grpc201` and `grpc21` (each server and the Decider client over gRPC in
   memory, and every field of every OCPP 2.x message through the APIs),
@@ -240,6 +239,8 @@ CI runs the same commands. Run `make check` before pushing.
     and serializes concurrent runners under the advisory lock.
   - `migrations/station_integration_test.go`: `Up` again changes nothing;
     the `station` table enforces its CHECK constraints.
+  - `postgres/storetest_integration_test.go`: the stores keep the rules of
+    ocppcore, checked by its package `storetest`.
   - `cmd/ocpp/postgres_integration_test.go`: the core migrates a real
     database, reports ready and stops on cancel.
 - `testmain_test.go` in `cmd/ocpp`, `migrations` and `postgres` builds the
@@ -252,7 +253,7 @@ CI runs the same commands. Run `make check` before pushing.
 
 - Fuzz targets: none yet. No package here parses station or API input.
 - Benchmarks: none. No named hot path lives here yet.
-- Race tests: `registry.TestMemory_Concurrent` (the in-memory store) and
-  the concurrent migration runners above.
+- Race tests: `session.TestRunner_Concurrent` (many callers and frames of one
+  station) and the concurrent migration runners above.
 - Exceptions: `main` of `cmd/ocpp` (signal handling and exit) has no test;
   the 50% floor of `cmd/*` covers it.

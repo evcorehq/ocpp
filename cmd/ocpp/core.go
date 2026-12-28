@@ -5,14 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/operator"
+	"github.com/evcorehq/ocppqueue"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
@@ -22,13 +21,16 @@ import (
 // section 5).
 const nodeCheckInterval = 10 * time.Second
 
-// receivers is how many receivers take gateway messages from the queue at
-// once. The queue keeps the order of each station across receivers.
+// receivers is how many receivers take messages from the queue at once. The
+// queue keeps the order of each station across receivers.
 //
-// Known bound (M2): a receiver holds its message while the Decider
-// answers, so four stations that wait on the Decider stall the other
-// stations of this instance for up to the Decider deadline.
-const receivers = 4
+// Known bound: a receiver holds its message while the Decider answers. So when
+// this many stations wait on the Decider, the other stations and the commands
+// of this instance wait for up to the Decider deadline.
+const receivers = 32
+
+// repliers is how many receivers take the replies to this instance.
+const repliers = 1
 
 // errorKey is the log key of an error.
 const errorKey = "error"
@@ -36,10 +38,14 @@ const errorKey = "error"
 // wrapRunner is the error format of the session runner adapters.
 const wrapRunner = "%w: %w"
 
+// wrapCommand is the error format of a command.
+const wrapCommand = "command: %w"
+
 // core is the composed core program: the core side of the gateway contract,
 // and the engines and API services of each operator behind it.
 type core struct {
 	link      *link.Hub
+	replies   *link.Replies
 	operators *operatorCores
 	record    apiserver.Telemetry
 	health    *health.Server
@@ -50,8 +56,11 @@ type core struct {
 
 // coreConfig holds what newCore composes.
 type coreConfig struct {
-	// Queue is the core end of the queue port.
-	Queue queue.Core
+	// Queue carries the messages between the gateway nodes and the core, and
+	// between the instances of the core.
+	Queue ocppqueue.Queue
+	// Nodes keeps the heartbeats of the gateway nodes.
+	Nodes link.Nodes
 	// Operators keeps the operators.
 	Operators operator.Store
 	// OnNode returns the slugs of the operators with an open connection on a
@@ -70,8 +79,10 @@ type coreConfig struct {
 // newCore composes the core on the stores of config.
 func newCore(config coreConfig) *core {
 	stopped := make(chan struct{})
+	replies := link.NewReplies(config.Queue)
 	operators := &operatorCores{
 		cores:   map[string]*operatorCore{},
+		replies: replies,
 		stopped: stopped,
 		config:  config,
 		mu:      sync.Mutex{},
@@ -80,12 +91,14 @@ func newCore(config coreConfig) *core {
 	return &core{
 		link: &link.Hub{
 			Queue:     config.Queue,
+			Nodes:     config.Nodes,
 			Operators: operators,
 			Now:       nil,
 			Telemetry: link.NewTelemetry(
 				config.Record.Tracers, config.Record.Meters,
 			),
 		},
+		replies:   replies,
 		operators: operators,
 		record:    config.Record,
 		health:    health.NewServer(),
@@ -132,13 +145,15 @@ func (c *core) services(ctx context.Context) (*apiserver.Services, error) {
 	return composed.services, nil
 }
 
-// serve takes the gateway messages and checks the gateway nodes until ctx
-// ends. It reports the core as serving to the health service while it
+// serve takes the messages from the queue and checks the gateway nodes until
+// ctx ends. It reports the core as serving to the health service while it
 // runs. It ends every event stream when it returns. Call it once.
 func (c *core) serve(ctx context.Context) error {
 	defer close(c.stopped)
 
-	failed := make(chan error, receivers)
+	failed := make(chan error, receivers+repliers)
+
+	go func() { failed <- c.replies.Run(ctx) }()
 
 	for range receivers {
 		go func() { failed <- c.link.Run(ctx, c.report) }()
@@ -148,17 +163,35 @@ func (c *core) serve(ctx context.Context) error {
 
 	defer c.health.Shutdown()
 
-	ticker := time.NewTicker(nodeCheckInterval)
-	defer ticker.Stop()
+	watching, stop := context.WithCancel(ctx)
+	defer stop()
+
+	go c.watchNodes(watching)
+
+	select {
+	case <-ctx.Done():
+		return nil
+	case err := <-failed:
+		return c.linkEnded(ctx, err)
+	}
+}
+
+// watchNodes checks the gateway nodes until ctx ends.
+//
+// The first check waits until a node that runs has sent a heartbeat again. The
+// ones that came while no core ran are still in the queue, so an old one says
+// nothing yet.
+func (c *core) watchNodes(ctx context.Context) {
+	wait := link.NodeTimeout
 
 	for {
 		select {
 		case <-ctx.Done():
-			return nil
-		case err := <-failed:
-			return c.linkEnded(ctx, err)
-		case <-ticker.C:
+			return
+		case <-time.After(wait):
 			c.checkNodes(ctx)
+
+			wait = nodeCheckInterval
 		}
 	}
 }
@@ -170,7 +203,7 @@ func (*core) linkEnded(ctx context.Context, err error) error {
 		return nil //nolint:nilerr // a stop, not a fault
 	}
 
-	return fmt.Errorf("gateway link: %w", err)
+	return fmt.Errorf("queue: %w", err)
 }
 
 // checkNodes ends the connections of gateway nodes that stopped beating
@@ -190,16 +223,13 @@ func (c *core) checkNodes(ctx context.Context) {
 	)
 }
 
-// report logs a gateway message whose handling failed.
-func (c *core) report(ctx context.Context, msg queue.Message, err error) {
-	// The queue names a station by its operator and its identity.
-	slug, stationID, _ := strings.Cut(msg.StationID, "/")
-
-	c.logger.WarnContext(ctx, "gateway message",
-		slog.String(operatorKey, slug),
-		slog.String(stationKey, stationID),
-		slog.String(gatewayKey, msg.Node),
-		slog.Any(errorKey, err),
+// report logs a message of the queue whose handling failed.
+func (c *core) report(ctx context.Context, failure link.Failure) {
+	c.logger.WarnContext(ctx, "queue message",
+		slog.String(operatorKey, failure.Operator),
+		slog.String(stationKey, failure.Conn.StationID),
+		slog.String(gatewayKey, failure.Conn.GatewayID),
+		slog.Any(errorKey, failure.Err),
 	)
 }
 
@@ -232,25 +262,4 @@ func (l openLog[E]) After(
 		//nolint:wrapcheck // the log names its faults.
 		return l.log.After(ctx, eventId, limit)
 	}
-}
-
-// sendFrame sends frame to the connection. It fails with link.ErrOffline when
-// the connection is no longer the station's open one.
-func sendFrame(
-	ctx context.Context,
-	server *link.Server,
-	stationID, connectionID string,
-	frame []byte,
-) error {
-	route, err := server.Route(ctx, stationID)
-	if err == nil && route.ConnectionID != connectionID {
-		err = link.ErrOffline
-	}
-
-	if err == nil {
-		err = server.Send(ctx, route, frame)
-	}
-
-	//nolint:wrapcheck // the link names its faults.
-	return err
 }

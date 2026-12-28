@@ -28,6 +28,10 @@ type Conn struct {
 	// GatewayID names the gateway node that holds the socket. The core
 	// sends every message of the connection to that node.
 	GatewayID string
+	// BootID names the run of the gateway node that holds the socket: a UUID
+	// of version 7. A node that starts again has another one, and no longer
+	// has the socket.
+	BootID string
 	// Subprotocol is the WebSocket subprotocol agreed for the connection,
 	// for example "ocpp1.6". It names the version engine.
 	Subprotocol string
@@ -78,39 +82,4 @@ type Closure struct {
 	// when the connection dropped without a close frame, or when its
 	// gateway node is gone.
 	Code uint16
-}
-
-// Link is the last connection of a station that the core knows: open,
-// or closed (docs/adr/0030 section 4). The closed record keeps a late
-// message of that connection from opening it again.
-type Link struct {
-	// Conn is the connection.
-	Conn Conn
-	// Open is false once the connection closed, its gateway node is gone,
-	// or a newer connection replaced it.
-	Open bool
-}
-
-// Routes keeps the last connection of each station of one operator, open or
-// closed. The key is the station identity, compared without regard to case. An
-// implementation is safe for concurrent use.
-type Routes interface {
-	// Link returns the last connection of the station, or an error that
-	// wraps ErrOffline when the store has none.
-	Link(ctx context.Context, stationID string) (Link, error)
-	// Node returns the open connections that the gateway node holds, in
-	// no order.
-	Node(ctx context.Context, gatewayID string) ([]Conn, error)
-	// Connected returns which of the stations have an open connection.
-	Connected(
-		ctx context.Context,
-		stationIDs []string,
-	) (map[string]bool, error)
-	// Open stores conn as the open connection of its station, in place of
-	// any other.
-	Open(ctx context.Context, conn Conn) error
-	// Close marks conn closed, only when it is the last connection of its
-	// station, so that closing an older connection never touches a newer
-	// one. It reports whether it closed an open connection.
-	Close(ctx context.Context, conn Conn) (bool, error)
 }

@@ -9,7 +9,6 @@ import (
 
 	"github.com/evcorehq/ocpp/grpc201/data"
 	"github.com/evcorehq/ocpp/postgres/gen"
-	"github.com/evcorehq/ocpp/session201"
 	"github.com/evcorehq/ocpp201/chargingstation"
 	"github.com/evcorehq/ocpp201/devicemodel"
 	"github.com/evcorehq/ocpp201/events"
@@ -19,6 +18,7 @@ import (
 	"github.com/evcorehq/ocpp201messages/metervalues"
 	"github.com/evcorehq/ocpp201messages/statusnotification"
 	types "github.com/evcorehq/ocpp201types"
+	"github.com/evcorehq/ocppcore/engine"
 )
 
 // Store201 is the store port of the OCPP 2.0.1 engine, and the reader of its
@@ -45,7 +45,7 @@ func NewStore201(database *sql.DB, operatorID string) *Store201 {
 	return &Store201{scope{database: database, operatorID: operatorID}}
 }
 
-// ChargingStation implements [store.Store].
+// ChargingStation implements [github.com/evcorehq/ocpp201/store.Store].
 func (s *Store201) ChargingStation(
 	ctx context.Context,
 	identity ocpp201j.ChargingStationIdentity,
@@ -55,7 +55,7 @@ func (s *Store201) ChargingStation(
 	row, err := queries.GetStationState(ctx, gen.GetStationStateParams{
 		OperatorID:  queries.operatorID,
 		Identity:    identity.Value(),
-		Subprotocol: session201.Subprotocol,
+		Subprotocol: engine.OCPP201,
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return chargingstation.ChargingStation{}, fmt.Errorf(
@@ -77,7 +77,7 @@ func (s *Store201) ChargingStation(
 	return withConnectors(ctx, queries, station)
 }
 
-// SaveChargingStation implements [store.Store].
+// SaveChargingStation implements [github.com/evcorehq/ocpp201/store.Store].
 func (s *Store201) SaveChargingStation(
 	ctx context.Context,
 	station chargingstation.ChargingStation,
@@ -103,7 +103,7 @@ func (s *Store201) SaveChargingStation(
 	})
 }
 
-// SaveReport implements [store.Store].
+// SaveReport implements [github.com/evcorehq/ocpp201/store.Store].
 func (s *Store201) SaveReport(
 	ctx context.Context,
 	station ocpp201j.ChargingStationIdentity,
@@ -124,7 +124,7 @@ func (s *Store201) SaveReport(
 		err := queries.PutVariables(ctx, gen.PutVariablesParams{
 			OperatorID:  queries.operatorID,
 			Identity:    station.Value(),
-			Subprotocol: session201.Subprotocol,
+			Subprotocol: engine.OCPP201,
 			Variables:   variables,
 		})
 		if err != nil {
@@ -135,7 +135,7 @@ func (s *Store201) SaveReport(
 	})
 }
 
-// SaveEvents implements [store.Store].
+// SaveEvents implements [github.com/evcorehq/ocpp201/store.Store].
 func (s *Store201) SaveEvents(
 	ctx context.Context,
 	saved ...events.Record,
@@ -145,7 +145,7 @@ func (s *Store201) SaveEvents(
 	})
 }
 
-// Variables implements [data.Reader].
+// Variables implements [github.com/evcorehq/ocpp/grpc201/data.Reader].
 func (s *Store201) Variables(
 	ctx context.Context,
 	station ocpp201j.ChargingStationIdentity,
@@ -156,7 +156,7 @@ func (s *Store201) Variables(
 		ctx, gen.ListVariablesParams{
 			OperatorID:  s.operatorID,
 			Identity:    station.Value(),
-			Subprotocol: session201.Subprotocol,
+			Subprotocol: engine.OCPP201,
 			AfterKey:    string(after),
 			MaxCount:    int32(limit), //nolint:gosec // a page size
 		},
@@ -196,7 +196,7 @@ func toStationState201(
 	return gen.PutStationStateParams{
 		OperatorID:         operatorID,
 		Identity:           station.Identity().Value(),
-		Subprotocol:        session201.Subprotocol,
+		Subprotocol:        engine.OCPP201,
 		RegistrationStatus: string(station.RegistrationStatus()),
 		BootRequest:        boot,
 		Triggered:          triggered,
@@ -241,7 +241,7 @@ func putStatus201(
 	err = queries.PutConnectorStatus(ctx, gen.PutConnectorStatusParams{
 		OperatorID:  queries.operatorID,
 		Identity:    station.Value(),
-		Subprotocol: session201.Subprotocol,
+		Subprotocol: engine.OCPP201,
 		EvseID:      report.Request.EvseId().Value(),
 		ConnectorID: report.Request.ConnectorId().Value(),
 		Request:     request,
@@ -268,7 +268,7 @@ func putMeterValues201(
 	err = queries.PutConnectorMeterValue(ctx, gen.PutConnectorMeterValueParams{
 		OperatorID:  queries.operatorID,
 		Identity:    station.Value(),
-		Subprotocol: session201.Subprotocol,
+		Subprotocol: engine.OCPP201,
 		EvseID:      request.EvseId().Value(),
 		ConnectorID: noConnector,
 		Request:     encoded,
@@ -350,7 +350,7 @@ func withConnectors(
 		ctx, gen.ListConnectorStatusesParams{
 			OperatorID:  queries.operatorID,
 			Identity:    station.Identity().Value(),
-			Subprotocol: session201.Subprotocol,
+			Subprotocol: engine.OCPP201,
 		},
 	)
 	if err != nil {
@@ -370,7 +370,7 @@ func withConnectors(
 		ctx, gen.ListConnectorMeterValuesParams{
 			OperatorID:  queries.operatorID,
 			Identity:    station.Identity().Value(),
-			Subprotocol: session201.Subprotocol,
+			Subprotocol: engine.OCPP201,
 		},
 	)
 	if err != nil {

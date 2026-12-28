@@ -1,0 +1,71 @@
+{{- if .Values.queue.enabled }}
+{{- $part := dict "root" . "part" "queue" }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "ocpp.name" $part }}
+  labels:
+    {{- include "ocpp.labels" $part | nindent 4 }}
+spec:
+  serviceName: {{ include "ocpp.name" $part }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "ocpp.selector" $part | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ocpp.labels" $part | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        # It writes each message to its disk, and refuses new ones rather than
+        # drop old ones when its memory is full (ADR 0043).
+        - name: valkey
+          image: {{ .Values.queue.image }}
+          {{- with $.Values.pullPolicy }}
+          imagePullPolicy: {{ . }}
+          {{- end }}
+          args: [valkey-server, --appendonly, "yes", --maxmemory-policy, noeviction]
+          ports:
+            - name: redis
+              containerPort: 6379
+          readinessProbe:
+            tcpSocket:
+              port: redis
+            periodSeconds: 2
+          resources:
+            {{- toYaml .Values.queue.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.queue.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.queue.storage }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ocpp.name" $part }}
+  labels:
+    {{- include "ocpp.labels" $part | nindent 4 }}
+spec:
+  selector:
+    {{- include "ocpp.selector" $part | nindent 4 }}
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+{{- end }}

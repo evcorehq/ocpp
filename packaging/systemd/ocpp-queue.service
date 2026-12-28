@@ -1,0 +1,36 @@
+[Unit]
+Description=OCPP engine: queue between the core and the gateway
+Documentation=https://github.com/evcorehq/ocpp
+# Keep trying until Valkey or Redis is installed.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=ocpp
+Group=ocpp
+ExecStart=/bin/sh -c 'exec "$$(command -v valkey-server || command -v redis-server)" /usr/share/ocpp/queue.conf'
+ExecStartPost=/bin/sh -c 'until [ -S /run/ocpp-queue/queue.sock ]; do sleep 0.1; done'
+Restart=always
+RestartSec=5
+LimitNOFILE=65536
+
+RuntimeDirectory=ocpp-queue
+RuntimeDirectoryMode=0700
+StateDirectory=ocpp-queue
+StateDirectoryMode=0700
+
+CapabilityBoundingSet=
+NoNewPrivileges=true
+PrivateDevices=true
+PrivateNetwork=true
+PrivateTmp=true
+ProtectControlGroups=true
+ProtectHome=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

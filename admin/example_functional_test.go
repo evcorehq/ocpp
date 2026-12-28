@@ -7,8 +7,8 @@ import (
 	"fmt"
 
 	"github.com/evcorehq/ocpp/admin"
-	"github.com/evcorehq/ocpp/registry"
 	pb "github.com/evcorehq/ocppapi/admin"
+	"github.com/evcorehq/ocppcore/registry"
 )
 
 // noGateway is the link to the gateway while no station is connected.

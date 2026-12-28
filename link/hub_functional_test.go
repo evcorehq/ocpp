@@ -6,9 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
-	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppcore/registry"
 )
 
 const (
@@ -28,7 +27,7 @@ func (fix fixture) addOperator(t *testing.T) fixture {
 
 	other := newFixture(t)
 	other.broker, other.queue = fix.broker, fix.queue
-	other.server.Queue = fix.queue
+	other.server.Queue, other.server.Replies = fix.queue, fix.server.Replies
 	other.server.Operator = otherOperator
 	operators[otherOperator] = other.server
 
@@ -83,30 +82,6 @@ func TestHub_SameIdentityTwice(t *testing.T) {
 	other.wantMethods(t, opened+newerConn, framed+newerConn)
 }
 
-// A lock on the station of one operator does not hold the station with the
-// same identity of another one.
-func TestHub_LocksPerOperator(t *testing.T) {
-	t.Parallel()
-
-	fix := newFixture(t)
-	other := fix.addOperator(t)
-
-	unlock, err := fix.server.Lock(t.Context(), station)
-	if err != nil {
-		t.Fatalf("Lock: %v", err)
-	}
-
-	unlockOther, err := other.server.Lock(t.Context(), station)
-	if err != nil {
-		t.Fatalf("Lock of the other operator: %v", err)
-	}
-
-	err = errors.Join(unlock(t.Context()), unlockOther(t.Context()))
-	if err != nil {
-		t.Errorf("unlock: %v", err)
-	}
-}
-
 // A station of an operator that does not exist gets HTTP 404. It never falls
 // back to the default operator.
 func TestHub_UnknownOperator(t *testing.T) {
@@ -157,11 +132,11 @@ func TestHub_CheckNodeOfEveryOperator(t *testing.T) {
 	fix.handleAt(t, of(otherOperator,
 		connectMsg(otherOpen, newerConn, gatewayA, ocpp16)))
 
-	err := fix.hub.checkNode(t.Context(), queue.Node{
-		ID: gatewayA, Boot: bootID, Age: NodeTimeout,
+	err := fix.hub.endGone(t.Context(), Node{
+		ID: gatewayA, BootID: bootID, Age: NodeTimeout,
 	})
 	if err != nil {
-		t.Fatalf("checkNode: %v", err)
+		t.Fatalf("endGone: %v", err)
 	}
 
 	fix.wantMethods(t, opened+firstConn, closed+firstConn)

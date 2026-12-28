@@ -6,7 +6,8 @@ set -eu
 case "${1:-}" in
   remove | 0)
     if [ -d /run/systemd/system ]; then
-      systemctl disable --quiet --now ocpp-gateway.service ocpp.service
+      systemctl disable --quiet --now ocpp-gateway.service ocpp.service \
+        ocpp-queue.service
     fi
     rm -f /var/lib/ocpp/installed
     ;;

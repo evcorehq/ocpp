@@ -1,10 +1,10 @@
 [Unit]
 Description=OCPP engine: gateway, the WebSocket connections of the stations
-Documentation=https://github.com/evcorehq/ocpp-gateway
+Documentation=https://github.com/evcorehq/ocppgateway
 Wants=network-online.target
 # The gateway does not require the core: it keeps the stations connected
 # while the core restarts (ADR 0009).
-After=network-online.target postgresql.service postgresql-19.service ocpp.service
+After=network-online.target ocpp-queue.service ocpp.service
 StartLimitIntervalSec=0
 
 [Service]
@@ -12,8 +12,8 @@ Type=exec
 User=ocpp
 Group=ocpp
 EnvironmentFile=/etc/ocpp/ocpp.env
-# The token is for the core only.
-UnsetEnvironment=OCPP_API_TOKEN
+# The token and the database are for the core only.
+UnsetEnvironment=OCPP_API_TOKEN OCPP_DATABASE_URL
 ExecStart=/usr/bin/ocpp-gateway
 Restart=on-failure
 RestartSec=5

@@ -1,0 +1,15 @@
+apiVersion: v2
+name: ocpp
+description: >-
+  The evcore OCPP engine: the core, the gateway for the charging stations, and
+  the queue and the database that they need.
+type: application
+# The Release workflow sets both to the version of the engine.
+version: 0.0.0
+appVersion: latest
+home: https://github.com/evcorehq/ocpp
+sources:
+  - https://github.com/evcorehq/ocpp
+  - https://github.com/evcorehq/ocppgateway
+  - https://github.com/evcorehq/ocpp-proxy
+kubeVersion: ">=1.29.0-0"
