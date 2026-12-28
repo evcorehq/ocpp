@@ -46,16 +46,19 @@ reads. The four operations:
 Every driver guarantees the same rules, and the test suite in ocppqueue checks
 them:
 
-- **Order for each key.** Messages with one key arrive in the order in which
-  their Publish calls returned.
-- **One at a time for each key.** A message does not arrive while an earlier one
-  with the same key is still in work.
+- **Order for each key.** Messages with one key arrive in the order in which the
+  server stored them. So a message whose Publish call returned before another
+  Publish call started arrives first.
+- **One at a time for each key.** A message does not arrive before the earlier one
+  with the same key has its Ack. Only a receiver that lost its place can still
+  work on an earlier message, as described below.
 - **At least once.** When a receiver dies before Ack, another one gets the
   message. A repeated message has the same id, so a receiver can skip it.
 
 A receiver that hangs can lose its place while it still works. Another one then
 gets the same message. So a save of a session must fail when another instance
 saved it in between. The store of the core checks that, not the driver.
+Work outside the store, such as a frame to a station, can happen twice.
 
 The key of a station is its operator and its identity in lower case, as in
 [ADR 0040](0040-operators.md). The driver does not know what a key means.
