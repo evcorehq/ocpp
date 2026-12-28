@@ -19,6 +19,7 @@ func TestNodes(t *testing.T) {
 
 	const (
 		first   = 0
+		noAge   = 0
 		oneNode = 1
 		staying = "gateway-a"
 		leaving = "gateway-b"
@@ -37,7 +38,7 @@ func TestNodes(t *testing.T) {
 			ID: staying, BootID: oldBoot, Age: time.Hour,
 		}),
 		store.Forget(ctx, link.Node{
-			ID: leaving, BootID: oldBoot, Age: 0,
+			ID: leaving, BootID: oldBoot, Age: noAge,
 		}),
 	)
 	if err != nil {

@@ -20,7 +20,7 @@ import (
 // newestTransaction is the position that sets no bound.
 const newestTransaction = 0
 
-// SaveTransactionEvent implements [store.Store].
+// SaveTransactionEvent implements [github.com/evcorehq/ocpp201/store.Store].
 func (s *Store201) SaveTransactionEvent(
 	ctx context.Context,
 	station ocpp201j.ChargingStationIdentity,

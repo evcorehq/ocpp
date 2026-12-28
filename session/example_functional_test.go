@@ -31,11 +31,9 @@ func (printSender) Send(
 // A Charge Point sends a Heartbeat (OCPP 1.6 section 4.6) and the Runner sends
 // the answer of the engine.
 func ExampleRunner_Frame() {
-	//nolint:exhaustruct_v5 // The example has one version and no CSMS.
 	rules := engine.New(engine.Config{
 		Stations: new(registry.Memory), Store16: memstore.New(),
 	})
-	//nolint:exhaustruct_v5 // The defaults of the other fields.
 	runner := session.New(session.Config{
 		Engine: func() *engine.Engine { return rules },
 		Store:  new(ocppcore.MemoryStore),

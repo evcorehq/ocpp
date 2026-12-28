@@ -1,9 +1,11 @@
 // Package mask writes payloads for the traces, with every password, token and
-// key shown as "***" (docs/adr/0038).
+// key shown as "***" ([ADR 0038]).
 //
 // It fails closed. What it cannot read, it does not show: [JSON] gives only the
 // size of data that is not JSON, and [Arguments] hides every argument of a
 // query that names a secret.
+//
+// [ADR 0038]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0038-payloads-in-traces.md
 package mask
 
 import (

@@ -176,25 +176,40 @@ linters:
           - revive
         text: "line-length-limit"
         source: '^\s+\w+ \w+ = "[^"]*"$'
+      # A link definition of a doc comment stands on one line, or go doc does not
+      # read it as a link.
+      - linters:
+          - revive
+        text: "line-length-limit"
+        source: '^// \[[^]]+\]: https://'
       # The "// Output:" comment of an example must match the printed text
       # line by line, so a long output line cannot be wrapped.
-      - path: example.*_test\.go
+      - path: (^|/)example[^/]*_test\.go$
         linters:
           - revive
         text: "line-length-limit"
         source: '^\t// '
-      - path: example.*_test\.go
+      - path: (^|/)example[^/]*_test\.go$
         linters:
           - lll
         source: '^\t// '
+      # These examples need a database, so they compile but do not run.
+      - path: ^(migrations|postgres)/example_functional_test\.go$
+        linters:
+          - testableexamples
       # Each example must be self-contained, because pkg.go.dev shows only
       # the example function. A string that several examples repeat cannot
       # be one shared constant, and an example cannot move its steps, each
       # with its error check, to a helper function.
-      - path: example.*_test\.go
+      - path: (^|/)example[^/]*_test\.go$
         linters:
           - revive
-        text: "add-constant: string literal|cognitive-complexity"
+        text: "add-constant|cognitive-complexity"
+      - path: (^|/)example[^/]*_test\.go$
+        linters:
+          - exhaustruct_v5
+          - goconst
+      # The example programs also show their steps in one function.
       - path: example.*_test\.go
         linters:
           - funlen

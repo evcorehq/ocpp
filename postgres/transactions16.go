@@ -19,9 +19,9 @@ import (
 	"github.com/evcorehq/ocppcore/engine"
 )
 
-// NextTransactionId implements [store.Transactions]: 1 for the first
-// transaction of the database, then higher ids. An id is never given again,
-// also when its transaction was not saved, so there can be gaps.
+// NextTransactionId implements [github.com/evcorehq/ocpp16/store.Transactions]:
+// 1 for the first transaction of the database, then higher ids. An id is never
+// given again, also when its transaction was not saved, so there can be gaps.
 func (s *Store16) NextTransactionId(
 	ctx context.Context,
 ) (types.Integer, error) {
@@ -42,7 +42,7 @@ func (s *Store16) NextTransactionId(
 	return transactionId, nil
 }
 
-// Transaction implements [store.Transactions].
+// Transaction implements [github.com/evcorehq/ocpp16/store.Transactions].
 func (s *Store16) Transaction(
 	ctx context.Context,
 	chargePoint chargepoint.Identity,
@@ -128,8 +128,9 @@ func (s *Store16) Transactions(
 	return found, nil
 }
 
-// SaveTransaction implements [store.Transactions]. The meter values of a
-// transaction only grow, so it adds the ones that are not stored yet.
+// SaveTransaction implements [github.com/evcorehq/ocpp16/store.Transactions].
+// The meter values of a transaction only grow, so it adds the ones that are not
+// stored yet.
 func (s *Store16) SaveTransaction(
 	ctx context.Context,
 	saved transaction.Transaction,

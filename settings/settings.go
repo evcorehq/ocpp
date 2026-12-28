@@ -1,8 +1,8 @@
 // Package settings reads the settings of the core program.
 //
-// The engine has a closed list of settings (docs/adr/0022). Each one
-// changes infrastructure, never protocol behaviour. The core reads these
-// environment variables:
+// The engine has a closed list of settings ([ADR 0022]). Each one changes
+// infrastructure, never protocol behaviour. The core reads these environment
+// variables:
 //
 //	OCPP_DATABASE_URL        required: PostgreSQL 19 or later
 //	OCPP_QUEUE_URL           required: the Redis or Valkey server
@@ -16,6 +16,8 @@
 //
 // The gateway settings (station listener, TLS, trusted CAs) belong to the
 // gateway program. docs/design.md holds the full table.
+//
+// [ADR 0022]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0022-closed-settings-list.md
 package settings
 
 import (

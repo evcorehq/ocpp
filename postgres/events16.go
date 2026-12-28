@@ -12,9 +12,9 @@ import (
 	"github.com/evcorehq/ocppcore/engine"
 )
 
-// EventLog16 is the [events.Log] of the OCPP 1.6 Events API on the table
-// event, which [Store16] writes. Build it with [NewEventLog16]. It is safe for
-// concurrent use.
+// EventLog16 is the [github.com/evcorehq/ocpp/grpc16/events.Log] of the OCPP
+// 1.6 Events API on the table event, which [Store16] writes. Build it with
+// [NewEventLog16]. It is safe for concurrent use.
 //
 // The engine keeps every event for ever. The events of a deleted station stay
 // too, without its personal data (docs/adr/0033).
@@ -40,7 +40,7 @@ func NewEventLog16(database *sql.DB, operatorID string) *EventLog16 {
 	}}
 }
 
-// After implements [events.Log].
+// After implements [github.com/evcorehq/ocpp/grpc16/events.Log].
 func (l *EventLog16) After(
 	ctx context.Context,
 	eventId string,

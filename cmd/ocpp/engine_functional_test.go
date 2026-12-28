@@ -222,7 +222,7 @@ func TestVersionEngine_IdentityNotAllowed(t *testing.T) {
 	err := errors.Join(
 		test.Open(t.Context(), test.conn),
 		test.Closed(t.Context(), test.conn, link.Closure{
-			Reason: "", Code: 0,
+			Reason: "", Code: noMessage,
 		}),
 	)
 	if err != nil {

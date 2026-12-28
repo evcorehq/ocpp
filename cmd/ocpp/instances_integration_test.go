@@ -28,6 +28,7 @@ const (
 	// instanceCount is how many cores the tests run.
 	instanceCount = 2
 	noMessages    = 0
+	firstInstance = 0
 )
 
 // startQueue starts the queue server of image and returns its address.
@@ -103,7 +104,7 @@ func testTwoInstances(t *testing.T, queueAddress string) {
 		))
 	}
 
-	instances[0].connect(t, firstVendor)
+	instances[firstInstance].connect(t, firstVendor)
 
 	for range rounds {
 		for _, instance := range instances {

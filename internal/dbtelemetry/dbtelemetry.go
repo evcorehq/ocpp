@@ -1,5 +1,7 @@
 // Package dbtelemetry records the queries and the pool of the database with
-// OpenTelemetry (docs/adr/0037).
+// OpenTelemetry ([ADR 0037]).
+//
+// [ADR 0037]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0037-opentelemetry.md
 package dbtelemetry
 
 import (

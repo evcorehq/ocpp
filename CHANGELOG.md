@@ -10,6 +10,8 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
+- The packages `session16`, `session201` and `session21` are gone. Use the new
+  package `session`.
 - The package `registry` is now in ocppcore: import
   `github.com/evcorehq/ocppcore/registry` (ADR 0042).
 - `Save` of `postgres.Sessions` returns the saved session with its new
@@ -37,10 +39,10 @@ with the section names of Conventional Changelog. The project follows
   `ocpp-queue`, on a Unix socket. An upgrade adds `OCPP_QUEUE_URL` to the
   settings. Install Valkey or Redis before the upgrade. `OCPP_QUEUE_URL` also
   takes a `unix://` address.
+- Each package has a README, and more examples run in the documentation.
 - Add the package `session`, which runs the OCPP-J sessions of the stations for
   every OCPP version, with the rules of the package `engine` of ocppcore
-  (ADR 0042). It imports no database. It replaces the packages `session16`,
-  `session201` and `session21`.
+  (ADR 0042). It imports no database.
 - Add the gRPC adapters of each OCPP version under `grpc16`, `grpc201` and
   `grpc21`, with the packages `command`, `data`, `events` and `decider`. They
   come from the packages `grpc` of ocpp16, ocpp201 and ocpp21 without a change

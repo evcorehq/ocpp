@@ -211,9 +211,14 @@ func (fix fixture) runReplies(t *testing.T) func() {
 	t.Helper()
 
 	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error)
+	done := make(chan struct{})
 
-	go func() { done <- fix.server.Replies.Run(ctx) }()
+	go func() {
+		defer close(done)
+
+		// Run ends with the error of its context.
+		_ = fix.server.Replies.Run(ctx)
+	}()
 
 	return func() {
 		cancel()

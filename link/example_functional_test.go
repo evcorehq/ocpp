@@ -97,7 +97,7 @@ func ExampleServer() {
 
 	// A station asks to connect through the gateway node "gateway-a",
 	// then sends a frame on that connection.
-	offer := &gateway.Connect{ //nolint:exhaustruct_v5 // a deprecated field
+	offer := &gateway.Connect{
 		Subprotocols:       []string{"ocpp2.0.1", "ocpp1.6"},
 		Tls:                false,
 		ClientCertificates: nil,

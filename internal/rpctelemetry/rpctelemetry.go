@@ -1,10 +1,13 @@
 // Package rpctelemetry records gRPC calls with OpenTelemetry: a span and a
-// duration for each call (docs/adr/0037). The API server uses the server side,
-// and the Decider client the client side.
+// duration for each call ([ADR 0037]). The API server uses the server side, and
+// the Decider client the client side.
 //
 // No span holds the text of an error, which can carry data of a driver. A span
 // holds the request and the answer only when the operator asks for it, with the
-// secrets masked (docs/adr/0038).
+// secrets masked ([ADR 0038]).
+//
+// [ADR 0037]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0037-opentelemetry.md
+// [ADR 0038]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0038-payloads-in-traces.md
 package rpctelemetry
 
 import (

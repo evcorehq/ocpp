@@ -4,7 +4,7 @@
 // The core is composition only. It reads the settings, runs the database
 // migrations, keeps the station registry, serves the gateway contract and
 // the Administration API, and picks the version engine for each station by
-// the websocket subprotocol. It knows no OCPP message name: the version
+// the WebSocket subprotocol. It knows no OCPP message name: the version
 // engines ocpp16, ocpp201 and ocpp21 do.
 //
 // The core opens no websocket. The gateway program holds the station

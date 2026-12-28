@@ -17,7 +17,7 @@ import (
 	"github.com/evcorehq/ocppcore/engine"
 )
 
-// SaveTransactionEvent implements [store.Store].
+// SaveTransactionEvent implements [github.com/evcorehq/ocpp21/store.Store].
 func (s *Store21) SaveTransactionEvent(
 	ctx context.Context,
 	station ocpp21j.ChargingStationIdentity,

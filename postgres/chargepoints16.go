@@ -42,7 +42,7 @@ func NewStore16(database *sql.DB, operatorID string) *Store16 {
 	return &Store16{scope{database: database, operatorID: operatorID}}
 }
 
-// ChargePoint implements [store.ChargePoints].
+// ChargePoint implements [github.com/evcorehq/ocpp16/store.ChargePoints].
 func (s *Store16) ChargePoint(
 	ctx context.Context,
 	identity chargepoint.Identity,
@@ -79,7 +79,7 @@ func (s *Store16) ChargePoint(
 	return withMeterValues(ctx, queries, loaded)
 }
 
-// SaveChargePoint implements [store.ChargePoints].
+// SaveChargePoint implements [github.com/evcorehq/ocpp16/store.ChargePoints].
 func (s *Store16) SaveChargePoint(
 	ctx context.Context,
 	chargePoint chargepoint.ChargePoint,

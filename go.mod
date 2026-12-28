@@ -4,23 +4,23 @@ go 1.26.0
 
 require (
 	github.com/coder/websocket v1.8.17
-	github.com/evcorehq/ocpp-gateway v0.1.1-0.20261228153606-c135def7af8b
-	github.com/evcorehq/ocpp16 v0.1.1-0.20261228142919-2514265d93e0
+	github.com/evcorehq/ocpp-gateway v0.1.1-0.20261228174311-21dedb47434b
+	github.com/evcorehq/ocpp16 v0.1.1-0.20261228174338-b0a23c8d763f
 	github.com/evcorehq/ocpp16j v1.2.0
 	github.com/evcorehq/ocpp16messages v1.3.0
 	github.com/evcorehq/ocpp16types v1.2.0
-	github.com/evcorehq/ocpp201 v0.1.1-0.20261228140407-ec39d135a8c5
+	github.com/evcorehq/ocpp201 v0.2.1-0.20261228173741-7665f804329c
 	github.com/evcorehq/ocpp201j v1.2.0
 	github.com/evcorehq/ocpp201messages v1.1.0
 	github.com/evcorehq/ocpp201types v1.2.0
-	github.com/evcorehq/ocpp21 v0.1.1-0.20261228140409-46d035e22784
+	github.com/evcorehq/ocpp21 v0.1.2-0.20261228173741-1a0b88909bd8
 	github.com/evcorehq/ocpp21j v1.1.0
 	github.com/evcorehq/ocpp21messages v1.1.0
 	github.com/evcorehq/ocpp21types v1.1.0
-	github.com/evcorehq/ocppapi v0.3.1-0.20261228153302-6e8b86666530
-	github.com/evcorehq/ocppcore v0.1.1-0.20261228150716-1d7706df2f1f
+	github.com/evcorehq/ocppapi v0.3.1-0.20261228172828-bd3cc138db1b
+	github.com/evcorehq/ocppcore v0.1.1-0.20261228174221-32292022d7ed
 	github.com/evcorehq/ocppj-ws v0.2.0
-	github.com/evcorehq/ocppqueue v0.0.0-20261228153521-e10b7fed80a6
+	github.com/evcorehq/ocppqueue v0.0.0-20261228160113-3c47c633f6c2
 	github.com/evcorehq/ocppsecurity v0.1.0
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
 	github.com/golang-migrate/migrate/v4 v4.20.1

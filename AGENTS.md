@@ -150,6 +150,11 @@ The `Makefile` is the same in every Go repository of the engine.
 - **Definition of done.** A change updates the tests, examples, godoc,
   `doc.go`, README and a line under `Unreleased` in `CHANGELOG.md`, in the
   same pull request.
+- **Every package folder has a `README.md`.** It says what the package is for,
+  how to use it, how it works and which file holds what. The godoc is the
+  reference: the README links to it and does not repeat it. Each exported type
+  that a caller starts from has an `Example`, which runs when it needs no
+  server.
 - **Open points.** When the plan leaves a point open that changes an API,
   stored data or a certification result, write your reading as "Proposal"
   in the ADR or pull request. Do not settle it alone.

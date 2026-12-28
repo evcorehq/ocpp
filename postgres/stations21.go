@@ -45,7 +45,7 @@ func NewStore21(database *sql.DB, operatorID string) *Store21 {
 	return &Store21{scope{database: database, operatorID: operatorID}}
 }
 
-// ChargingStation implements [store.Store].
+// ChargingStation implements [github.com/evcorehq/ocpp21/store.Store].
 func (s *Store21) ChargingStation(
 	ctx context.Context,
 	identity ocpp21j.ChargingStationIdentity,
@@ -77,7 +77,7 @@ func (s *Store21) ChargingStation(
 	return withConnectors21(ctx, queries, station)
 }
 
-// SaveChargingStation implements [store.Store].
+// SaveChargingStation implements [github.com/evcorehq/ocpp21/store.Store].
 func (s *Store21) SaveChargingStation(
 	ctx context.Context,
 	station chargingstation.ChargingStation,
@@ -103,7 +103,7 @@ func (s *Store21) SaveChargingStation(
 	})
 }
 
-// SaveReport implements [store.Store].
+// SaveReport implements [github.com/evcorehq/ocpp21/store.Store].
 func (s *Store21) SaveReport(
 	ctx context.Context,
 	station ocpp21j.ChargingStationIdentity,
@@ -135,7 +135,7 @@ func (s *Store21) SaveReport(
 	})
 }
 
-// SaveEvents implements [store.Store].
+// SaveEvents implements [github.com/evcorehq/ocpp21/store.Store].
 func (s *Store21) SaveEvents(
 	ctx context.Context,
 	saved ...events.Record,
@@ -145,7 +145,7 @@ func (s *Store21) SaveEvents(
 	})
 }
 
-// Variables implements [data.Reader].
+// Variables implements [github.com/evcorehq/ocpp/grpc21/data.Reader].
 func (s *Store21) Variables(
 	ctx context.Context,
 	station ocpp21j.ChargingStationIdentity,

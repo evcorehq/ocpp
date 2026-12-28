@@ -11,9 +11,9 @@ import (
 	"github.com/evcorehq/ocppcore/engine"
 )
 
-// EventLog21 is the [events.Log] of the OCPP 2.1 Events API on the table
-// event, which [Store21] writes. Build it with [NewEventLog21]. It is safe
-// for concurrent use.
+// EventLog21 is the [github.com/evcorehq/ocpp/grpc21/events.Log] of the OCPP
+// 2.1 Events API on the table event, which [Store21] writes. Build it with
+// [NewEventLog21]. It is safe for concurrent use.
 //
 // The engine keeps every event for ever. The events of a deleted station stay
 // too, without its personal data (docs/adr/0033).
@@ -39,7 +39,7 @@ func NewEventLog21(database *sql.DB, operatorID string) *EventLog21 {
 	}}
 }
 
-// After implements [events.Log].
+// After implements [github.com/evcorehq/ocpp/grpc21/events.Log].
 func (l *EventLog21) After(
 	ctx context.Context,
 	eventId string,
