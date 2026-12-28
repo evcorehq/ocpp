@@ -24,6 +24,12 @@ with the section names of Conventional Changelog. The project follows
 - An OCPP 2.1 station that asks for a contract certificate gets the status
   Failed when the Decider gives no answer (ADR 0017), and no CALLERROR.
 
+### Build System
+
+- Dependabot looks for new versions on the first day of every other month, at
+  00:00 UTC, and no longer every Monday. The repository template has the
+  same schedule.
+
 ## [v0.2.0] - 2026-12-26
 
 ### ⚠ BREAKING CHANGES
