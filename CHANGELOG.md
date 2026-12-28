@@ -10,16 +10,20 @@ with the section names of Conventional Changelog. The project follows
 
 ## [v0.4.1] - 2026-12-28
 
-This release fixes a security problem of v0.4.0 with stations of OCPP 1.6: see
-Bug Fixes. The programs, packages and images are built with Go 1.26.12, which
-fixes known vulnerabilities of the Go standard library. The API and the settings
-do not change.
+This release fixes a security problem of v0.4.0 and earlier with stations of OCPP
+1.6: see Bug Fixes. The programs, packages and images are built with Go 1.26.12,
+which fixes known vulnerabilities of the Go standard library. The API and the
+settings do not change.
 
 ### Bug Fixes
 
 - A command that sets a lower `SecurityProfile` on a station of OCPP 1.6 no
   longer changes who may connect. With profile 0, anyone could connect as that
   station without a password, until the station answered.
+- Migration 0012 ends the changes to a lower `SecurityProfile` that an earlier
+  version stored. It can't find a station that already connected with the lower
+  profile. If your CSMS ever sent a lower `SecurityProfile`, check the security
+  profile and the password of that station.
 
 ### Build System
 
