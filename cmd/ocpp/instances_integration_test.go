@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"os"
+	"runtime"
 	"testing"
 	"time"
 
@@ -36,6 +37,10 @@ func startQueue(t *testing.T, image string) string {
 	t.Helper()
 
 	if os.Getenv(requireDocker) == "" {
+		if runtime.GOOS == "windows" {
+			t.Skip("the image of the server needs Linux containers")
+		}
+
 		testcontainers.SkipIfProviderIsNotHealthy(t)
 	}
 
