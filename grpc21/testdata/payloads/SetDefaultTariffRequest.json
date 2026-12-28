@@ -1,0 +1,366 @@
+{
+ "full": {
+  "evseId": 1,
+  "tariff": {
+   "tariffId": "s",
+   "currency": "s",
+   "validFrom": "2026-01-02T03:04:05Z",
+   "description": [
+    {
+     "format": "ASCII",
+     "language": "s",
+     "content": "s",
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    }
+   ],
+   "energy": {
+    "taxRates": [
+     {
+      "type": "s",
+      "tax": 1,
+      "stack": 1,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "prices": [
+     {
+      "priceKwh": 1,
+      "conditions": {
+       "startTimeOfDay": "08:00",
+       "endTimeOfDay": "18:00",
+       "dayOfWeek": [
+        "Monday"
+       ],
+       "validFromDate": "2026-01-01",
+       "validToDate": "2026-12-31",
+       "evseKind": "AC",
+       "minEnergy": 1,
+       "maxEnergy": 1,
+       "minCurrent": 1,
+       "maxCurrent": 1,
+       "minPower": 1,
+       "maxPower": 1,
+       "minTime": 1,
+       "maxTime": 1,
+       "minChargingTime": 1,
+       "maxChargingTime": 1,
+       "minIdleTime": 1,
+       "maxIdleTime": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "chargingTime": {
+    "prices": [
+     {
+      "priceMinute": 1,
+      "conditions": {
+       "startTimeOfDay": "08:00",
+       "endTimeOfDay": "18:00",
+       "dayOfWeek": [
+        "Monday"
+       ],
+       "validFromDate": "2026-01-01",
+       "validToDate": "2026-12-31",
+       "evseKind": "AC",
+       "minEnergy": 1,
+       "maxEnergy": 1,
+       "minCurrent": 1,
+       "maxCurrent": 1,
+       "minPower": 1,
+       "maxPower": 1,
+       "minTime": 1,
+       "maxTime": 1,
+       "minChargingTime": 1,
+       "maxChargingTime": 1,
+       "minIdleTime": 1,
+       "maxIdleTime": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "taxRates": [
+     {
+      "type": "s",
+      "tax": 1,
+      "stack": 1,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "idleTime": {
+    "prices": [
+     {
+      "priceMinute": 1,
+      "conditions": {
+       "startTimeOfDay": "08:00",
+       "endTimeOfDay": "18:00",
+       "dayOfWeek": [
+        "Monday"
+       ],
+       "validFromDate": "2026-01-01",
+       "validToDate": "2026-12-31",
+       "evseKind": "AC",
+       "minEnergy": 1,
+       "maxEnergy": 1,
+       "minCurrent": 1,
+       "maxCurrent": 1,
+       "minPower": 1,
+       "maxPower": 1,
+       "minTime": 1,
+       "maxTime": 1,
+       "minChargingTime": 1,
+       "maxChargingTime": 1,
+       "minIdleTime": 1,
+       "maxIdleTime": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "taxRates": [
+     {
+      "type": "s",
+      "tax": 1,
+      "stack": 1,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "fixedFee": {
+    "prices": [
+     {
+      "priceFixed": 1,
+      "conditions": {
+       "startTimeOfDay": "08:00",
+       "endTimeOfDay": "18:00",
+       "dayOfWeek": [
+        "Monday"
+       ],
+       "validFromDate": "2026-01-01",
+       "validToDate": "2026-12-31",
+       "evseKind": "AC",
+       "paymentBrand": "s",
+       "paymentRecognition": "s",
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "taxRates": [
+     {
+      "type": "s",
+      "tax": 1,
+      "stack": 1,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "minCost": {
+    "exclTax": 1,
+    "inclTax": 1,
+    "taxRates": [
+     {
+      "type": "s",
+      "tax": 1,
+      "stack": 1,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "maxCost": {
+    "exclTax": 1,
+    "inclTax": 1,
+    "taxRates": [
+     {
+      "type": "s",
+      "tax": 1,
+      "stack": 1,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "reservationTime": {
+    "prices": [
+     {
+      "priceMinute": 1,
+      "conditions": {
+       "startTimeOfDay": "08:00",
+       "endTimeOfDay": "18:00",
+       "dayOfWeek": [
+        "Monday"
+       ],
+       "validFromDate": "2026-01-01",
+       "validToDate": "2026-12-31",
+       "evseKind": "AC",
+       "minEnergy": 1,
+       "maxEnergy": 1,
+       "minCurrent": 1,
+       "maxCurrent": 1,
+       "minPower": 1,
+       "maxPower": 1,
+       "minTime": 1,
+       "maxTime": 1,
+       "minChargingTime": 1,
+       "maxChargingTime": 1,
+       "minIdleTime": 1,
+       "maxIdleTime": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "taxRates": [
+     {
+      "type": "s",
+      "tax": 1,
+      "stack": 1,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "reservationFixed": {
+    "prices": [
+     {
+      "priceFixed": 1,
+      "conditions": {
+       "startTimeOfDay": "08:00",
+       "endTimeOfDay": "18:00",
+       "dayOfWeek": [
+        "Monday"
+       ],
+       "validFromDate": "2026-01-01",
+       "validToDate": "2026-12-31",
+       "evseKind": "AC",
+       "paymentBrand": "s",
+       "paymentRecognition": "s",
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "taxRates": [
+     {
+      "type": "s",
+      "tax": 1,
+      "stack": 1,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "evseId": 1,
+  "tariff": {
+   "tariffId": "s",
+   "currency": "s"
+  }
+ }
+}

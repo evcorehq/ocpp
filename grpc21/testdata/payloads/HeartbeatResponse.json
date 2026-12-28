@@ -1,0 +1,12 @@
+{
+ "full": {
+  "currentTime": "2026-01-02T03:04:05Z",
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "currentTime": "2026-01-02T03:04:05Z"
+ }
+}

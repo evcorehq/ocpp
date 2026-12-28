@@ -1,0 +1,56 @@
+{
+ "full": {
+  "id": 1,
+  "expiryDateTime": "2026-01-02T03:04:05Z",
+  "connectorType": "s",
+  "evseId": 1,
+  "idToken": {
+   "idToken": "id1",
+   "type": "s",
+   "additionalInfo": [
+    {
+     "additionalIdToken": "id1",
+     "type": "s",
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    }
+   ],
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "groupIdToken": {
+   "idToken": "id1",
+   "type": "s",
+   "additionalInfo": [
+    {
+     "additionalIdToken": "id1",
+     "type": "s",
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    }
+   ],
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "id": 1,
+  "expiryDateTime": "2026-01-02T03:04:05Z",
+  "idToken": {
+   "idToken": "id1",
+   "type": "s"
+  }
+ }
+}

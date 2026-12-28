@@ -1,0 +1,23 @@
+{
+ "full": {
+  "status": "Accepted",
+  "data": {
+   "key": "value"
+  },
+  "statusInfo": {
+   "reasonCode": "s",
+   "additionalInfo": "s",
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "status": "Accepted"
+ }
+}

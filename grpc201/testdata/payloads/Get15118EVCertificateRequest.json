@@ -1,0 +1,16 @@
+{
+ "full": {
+  "iso15118SchemaVersion": "A1",
+  "action": "Install",
+  "exiRequest": "A1",
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "iso15118SchemaVersion": "A1",
+  "action": "Install",
+  "exiRequest": "A1"
+ }
+}

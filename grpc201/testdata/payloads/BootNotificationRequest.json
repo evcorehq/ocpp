@@ -1,0 +1,34 @@
+{
+ "full": {
+  "reason": "ApplicationReset",
+  "chargingStation": {
+   "serialNumber": "A1",
+   "model": "A1",
+   "vendorName": "A1",
+   "firmwareVersion": "A1",
+   "modem": {
+    "iccid": "A1",
+    "imsi": "A1",
+    "customData": {
+     "vendorId": "org.example",
+     "note": "A1"
+    }
+   },
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "reason": "ApplicationReset",
+  "chargingStation": {
+   "model": "A1",
+   "vendorName": "A1"
+  }
+ }
+}

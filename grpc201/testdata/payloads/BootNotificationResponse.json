@@ -1,0 +1,24 @@
+{
+ "full": {
+  "currentTime": "2026-12-20T10:00:00Z",
+  "interval": 1,
+  "status": "Accepted",
+  "statusInfo": {
+   "reasonCode": "A1",
+   "additionalInfo": "A1",
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "currentTime": "2026-12-20T10:00:00Z",
+  "interval": 1,
+  "status": "Accepted"
+ }
+}

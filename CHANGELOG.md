@@ -10,6 +10,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Features
 
+- Add the gRPC adapters of each OCPP version under `grpc16`, `grpc201` and
+  `grpc21`, with the packages `command`, `data`, `events` and `decider`. They
+  come from the packages `grpc` of ocpp16, ocpp201 and ocpp21 without a change
+  in behaviour (ADR 0042).
 - `examples/csms16` and `examples/csms201`: a whole CSMS in one process, without
   a database. They come from ocpp16 and ocpp201.
 

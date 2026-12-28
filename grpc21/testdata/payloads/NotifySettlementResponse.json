@@ -1,0 +1,11 @@
+{
+ "full": {
+  "receiptUrl": "s",
+  "receiptId": "s",
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {}
+}

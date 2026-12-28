@@ -1,0 +1,75 @@
+{
+ "full": {
+  "requestId": 1,
+  "generatedAt": "2026-01-02T03:04:05Z",
+  "tbc": true,
+  "seqNo": 1,
+  "reportData": [
+   {
+    "component": {
+     "name": "id1",
+     "instance": "id1",
+     "evse": {
+      "id": 1,
+      "connectorId": 1,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     },
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "variable": {
+     "name": "id1",
+     "instance": "id1",
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "variableAttribute": [
+     {
+      "type": "Actual",
+      "value": "s",
+      "mutability": "ReadOnly",
+      "persistent": true,
+      "constant": true,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "variableCharacteristics": {
+     "unit": "s",
+     "dataType": "string",
+     "minLimit": 1,
+     "maxLimit": 1,
+     "maxElements": 1,
+     "valuesList": "s",
+     "supportsMonitoring": true,
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "requestId": 1,
+  "generatedAt": "2026-01-02T03:04:05Z",
+  "seqNo": 1
+ }
+}

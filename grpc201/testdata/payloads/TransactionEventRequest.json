@@ -1,0 +1,102 @@
+{
+ "full": {
+  "eventType": "Ended",
+  "timestamp": "2026-12-20T10:00:00Z",
+  "triggerReason": "Authorized",
+  "seqNo": 1,
+  "offline": true,
+  "numberOfPhasesUsed": 1,
+  "cableMaxCurrent": 1,
+  "reservationId": 1,
+  "transactionInfo": {
+   "transactionId": "A1",
+   "chargingState": "Charging",
+   "timeSpentCharging": 1,
+   "stoppedReason": "DeAuthorized",
+   "remoteStartId": 1,
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "idToken": {
+   "idToken": "A1",
+   "type": "Central",
+   "additionalInfo": [
+    {
+     "additionalIdToken": "A1",
+     "type": "A1",
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    }
+   ],
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "evse": {
+   "id": 1,
+   "connectorId": 1,
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "meterValue": [
+   {
+    "timestamp": "2026-12-20T10:00:00Z",
+    "sampledValue": [
+     {
+      "value": 1.5,
+      "context": "Interruption.Begin",
+      "measurand": "Current.Export",
+      "phase": "L1",
+      "location": "Body",
+      "signedMeterValue": {
+       "signedMeterData": "A1",
+       "signingMethod": "A1",
+       "encodingMethod": "A1",
+       "publicKey": "A1",
+       "customData": {
+        "vendorId": "org.example",
+        "note": "A1"
+       }
+      },
+      "unitOfMeasure": {
+       "unit": "A1",
+       "multiplier": 1,
+       "customData": {
+        "vendorId": "org.example",
+        "note": "A1"
+       }
+      },
+      "customData": {
+       "vendorId": "org.example",
+       "note": "A1"
+      }
+     }
+    ],
+    "customData": {
+     "vendorId": "org.example",
+     "note": "A1"
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "eventType": "Ended",
+  "timestamp": "2026-12-20T10:00:00Z",
+  "triggerReason": "Authorized",
+  "seqNo": 1,
+  "transactionInfo": {
+   "transactionId": "A1"
+  }
+ }
+}

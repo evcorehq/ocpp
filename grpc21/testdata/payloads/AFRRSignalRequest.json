@@ -1,0 +1,14 @@
+{
+ "full": {
+  "timestamp": "2026-01-02T03:04:05Z",
+  "signal": 1,
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "timestamp": "2026-01-02T03:04:05Z",
+  "signal": 1
+ }
+}

@@ -1,0 +1,73 @@
+{
+ "full": {
+  "generatedAt": "2026-12-20T10:00:00Z",
+  "tbc": true,
+  "seqNo": 1,
+  "eventData": [
+   {
+    "eventId": 1,
+    "timestamp": "2026-12-20T10:00:00Z",
+    "trigger": "Alerting",
+    "cause": 1,
+    "actualValue": "A1",
+    "techCode": "A1",
+    "techInfo": "A1",
+    "cleared": true,
+    "transactionId": "A1",
+    "variableMonitoringId": 1,
+    "eventNotificationType": "HardWiredNotification",
+    "component": {
+     "name": "A1",
+     "instance": "A1",
+     "evse": {
+      "id": 1,
+      "connectorId": 1,
+      "customData": {
+       "vendorId": "org.example",
+       "note": "A1"
+      }
+     },
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    },
+    "variable": {
+     "name": "A1",
+     "instance": "A1",
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    },
+    "customData": {
+     "vendorId": "org.example",
+     "note": "A1"
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "generatedAt": "2026-12-20T10:00:00Z",
+  "seqNo": 1,
+  "eventData": [
+   {
+    "eventId": 1,
+    "timestamp": "2026-12-20T10:00:00Z",
+    "trigger": "Alerting",
+    "actualValue": "A1",
+    "eventNotificationType": "HardWiredNotification",
+    "component": {
+     "name": "A1"
+    },
+    "variable": {
+     "name": "A1"
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "full": {
+  "reservationId": 1,
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "reservationId": 1
+ }
+}

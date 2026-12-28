@@ -1,0 +1,23 @@
+{
+ "full": {
+  "status": "Accepted",
+  "exiResponse": "s",
+  "remainingContracts": 1,
+  "statusInfo": {
+   "reasonCode": "s",
+   "additionalInfo": "s",
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "status": "Accepted",
+  "exiResponse": "s"
+ }
+}

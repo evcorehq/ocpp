@@ -1,0 +1,18 @@
+{
+ "full": {
+  "timestamp": "2026-01-02T03:04:05Z",
+  "connectorStatus": "Available",
+  "evseId": 1,
+  "connectorId": 1,
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "timestamp": "2026-01-02T03:04:05Z",
+  "connectorStatus": "Available",
+  "evseId": 1,
+  "connectorId": 1
+ }
+}

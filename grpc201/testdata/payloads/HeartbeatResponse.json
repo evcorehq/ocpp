@@ -1,0 +1,12 @@
+{
+ "full": {
+  "currentTime": "2026-12-20T10:00:00Z",
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "currentTime": "2026-12-20T10:00:00Z"
+ }
+}

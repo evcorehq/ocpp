@@ -1,0 +1,14 @@
+{
+ "full": {
+  "reservationId": 1,
+  "reservationUpdateStatus": "Expired",
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "reservationId": 1,
+  "reservationUpdateStatus": "Expired"
+ }
+}

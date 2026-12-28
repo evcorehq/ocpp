@@ -1,0 +1,26 @@
+{
+ "full": {
+  "certificateHashData": {
+   "hashAlgorithm": "SHA256",
+   "issuerNameHash": "id1",
+   "issuerKeyHash": "s",
+   "serialNumber": "id1",
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "certificateHashData": {
+   "hashAlgorithm": "SHA256",
+   "issuerNameHash": "id1",
+   "issuerKeyHash": "s",
+   "serialNumber": "id1"
+  }
+ }
+}

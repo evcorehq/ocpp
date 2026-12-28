@@ -1,0 +1,38 @@
+{
+ "full": {
+  "status": "Accepted",
+  "scheduleUpdate": {
+   "limit": 1,
+   "limit_L2": 1,
+   "limit_L3": 1,
+   "dischargeLimit": -1,
+   "dischargeLimit_L2": -1,
+   "dischargeLimit_L3": -1,
+   "setpoint": 1,
+   "setpoint_L2": 1,
+   "setpoint_L3": 1,
+   "setpointReactive": 1,
+   "setpointReactive_L2": 1,
+   "setpointReactive_L3": 1,
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "statusInfo": {
+   "reasonCode": "s",
+   "additionalInfo": "s",
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "status": "Accepted"
+ }
+}
