@@ -11,6 +11,7 @@ import (
 func ExampleLoad() {
 	env := map[string]string{
 		"OCPP_DATABASE_URL": "postgres://ocpp@localhost:5432/ocpp",
+		"OCPP_QUEUE_URL":    "redis://localhost:6379/0",
 		"OCPP_API_TOKEN":    "0123456789abcdef0123456789abcdef",
 		"OCPP_LOG_LEVEL":    "warn",
 	}

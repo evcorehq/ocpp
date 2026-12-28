@@ -41,7 +41,7 @@ func (q *Queries) CloseConnection(ctx context.Context, arg CloseConnectionParams
 }
 
 const getConnection = `-- name: GetConnection :one
-SELECT identity, connection_id, gateway_id, subprotocol, open
+SELECT identity, connection_id, gateway_id, boot_id, subprotocol, open
 FROM station_connection
 WHERE operator_id = $1
     AND identity_key = lower($2::text)
@@ -56,6 +56,7 @@ type GetConnectionRow struct {
 	Identity     string
 	ConnectionID string
 	GatewayID    string
+	BootID       string
 	Subprotocol  string
 	Open         bool
 }
@@ -67,6 +68,7 @@ func (q *Queries) GetConnection(ctx context.Context, arg GetConnectionParams) (G
 		&i.Identity,
 		&i.ConnectionID,
 		&i.GatewayID,
+		&i.BootID,
 		&i.Subprotocol,
 		&i.Open,
 	)
@@ -116,7 +118,7 @@ func (q *Queries) ListConnected(ctx context.Context, arg ListConnectedParams) ([
 }
 
 const listOpenConnections = `-- name: ListOpenConnections :many
-SELECT identity, connection_id, gateway_id, subprotocol
+SELECT identity, connection_id, gateway_id, boot_id, subprotocol
 FROM station_connection
 WHERE gateway_id = $1
     AND open
@@ -133,6 +135,7 @@ type ListOpenConnectionsRow struct {
 	Identity     string
 	ConnectionID string
 	GatewayID    string
+	BootID       string
 	Subprotocol  string
 }
 
@@ -149,6 +152,7 @@ func (q *Queries) ListOpenConnections(ctx context.Context, arg ListOpenConnectio
 			&i.Identity,
 			&i.ConnectionID,
 			&i.GatewayID,
+			&i.BootID,
 			&i.Subprotocol,
 		); err != nil {
 			return nil, err
@@ -205,7 +209,7 @@ func (q *Queries) ListOperatorsOf(ctx context.Context, gatewayID string) ([]stri
 const openConnection = `-- name: OpenConnection :exec
 INSERT INTO station_connection (
     operator_id, identity_key, identity, connection_id, gateway_id,
-    subprotocol, open
+    boot_id, subprotocol, open
 )
 VALUES (
     $1,
@@ -214,12 +218,14 @@ VALUES (
     $3,
     $4,
     $5,
+    $6,
     true
 )
 ON CONFLICT (operator_id, identity_key) DO UPDATE
 SET identity = excluded.identity,
     connection_id = excluded.connection_id,
     gateway_id = excluded.gateway_id,
+    boot_id = excluded.boot_id,
     subprotocol = excluded.subprotocol,
     open = true
 `
@@ -229,6 +235,7 @@ type OpenConnectionParams struct {
 	Identity     string
 	ConnectionID string
 	GatewayID    string
+	BootID       string
 	Subprotocol  string
 }
 
@@ -238,6 +245,7 @@ func (q *Queries) OpenConnection(ctx context.Context, arg OpenConnectionParams) 
 		arg.Identity,
 		arg.ConnectionID,
 		arg.GatewayID,
+		arg.BootID,
 		arg.Subprotocol,
 	)
 	return err

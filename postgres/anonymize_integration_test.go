@@ -128,9 +128,9 @@ func fillPersonal(t *testing.T, database *sql.DB, name string) {
 func personalState() []string {
 	return []string{
 		`INSERT INTO station_connection
-			(identity_key, identity, connection_id, gateway_id, subprotocol,
-			open, operator_id)
-			VALUES (lower($1), $1, 'c', 'g', 'ocpp1.6', false, $2)`,
+			(identity_key, identity, connection_id, gateway_id, boot_id,
+			subprotocol, open, operator_id)
+			VALUES (lower($1), $1, 'c', 'g', 'b', 'ocpp1.6', false, $2)`,
 		`INSERT INTO station_session
 			(identity_key, identity, connection_id, subprotocol, connected_at,
 			call_timeout_ms, to_station, from_station, outbox, operator_id,

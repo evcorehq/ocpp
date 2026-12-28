@@ -96,6 +96,24 @@ func (t *Telemetry) start(
 	)
 }
 
+// startWork starts the span of work that a core instance posted, in the trace
+// of its caller.
+//
+//nolint:ireturn,spancheck // The caller ends the span.
+func (t *Telemetry) startWork(
+	ctx context.Context,
+	task work,
+) (context.Context, trace.Span) {
+	return t.tracer.Start(
+		traceparent.NewContext(ctx, task.Traceparent), "handle work",
+		trace.WithSpanKind(trace.SpanKindConsumer),
+		trace.WithAttributes(
+			operatorKey.String(task.Operator),
+			stationKey.String(task.StationID),
+		),
+	)
+}
+
 // waited measures how long the frame of msg waited until now. The clocks of
 // two hosts can differ, so it never counts less than nothing.
 func (t *Telemetry) waited(

@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
-	queuepostgres "github.com/evcorehq/ocpp-gateway/queue/postgres"
 	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/operator"
 	adminpb "github.com/evcorehq/ocppapi/admin"
@@ -21,13 +19,13 @@ import (
 	deciderpb "github.com/evcorehq/ocppapi/ocpp16/decider"
 	eventspb "github.com/evcorehq/ocppapi/ocpp16/events"
 	typespb "github.com/evcorehq/ocppapi/ocpp16/types"
+	"github.com/evcorehq/ocppqueue/memory"
 	"github.com/evcorehq/testkit/testdb"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -98,7 +96,7 @@ func (bearerToken) RequireTransportSecurity() bool { return false }
 // tenant is an operator with one station: its CSMS, and the gateway of its
 // station.
 type tenant struct {
-	node *queuepostgres.Gateway
+	node testNode
 	conn *grpc.ClientConn
 	slug string
 	// id is empty for the default operator.
@@ -112,7 +110,7 @@ type pair struct {
 
 // newTenant returns the operator that token gives, on the APIs at address.
 func newTenant(
-	t *testing.T, node *queuepostgres.Gateway, address, token, slug string,
+	t *testing.T, node testNode, address, token, slug string,
 ) tenant {
 	t.Helper()
 
@@ -139,20 +137,8 @@ func (o tenant) publish(t *testing.T, message *gateway.GatewayMessage) {
 	// Both stations have this connection id, which never happens: so nothing
 	// but the operator tells them apart.
 	message.ConnectionId = restartConnection
-	message.GatewayId = secondNode
 
-	body, err := proto.Marshal(message)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = o.node.Publish(t.Context(), queue.Message{
-		StationID: queue.StationID(o.slug, restartStation),
-		Node:      "", Body: body,
-	})
-	if err != nil {
-		t.Fatalf("Publish: %v", err)
-	}
+	o.node.publish(t, message)
 }
 
 // receive returns the next message of the core, which must be for the station
@@ -160,26 +146,7 @@ func (o tenant) publish(t *testing.T, message *gateway.GatewayMessage) {
 func (o tenant) receive(t *testing.T) *gateway.CoreMessage {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(t.Context(), startTimeout)
-	defer cancel()
-
-	delivery, err := o.node.Receive(ctx)
-	if err != nil {
-		t.Fatalf("no message of the core: %v", err)
-	}
-
-	message := new(gateway.CoreMessage)
-
-	err = proto.Unmarshal(delivery.Message().Body, message)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = delivery.Ack(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	message := o.node.receive(t)
 	if message.GetOperatorSlug() != o.slug {
 		t.Fatalf("message for %q, want %q: %v",
 			message.GetOperatorSlug(), o.slug, message)
@@ -319,19 +286,16 @@ func twoOperators(
 ) pair {
 	t.Helper()
 
-	address, stop := startRun(t, database, map[string]string{
+	broker := memory.NewBroker()
+	address, stop := startRun(t, database, broker, map[string]string{
 		"OCPP_DECIDER_ADDRESS": serveCSMS(
 			t, typespb.AuthorizationStatus_AUTHORIZATION_STATUS_ACCEPTED,
 		),
 	})
 	t.Cleanup(func() { stop() })
 
-	node, err := queuepostgres.NewGateway(database, secondNode)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	first := newTenant(t, node, address, apiToken, queue.DefaultOperator)
+	node := testNode{queue: broker.Open(), id: secondNode}
+	first := newTenant(t, node, address, apiToken, gateway.DefaultOperator)
 
 	created, err := first.operators().CreateOperator(
 		t.Context(), &adminpb.CreateOperatorRequest{
@@ -477,12 +441,20 @@ func TestSetDefault(t *testing.T) {
 	ctx := t.Context()
 	database := testdb.Pool(t)
 
+	broker := memory.NewBroker()
+
 	prepare(t, database)
 
 	const oldToken = "first"
 
 	for _, token := range []string{oldToken, "second"} {
-		composed := newDatabaseCore(database, noCSMS, quiet(), noRecord())
+		composed := newDatabaseCore(
+			database,
+			broker.Open(),
+			noCSMS,
+			quiet(),
+			noRecord(),
+		)
 
 		err := composed.setDefault(ctx, token, token+":1")
 		if err != nil {
@@ -498,8 +470,17 @@ func TestSetDefault(t *testing.T) {
 		}
 	}
 
-	_, err := newDatabaseCore(database, noCSMS, quiet(), noRecord()).
-		operators.Services(ctx, oldToken)
+	_, err := newDatabaseCore(
+		database,
+		broker.Open(),
+		noCSMS,
+		quiet(),
+		noRecord(),
+	).
+		operators.Services(
+		ctx,
+		oldToken,
+	)
 	if !errors.Is(err, apiserver.ErrUnknownToken) {
 		t.Errorf("the token of the program before: %v", err)
 	}

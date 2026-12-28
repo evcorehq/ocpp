@@ -1,4 +1,5 @@
-# The engine: one core, one gateway and their PostgreSQL 19 database.
+# The engine: one core, one gateway, the queue between them and the PostgreSQL
+# 19 database of the core.
 #
 #   export OCPP_API_TOKEN="$(openssl rand -hex 32)"
 #   docker compose up --build
@@ -14,7 +15,8 @@
 # gives the fallback of the spec (ADR 0017). compose.demo.yaml adds the
 # reference CSMS. Set OCPP_DECIDER_ADDRESS for a CSMS of your own.
 #
-# To use a database of your own, set OCPP_DATABASE_URL.
+# To use a database of your own, set OCPP_DATABASE_URL. To use a Redis or
+# Valkey server of your own, set OCPP_QUEUE_URL.
 #
 # compose.telemetry.yaml adds a viewer for traces, metrics and logs. Set
 # OCPP_TELEMETRY_ENDPOINT for an OTLP/HTTP collector of your own.
@@ -22,7 +24,7 @@
 name: ocpp
 
 x-settings: &settings
-  OCPP_DATABASE_URL: "${OCPP_DATABASE_URL:-postgres://ocpp:ocpp@database:5432/ocpp?sslmode=disable}"
+  OCPP_QUEUE_URL: "${OCPP_QUEUE_URL:-redis://queue:6379/0}"
   OCPP_LOG_LEVEL: "${OCPP_LOG_LEVEL:-info}"
   OCPP_TELEMETRY_ENDPOINT: "${OCPP_TELEMETRY_ENDPOINT:-}"
 
@@ -45,17 +47,35 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  # The queue between the gateway and the core (ADR 0043). It writes each
+  # message to its disk, and refuses new ones rather than drop old ones when
+  # its memory is full.
+  queue:
+    image: valkey/valkey:9
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - queue:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
   # The core runs the migrations when it starts. Its API has no TLS
   # here, so it listens on this host only (ADR 0034).
   core:
     build: .
     environment:
       <<: *settings
+      OCPP_DATABASE_URL: "${OCPP_DATABASE_URL:-postgres://ocpp:ocpp@database:5432/ocpp?sslmode=disable}"
       OCPP_API_TOKEN: "${OCPP_API_TOKEN:?set it to a secret, for example the output of openssl rand -hex 32}"
       OCPP_DECIDER_ADDRESS: "${OCPP_DECIDER_ADDRESS:-}"
       OCPP_TELEMETRY_PAYLOADS: "${OCPP_TELEMETRY_PAYLOADS:-}"
     depends_on:
       database:
+        condition: service_healthy
+      queue:
         condition: service_healthy
     ports:
       - "127.0.0.1:8080:8080"
@@ -65,7 +85,7 @@ services:
   # id keeps its place on the queue when the container is made again (ADR
   # 0028).
   gateway:
-    build: "https://github.com/evcorehq/ocpp-gateway.git#70a5f7d80963340b4569d2ab76caef86267d07a6"
+    build: "https://github.com/evcorehq/ocpp-gateway.git#9aa2e19f29a04fd47b5758915215a60f861c3ee6"
     environment:
       <<: *settings
       OCPP_GATEWAY_ID: gateway-1
@@ -78,3 +98,4 @@ services:
 
 volumes:
   database:
+  queue:

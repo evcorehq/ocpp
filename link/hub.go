@@ -3,14 +3,15 @@ package link
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppqueue"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 )
@@ -19,6 +20,9 @@ import (
 // the core takes it for gone: three missed beats of 10 seconds
 // (docs/adr/0030 section 5).
 const NodeTimeout = 30 * time.Second
+
+// wrapKind wraps an error, and the one that says what to do with it.
+const wrapKind = "%w: %w"
 
 // Operators finds the operators that a [Hub] serves. An implementation is
 // safe for concurrent use.
@@ -32,12 +36,14 @@ type Operators interface {
 }
 
 // Hub takes the messages of all gateway nodes from the queue and gives each
-// one to the [Server] of its operator (docs/adr/0040). Set Queue and Operators
-// before the first call.
+// one to the [Server] of its operator (docs/adr/0040). Set Queue, Nodes and
+// Operators before the first call.
 type Hub struct {
-	// Queue is the core end of the queue port that carries the gateway
-	// contract.
-	Queue queue.Core
+	// Queue carries the gateway contract. Its messages for the core are on
+	// [gateway.CoreDestination].
+	Queue ocppqueue.Queue
+	// Nodes keeps the heartbeats of the gateway nodes.
+	Nodes Nodes
 	// Operators finds the server of each operator.
 	Operators Operators
 	// Now returns the current time. Nil means time.Now.
@@ -46,20 +52,33 @@ type Hub struct {
 	Telemetry *Telemetry
 }
 
-// Run takes the gateway messages from the queue and handles each one with
-// [Hub.Handle], until ctx ends or the queue fails.
+// Failure is a message whose handling failed.
+type Failure struct {
+	// Err is the error.
+	Err error
+	// Operator is the slug of the operator of the station.
+	Operator string
+	// Conn is the connection of the message. It has only the station for work
+	// of the core, and only the gateway node for a heartbeat.
+	Conn Conn
+}
+
+// Run takes the messages for the core from the queue and handles each one,
+// until ctx ends or the queue fails. A gateway message goes to [Hub.Handle],
+// a heartbeat to the Nodes, and the work of a core instance ([Server.Post])
+// to the server of its operator.
 //
 // Run acknowledges a message once it is handled, and also a message that
-// breaks the gateway contract, which no retry can fix. It releases a
-// message whose handling failed otherwise, so the queue delivers it again
-// before any later message of the station. It passes every such error to
-// report, with the message and the context of its trace, and goes on. report
-// may be nil.
+// breaks the gateway contract, which no retry can fix. Before that, it tells
+// the gateway node that a Frame is handled. It releases a message whose
+// handling failed otherwise, so the queue delivers it again before any later
+// message of the station. It passes every such error to report, with the
+// context of its trace, and goes on. report may be nil.
 //
 // Run returns the error of the queue, or the error of ctx.
 func (h *Hub) Run(
 	ctx context.Context,
-	report func(context.Context, queue.Message, error),
+	report func(context.Context, Failure),
 ) error {
 	for {
 		delivery, err := h.receive(ctx)
@@ -100,7 +119,7 @@ func (h *Hub) Handle(ctx context.Context, msg *gateway.GatewayMessage) error {
 // The core calls it at the heartbeat interval. A second call changes
 // nothing.
 func (h *Hub) CheckNodes(ctx context.Context) error {
-	nodes, err := h.Queue.Nodes(ctx)
+	nodes, err := h.Nodes.Nodes(ctx)
 	if err != nil {
 		return fmt.Errorf("link: nodes: %w", err)
 	}
@@ -108,15 +127,16 @@ func (h *Hub) CheckNodes(ctx context.Context) error {
 	var errs []error
 
 	for _, node := range nodes {
-		errs = append(errs, h.checkNode(ctx, node))
+		errs = append(errs, h.endGone(ctx, node))
 	}
 
 	return errors.Join(errs...)
 }
 
-func (h *Hub) checkNode(ctx context.Context, node queue.Node) error {
+// endGone ends the connections of node that are gone.
+func (h *Hub) endGone(ctx context.Context, node Node) error {
 	gone := node.Age >= NodeTimeout
-	boot := strings.ToLower(node.Boot)
+	boot := strings.ToLower(node.BootID)
 
 	err := h.endNode(ctx, node.ID, func(conn Conn) bool {
 		return gone || strings.ToLower(conn.ConnectionID) < boot
@@ -125,7 +145,7 @@ func (h *Hub) checkNode(ctx context.Context, node queue.Node) error {
 		return err
 	}
 
-	err = h.Queue.Forget(ctx, node.ID)
+	err = h.Nodes.Forget(ctx, node)
 	if err != nil {
 		return fmt.Errorf("link: forget: %w", err)
 	}
@@ -165,14 +185,14 @@ func (h *Hub) endNode(
 // hand out a waiting message even after ctx ended, and a released message
 // comes back at once.
 //
-//nolint:ireturn // The port hands out a queue.Delivery.
-func (h *Hub) receive(ctx context.Context) (queue.Delivery, error) {
+//nolint:ireturn // The port hands out an ocppqueue.Delivery.
+func (h *Hub) receive(ctx context.Context) (ocppqueue.Delivery, error) {
 	err := ctx.Err()
 	if err != nil {
 		return nil, fmt.Errorf(wrapLink, err)
 	}
 
-	delivery, err := h.Queue.Receive(ctx)
+	delivery, err := h.Queue.Receive(ctx, gateway.CoreDestination)
 	if err != nil {
 		return nil, fmt.Errorf("link: receive: %w", err)
 	}
@@ -180,46 +200,173 @@ func (h *Hub) receive(ctx context.Context) (queue.Delivery, error) {
 	return delivery, nil
 }
 
-// take settles one delivery in the trace that its message carries, and
-// passes the error to report.
+// take handles one delivery and settles it.
 func (h *Hub) take(
 	ctx context.Context,
-	delivery queue.Delivery,
-	report func(context.Context, queue.Message, error),
+	delivery ocppqueue.Delivery,
+	report func(context.Context, Failure),
 ) {
-	var msg gateway.GatewayMessage
-
-	err := proto.Unmarshal(delivery.Message().Body, &msg)
-	if err != nil {
-		err = fmt.Errorf("%w: %w", ErrBadMessage, err)
+	if report == nil {
+		report = func(context.Context, Failure) {}
 	}
 
+	var (
+		input  gateway.CoreInput
+		noConn Conn
+	)
+
+	err := proto.Unmarshal(delivery.Message().Body, &input)
+	if err != nil {
+		err = fmt.Errorf(wrapKind, ErrBadMessage, err)
+		report(ctx, Failure{
+			Err: settle(ctx, delivery, err), Operator: "", Conn: noConn,
+		})
+
+		return
+	}
+
+	switch body := input.GetBody().(type) {
+	case *gateway.CoreInput_GatewayMessage:
+		h.takeMessage(ctx, delivery, body.GatewayMessage, report)
+	case *gateway.CoreInput_NodeHeartbeat:
+		h.takeBeat(ctx, delivery, body.NodeHeartbeat, report)
+	case *gateway.CoreInput_CoreMessage:
+		h.takeWork(ctx, delivery, body.CoreMessage, report)
+	default:
+		report(ctx, Failure{
+			Err: settle(ctx, delivery, errNoBody), Operator: "", Conn: noConn,
+		})
+	}
+}
+
+// takeMessage handles a gateway message in the trace that it carries.
+func (h *Hub) takeMessage(
+	ctx context.Context,
+	delivery ocppqueue.Delivery,
+	msg *gateway.GatewayMessage,
+	report func(context.Context, Failure),
+) {
 	telemetry := h.telemetry()
-	telemetry.waited(ctx, &msg, now(h.Now))
+	telemetry.waited(ctx, msg, now(h.Now))
 
-	ctx, span := telemetry.start(ctx, &msg)
+	ctx, span := telemetry.start(ctx, msg)
 
-	err = h.settle(ctx, delivery, &msg, err)
-	if err != nil && report != nil {
-		report(ctx, delivery.Message(), err)
+	err := h.Handle(ctx, msg)
+	if err == nil || errors.Is(err, ErrBadMessage) {
+		err = errors.Join(err, h.handled(ctx, msg))
+	}
+
+	err = settle(ctx, delivery, err)
+	if err != nil {
+		report(ctx, Failure{
+			Err: err, Operator: slugOf(msg), Conn: connOf(msg),
+		})
 	}
 
 	finish(span, err)
 }
 
-// settle handles msg, the message of delivery, and acknowledges or releases
-// the delivery. err tells that msg could not be decoded.
-func (h *Hub) settle(
-	ctx context.Context,
-	delivery queue.Delivery,
-	msg *gateway.GatewayMessage,
-	err error,
-) error {
-	if err == nil {
-		err = h.Handle(ctx, msg)
+// handled tells the gateway node that the core is done with a Frame, so the
+// node counts it no longer (docs/adr/0030 section 2).
+func (h *Hub) handled(ctx context.Context, msg *gateway.GatewayMessage) error {
+	frame, conn := msg.GetFrame(), connOf(msg)
+
+	addressed := checkEnvelope(conn) == nil
+	if frame == nil || !addressed {
+		return nil
 	}
 
-	if err != nil && !errors.Is(err, ErrBadMessage) {
+	err := publish(ctx, h.Queue, slugOf(msg), conn, frameHandled(frame))
+	if err != nil {
+		return fmt.Errorf(wrapKind, errAgain, err)
+	}
+
+	return nil
+}
+
+// takeBeat stores the heartbeat of a gateway node.
+func (h *Hub) takeBeat(
+	ctx context.Context,
+	delivery ocppqueue.Delivery,
+	heartbeat *gateway.NodeHeartbeat,
+	report func(context.Context, Failure),
+) {
+	var conn Conn
+
+	conn.GatewayID = heartbeat.GetGatewayId()
+	conn.BootID = heartbeat.GetBootId()
+
+	err := checkNode(conn)
+	if err == nil {
+		err = h.Nodes.Beat(ctx, conn.GatewayID, conn.BootID)
+	}
+
+	err = settle(ctx, delivery, err)
+	if err != nil {
+		report(ctx, Failure{Err: err, Operator: "", Conn: conn})
+	}
+}
+
+// takeWork does the work of a core instance, in the trace of its caller.
+func (h *Hub) takeWork(
+	ctx context.Context,
+	delivery ocppqueue.Delivery,
+	encoded []byte,
+	report func(context.Context, Failure),
+) {
+	var task work
+
+	err := json.Unmarshal(encoded, &task)
+	if err != nil {
+		err = fmt.Errorf(wrapKind, ErrBadMessage, err)
+	}
+
+	ctx, span := h.telemetry().startWork(ctx, task)
+
+	if err == nil {
+		err = h.do(ctx, task)
+	}
+
+	err = settle(ctx, delivery, err)
+	if err != nil {
+		var conn Conn
+
+		conn.StationID = task.StationID
+		report(ctx, Failure{Err: err, Operator: task.Operator, Conn: conn})
+	}
+
+	finish(span, err)
+}
+
+// do gives the work to the server of its operator. An operator that is gone
+// has no station that the work can be for.
+func (h *Hub) do(ctx context.Context, task work) error {
+	server, err := h.Operators.Server(ctx, task.Operator)
+	if errors.Is(err, operator.ErrUnknown) {
+		return fmt.Errorf(wrapKind, errGivenUp, err)
+	}
+
+	if err != nil {
+		return fmt.Errorf(wrapLink, err)
+	}
+
+	return server.do(ctx, task)
+}
+
+// errAgain reports a message that the queue must deliver again, whatever the
+// other errors say.
+var errAgain = errors.New("deliver again")
+
+// settle ends the delivery of a message that was handled with err: it
+// acknowledges it, or releases it when the message must come again.
+func settle(
+	ctx context.Context,
+	delivery ocppqueue.Delivery,
+	err error,
+) error {
+	final := err == nil || errors.Is(err, ErrBadMessage) ||
+		errors.Is(err, errGivenUp)
+	if !final || errors.Is(err, errAgain) {
 		return errors.Join(err, delivery.Release(ctx))
 	}
 
@@ -265,7 +412,7 @@ func (h *Hub) refuse(ctx context.Context, msg *gateway.GatewayMessage) error {
 
 // slugOf returns the slug of the operator that msg is for.
 func slugOf(msg *gateway.GatewayMessage) string {
-	return cmp.Or(msg.GetOperatorSlug(), queue.DefaultOperator)
+	return cmp.Or(msg.GetOperatorSlug(), gateway.DefaultOperator)
 }
 
 // connOf returns the connection that msg is about.
@@ -274,6 +421,7 @@ func connOf(msg *gateway.GatewayMessage) Conn {
 		StationID:    msg.GetStationId(),
 		ConnectionID: msg.GetConnectionId(),
 		GatewayID:    msg.GetGatewayId(),
+		BootID:       msg.GetBootId(),
 		Subprotocol:  msg.GetSubprotocol(),
 	}
 }

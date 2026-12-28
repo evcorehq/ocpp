@@ -5,7 +5,7 @@
 // environment variables:
 //
 //	OCPP_DATABASE_URL        required: PostgreSQL 19 or later
-//	OCPP_QUEUE_URL           NATS JetStream or Kafka; empty: PostgreSQL
+//	OCPP_QUEUE_URL           required: Redis or Valkey, redis:// or rediss://
 //	OCPP_API_LISTEN_ADDRESS  gRPC, REST and MCP for the CSMS
 //	OCPP_API_TOKEN           required: the secret of the CSMS for the APIs
 //	OCPP_API_TLS_CERT_FILE   PEM certificate chain of the APIs; empty: no TLS
@@ -51,6 +51,9 @@ const DefaultAPIListenAddress = ":8080"
 // bits in hexadecimal form.
 const minTokenLength = 32
 
+// wrapSetting wraps the error of a setting with its name.
+const wrapSetting = "%s: %w"
+
 // ErrMissing reports that a required setting is empty.
 var ErrMissing = errors.New("required setting is empty")
 
@@ -61,8 +64,9 @@ var ErrInvalid = errors.New("setting is not valid")
 type Core struct {
 	// DatabaseURL is the PostgreSQL connection URL. It is required.
 	DatabaseURL string
-	// QueueURL selects NATS JetStream or Kafka for the queue between
-	// gateway and core. Empty: the queue runs in PostgreSQL.
+	// QueueURL is the address of the queue server between the gateway and
+	// the core: Redis or Valkey, as redis:// or, with TLS, rediss://. It is
+	// required, and the gateway must use the same server.
 	QueueURL string
 	// APIListenAddress is where the core serves its APIs.
 	APIListenAddress string
@@ -89,8 +93,9 @@ type Core struct {
 
 // Load reads the core settings through lookup, which has the signature of
 // os.LookupEnv. It returns an error that wraps ErrMissing when
-// OCPP_DATABASE_URL or OCPP_API_TOKEN is empty, and one that wraps ErrInvalid
-// when:
+// OCPP_DATABASE_URL, OCPP_QUEUE_URL or OCPP_API_TOKEN is empty, and one that
+// wraps ErrInvalid when:
+//   - OCPP_QUEUE_URL is not a redis or rediss URL with a host
 //   - OCPP_API_TOKEN has fewer than 32 characters, or one that is not a
 //     visible ASCII character
 //   - only one of the two TLS files is set
@@ -116,11 +121,7 @@ func Load(lookup func(key string) (string, bool)) (Core, error) {
 		LogLevel:          slog.LevelInfo,
 	}
 
-	if core.DatabaseURL == "" {
-		return Core{}, fmt.Errorf("%s: %w", envDatabaseURL, ErrMissing)
-	}
-
-	err := checkAPI(core)
+	err := core.check()
 	if err != nil {
 		return Core{}, err
 	}
@@ -129,14 +130,9 @@ func Load(lookup func(key string) (string, bool)) (Core, error) {
 		core.APIListenAddress = DefaultAPIListenAddress
 	}
 
-	level := get(envLogLevel)
-	if level != "" {
-		err = core.LogLevel.UnmarshalText([]byte(level))
-		if err != nil {
-			return Core{}, fmt.Errorf(
-				"%s %q: %w", envLogLevel, level, ErrInvalid,
-			)
-		}
+	err = core.loadLogLevel(get(envLogLevel))
+	if err != nil {
+		return Core{}, err
 	}
 
 	err = core.loadTelemetry(get)
@@ -145,6 +141,20 @@ func Load(lookup func(key string) (string, bool)) (Core, error) {
 	}
 
 	return core, nil
+}
+
+// loadLogLevel reads the log level. Nothing keeps the default.
+func (c *Core) loadLogLevel(level string) error {
+	if level == "" {
+		return nil
+	}
+
+	err := c.LogLevel.UnmarshalText([]byte(level))
+	if err != nil {
+		return fmt.Errorf("%s %q: %w", envLogLevel, level, ErrInvalid)
+	}
+
+	return nil
 }
 
 // loadTelemetry reads the settings of the telemetry with get.
@@ -194,10 +204,41 @@ func payloads(value string) (bool, error) {
 	}
 }
 
+// check checks the settings that the core cannot start without.
+func (c *Core) check() error {
+	if c.DatabaseURL == "" {
+		return fmt.Errorf(wrapSetting, envDatabaseURL, ErrMissing)
+	}
+
+	err := checkQueue(c.QueueURL)
+	if err != nil {
+		return err
+	}
+
+	return checkAPI(*c)
+}
+
+// checkQueue checks the address of the queue server. The address can hold a
+// password, so no error repeats it.
+func checkQueue(address string) error {
+	if address == "" {
+		return fmt.Errorf(wrapSetting, envQueueURL, ErrMissing)
+	}
+
+	server, err := url.Parse(address)
+	if err != nil || server.Host == "" ||
+		(server.Scheme != "redis" && server.Scheme != "rediss") {
+		return fmt.Errorf("%s: want a redis or rediss URL: %w",
+			envQueueURL, ErrInvalid)
+	}
+
+	return nil
+}
+
 // checkAPI checks the token and the TLS files of the APIs.
 func checkAPI(core Core) error {
 	if core.APIToken == "" {
-		return fmt.Errorf("%s: %w", envAPIToken, ErrMissing)
+		return fmt.Errorf(wrapSetting, envAPIToken, ErrMissing)
 	}
 
 	hidden := func(char rune) bool { return char <= ' ' || char > '~' }

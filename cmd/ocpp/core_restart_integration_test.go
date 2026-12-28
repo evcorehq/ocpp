@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
+	"github.com/evcorehq/ocpp/migrations"
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp16/chargepoint"
@@ -23,6 +23,7 @@ import (
 	"github.com/evcorehq/ocppapi/gateway"
 	eventspb "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppcore/registry"
+	"github.com/evcorehq/ocppqueue/memory"
 	"github.com/evcorehq/testkit/testdb"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -53,21 +54,40 @@ func TestCore_RestartKeepsConnection(t *testing.T) {
 
 	ctx := t.Context()
 	database := testdb.Pool(t)
+	broker := memory.NewBroker()
 	logger := slog.New(slog.DiscardHandler)
 
 	prepare(t, database)
 
-	before := newDatabaseCore(database, noCSMS, logger, noRecord())
+	before := newDatabaseCore(
+		database, broker.Open(), noCSMS, logger, noRecord(),
+	)
 
 	connect(t, before)
 
-	after := newDatabaseCore(database, noCSMS, logger, noRecord())
+	after := newDatabaseCore(
+		database, broker.Open(), noCSMS, logger, noRecord(),
+	)
 
 	route, err := defaultCore(t, after).link.Route(ctx, restartStation)
 	if err != nil || route.ConnectionID != restartConnection {
 		t.Fatalf("Route = %+v, %v; want connection %s",
 			route, err, restartConnection)
 	}
+
+	served := make(chan error, oneResult)
+	serving, stop := context.WithCancel(ctx)
+
+	go func() { served <- after.serve(serving) }()
+
+	defer func() {
+		stop()
+
+		err := <-served
+		if err != nil {
+			t.Errorf("serve: %v", err)
+		}
+	}()
 
 	// Nobody answers here, so the wait ends with the context. An unknown
 	// session would fail at once as offline.
@@ -91,7 +111,7 @@ func noCSMS(string) (deciders, func() error, error) {
 func defaultCore(t *testing.T, composed *core) *operatorCore {
 	t.Helper()
 
-	_, err := composed.operators.Server(t.Context(), queue.DefaultOperator)
+	_, err := composed.operators.Server(t.Context(), gateway.DefaultOperator)
 	if err != nil {
 		t.Fatalf("default operator: %v", err)
 	}
@@ -103,9 +123,9 @@ func defaultCore(t *testing.T, composed *core) *operatorCore {
 func prepare(t *testing.T, database *sql.DB) {
 	t.Helper()
 
-	err := migrateAll(t.Context(), database)
+	err := migrations.Up(t.Context(), database)
 	if err != nil {
-		t.Fatalf("migrateAll: %v", err)
+		t.Fatalf("migrations: %v", err)
 	}
 
 	err = postgres.NewStations(database, operator.DefaultID).Create(
@@ -141,6 +161,7 @@ func handle(t *testing.T, composed *core, message *gateway.GatewayMessage) {
 	message.StationId = restartStation
 	message.ConnectionId = restartConnection
 	message.GatewayId = "gateway-1"
+	message.BootId = nodeBoot
 
 	err := composed.link.Handle(t.Context(), message)
 	if err != nil {
@@ -208,6 +229,7 @@ func TestCore_RestartKeepsTransaction(t *testing.T) {
 
 	ctx := t.Context()
 	database := testdb.Pool(t)
+	broker := memory.NewBroker()
 	logger := slog.New(slog.DiscardHandler)
 	csms := func(string) (deciders, func() error, error) {
 		_, hangUp, err := noCSMS("")
@@ -220,11 +242,15 @@ func TestCore_RestartKeepsTransaction(t *testing.T) {
 
 	prepare(t, database)
 
-	before := newDatabaseCore(database, csms, logger, noRecord())
+	before := newDatabaseCore(
+		database, broker.Open(), csms, logger, noRecord(),
+	)
 	connect(t, before)
 	frame(t, before, start)
 
-	after := newDatabaseCore(database, csms, logger, noRecord())
+	after := newDatabaseCore(
+		database, broker.Open(), csms, logger, noRecord(),
+	)
 	frame(t, after, stop)
 
 	transactionId, err := types.NewInteger(firstId)
@@ -335,11 +361,14 @@ func TestCore_RestartKeepsEvents(t *testing.T) {
 		`"errorCode":"NoError","status":"Available"}]`
 
 	database := testdb.Pool(t)
+	broker := memory.NewBroker()
 	logger := slog.New(slog.DiscardHandler)
 
 	prepare(t, database)
 
-	before := newDatabaseCore(database, noCSMS, logger, noRecord())
+	before := newDatabaseCore(
+		database, broker.Open(), noCSMS, logger, noRecord(),
+	)
 	stream, stop := subscribe(t, before, "")
 
 	connect(t, before)
@@ -364,7 +393,9 @@ func TestCore_RestartKeepsEvents(t *testing.T) {
 		t.Errorf("Recv after the stop: %v, want Unavailable", err)
 	}
 
-	after := newDatabaseCore(database, noCSMS, logger, noRecord())
+	after := newDatabaseCore(
+		database, broker.Open(), noCSMS, logger, noRecord(),
+	)
 	closeStation(t, after)
 	closeStation(t, after)
 

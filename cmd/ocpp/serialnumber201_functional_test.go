@@ -62,9 +62,9 @@ func (fix fixture) connectWithCertificate(t *testing.T) {
 			Authorization:      "",
 		},
 	}
-	fix.publish(t, msg)
+	fix.gateway.publish(t, msg)
 
-	got := fix.receive(t).GetConnectResult()
+	got := fix.gateway.receive(t).GetConnectResult()
 	if got.GetAccepted().GetSubprotocol() != fix.version {
 		t.Fatalf("ConnectResult %v, want accepted with %s", got, fix.version)
 	}
@@ -111,7 +111,8 @@ func TestCore201_ClosesOtherSerialNumber(t *testing.T) {
 		t.Errorf("sent %s, want SecurityError", got)
 	}
 
-	if got := fix.receive(t); got.GetClose().GetCode() != policyViolation {
+	got := fix.gateway.receive(t)
+	if got.GetClose().GetCode() != policyViolation {
 		t.Errorf("got %v, want Close 1008", got)
 	}
 }

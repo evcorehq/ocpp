@@ -1,6 +1,7 @@
 package link
 
 import (
+	"cmp"
 	"context"
 	"crypto/x509"
 	"errors"
@@ -8,10 +9,10 @@ import (
 	"math"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocppapi/gateway"
 	"github.com/evcorehq/ocppcore/registry"
+	"github.com/evcorehq/ocppqueue"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 )
@@ -72,6 +73,7 @@ var (
 	errNoStationID    = fmt.Errorf("%w: no station id", ErrBadMessage)
 	errNoConnectionID = fmt.Errorf("%w: no connection id", ErrBadMessage)
 	errNoGatewayID    = fmt.Errorf("%w: no gateway id", ErrBadMessage)
+	errNoBootID       = fmt.Errorf("%w: no boot id", ErrBadMessage)
 	errNoBody         = fmt.Errorf("%w: no body", ErrBadMessage)
 )
 
@@ -83,9 +85,13 @@ var (
 type Server struct {
 	// Operator is the slug of the operator. Empty: the default operator.
 	Operator string
-	// Queue is the core end of the queue port that carries the gateway
-	// contract.
-	Queue queue.Core
+	// Queue carries the gateway contract.
+	Queue ocppqueue.Queue
+	// Replies brings the result of [Server.Remove] back.
+	Replies *Replies
+	// Work does what [Server.Post] of any instance asked for. An error that
+	// it returns makes the queue deliver the work again.
+	Work func(ctx context.Context, stationID string, session []byte) error
 	// Registry holds the stations that may connect. The server refuses any
 	// other station with HTTP 404 (OCPP-J 1.6 section 3.2), and a station
 	// that does not match its security profile or its password with HTTP
@@ -185,52 +191,6 @@ func (s *Server) Route(ctx context.Context, stationID string) (Conn, error) {
 	return link.Conn, nil
 }
 
-// Lock waits until no message of the station is in flight at the core, and
-// keeps its messages waiting until the caller calls the function that it
-// returns. See [queue.Core.LockStation].
-func (s *Server) Lock(
-	ctx context.Context,
-	stationID string,
-) (func(context.Context) error, error) {
-	//nolint:wrapcheck // the queue names its faults.
-	return s.Queue.LockStation(ctx, queue.StationID(s.Operator, stationID))
-}
-
-// Remove closes the connection of the station and deletes the station from
-// the registry. What stays of its history is the choice of the registry's
-// store: see [registry.Store]. It returns an error that wraps
-// [registry.ErrUnknownStation] when there is no such station.
-func (s *Server) Remove(ctx context.Context, stationID string) (err error) {
-	unlock, err := s.Lock(ctx, stationID)
-	if err != nil {
-		return fmt.Errorf("link: lock: %w", err)
-	}
-
-	defer func() { err = errors.Join(err, unlock(ctx)) }()
-
-	conn, err := s.Route(ctx, stationID)
-
-	switch {
-	case errors.Is(err, ErrOffline):
-	case err != nil:
-		return err
-	default:
-		err = s.shut(
-			ctx, conn, Closure{Code: closeNormal, Reason: reasonRemoved},
-		)
-		if err != nil {
-			return err
-		}
-	}
-
-	err = s.Registry.Delete(ctx, stationID)
-	if err != nil {
-		return fmt.Errorf(wrapLink, err)
-	}
-
-	return nil
-}
-
 // endNode ends every connection of the gateway node for which stale is
 // true.
 func (s *Server) endNode(
@@ -327,10 +287,15 @@ func (s *Server) frame(ctx context.Context, conn Conn, frame Frame) error {
 	// is stored, so a failed Open stores nothing and the queue delivers
 	// the Frame again.
 	taken, err := s.takeOver(ctx, conn, false, s.open)
-	if err != nil || taken == superseded {
-		// A late Frame of a replaced or closed connection is dropped
-		// (docs/adr/0013).
+	if err != nil {
 		return err
+	}
+
+	if taken == superseded {
+		// A late Frame of a replaced or closed connection is dropped
+		// (docs/adr/0013). Its socket can still be open, for example when
+		// the heartbeats of its node came too late, so the core closes it.
+		return s.publish(ctx, conn, closeBody(closeNormal, reasonReplaced))
 	}
 
 	err = s.Engines[conn.Subprotocol].Frame(ctx, conn, frame)
@@ -683,6 +648,11 @@ func (s *Server) pick(offered []string) string {
 	return ""
 }
 
+// slug returns the slug of the operator of the server.
+func (s *Server) slug() string {
+	return cmp.Or(s.Operator, gateway.DefaultOperator)
+}
+
 func (s *Server) publish(
 	ctx context.Context,
 	conn Conn,
@@ -695,7 +665,7 @@ func (s *Server) publish(
 // the operator with the slug.
 func publish(
 	ctx context.Context,
-	target queue.Core,
+	target ocppqueue.Queue,
 	slug string,
 	conn Conn,
 	msg *gateway.CoreMessage,
@@ -711,11 +681,12 @@ func publish(
 		return fmt.Errorf("link: encode: %w", err)
 	}
 
-	err = target.Publish(ctx, queue.Message{
-		StationID: queue.StationID(slug, conn.StationID),
-		Node:      conn.GatewayID,
-		Body:      body,
-	})
+	err = target.Publish(
+		ctx, gateway.NodeDestination(conn.GatewayID, conn.BootID),
+		ocppqueue.Message{
+			Key: gateway.StationKey(slug, conn.StationID), Body: body,
+		},
+	)
 	if err != nil {
 		return fmt.Errorf("link: publish: %w", err)
 	}
@@ -731,8 +702,19 @@ func checkEnvelope(conn Conn) error {
 		return errNoStationID
 	case conn.ConnectionID == "":
 		return errNoConnectionID
+	default:
+		return checkNode(conn)
+	}
+}
+
+// checkNode returns an error that wraps ErrBadMessage when the message does
+// not name the run of its gateway node.
+func checkNode(conn Conn) error {
+	switch {
 	case conn.GatewayID == "":
 		return errNoGatewayID
+	case conn.BootID == "":
+		return errNoBootID
 	default:
 		return nil
 	}
@@ -741,6 +723,20 @@ func checkEnvelope(conn Conn) error {
 // sameConnection reports whether a and b name the same socket.
 func sameConnection(a, b Conn) bool {
 	return a.ConnectionID == b.ConnectionID && a.GatewayID == b.GatewayID
+}
+
+// frameHandled returns a FrameHandled for frame.
+func frameHandled(frame *gateway.Frame) *gateway.CoreMessage {
+	return &gateway.CoreMessage{
+		OperatorSlug: "",
+		StationId:    "",
+		ConnectionId: "",
+		GatewayId:    "",
+		Traceparent:  "",
+		Body: &gateway.CoreMessage_FrameHandled{
+			FrameHandled: &gateway.FrameHandled{Number: frame.GetNumber()},
+		},
+	}
 }
 
 // accepted returns a ConnectResult that completes the upgrade with the
