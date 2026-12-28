@@ -8,6 +8,22 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.5.0] - 2026-12-28
+
+### ⚠ BREAKING CHANGES
+
+- `/openapi.json` is OpenAPI 3.1, and no longer OpenAPI 2.0. The operation ids,
+  the tags and the schemas have new names, so a client that is generated from the
+  document gets new names too. The REST API does not change.
+
+### Features
+
+- The OpenAPI document of [ocppapi](https://github.com/evcorehq/ocppapi) v0.5.0
+  gives each operation its own id, the name of its MCP tool, for example
+  `ocpp16_Reset`. It also states the API token, the required fields and the
+  errors. <https://evcorehq.github.io/ocppapi/> shows the REST API, the gRPC
+  APIs, the gateway queue and the MCP tools.
+
 ### Build System
 
 - `scripts/release.sh` stops when the Full tests workflow did not pass for the
