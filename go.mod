@@ -26,7 +26,7 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
-	go.opentelemetry.io/proto/otlp v1.11.0
+	go.opentelemetry.io/proto/otlp v1.12.0
 	golang.org/x/text v0.45.0
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
