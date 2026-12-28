@@ -79,16 +79,6 @@ linters:
         - github.com/evcorehq/ocpp201messages/*
         - github.com/evcorehq/ocpp21types
         - github.com/evcorehq/ocpp21messages/*
-        - github.com/evcorehq/ocpp201j
-        - github.com/evcorehq/ocpp21j
-        # The internal conversions already name the field in their errors.
-        - github.com/evcorehq/ocpp/grpc16/internal/*
-        - github.com/evcorehq/ocpp/grpc201/internal/*
-        - github.com/evcorehq/ocpp/grpc21/internal/*
-        # A gRPC status error is the answer of the API: its code must
-        # reach the client as it is.
-        - google.golang.org/grpc/status
-        - google.golang.org/grpc/internal/status
     depguard:
       rules:
         # The core opens no WebSocket. Only the examples have one.
@@ -168,6 +158,13 @@ linters:
       - path: ^grpc(16|201|21)/
         linters:
           - dupl
+      # In the gRPC adapters, a gRPC status error is the answer of the API, and
+      # its code must reach the client as it is. The errors of the conversions
+      # and of the OCPP-J libraries already name the field.
+      - path: ^grpc(16|201|21)/
+        linters:
+          - wrapcheck
+        text: "google.golang.org/grpc/|/internal/pbconv\\.|evcorehq/ocpp(16|201|21)j\\."
       # An enumeration constant takes its name and its value from the
       # spec, so a long one cannot be shortened or wrapped.
       - linters:
