@@ -1,0 +1,35 @@
+{
+ "full": {
+  "transactionId": "id1",
+  "pspRef": "id1",
+  "status": "Settled",
+  "statusInfo": "s",
+  "settlementAmount": 1,
+  "settlementTime": "2026-01-02T03:04:05Z",
+  "receiptId": "s",
+  "receiptUrl": "s",
+  "vatNumber": "s",
+  "vatCompany": {
+   "name": "s",
+   "address1": "s",
+   "address2": "s",
+   "city": "s",
+   "postalCode": "s",
+   "country": "s",
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "pspRef": "id1",
+  "status": "Settled",
+  "settlementAmount": 1,
+  "settlementTime": "2026-01-02T03:04:05Z"
+ }
+}

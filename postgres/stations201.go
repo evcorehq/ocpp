@@ -7,12 +7,12 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/evcorehq/ocpp/grpc201/data"
 	"github.com/evcorehq/ocpp/postgres/gen"
 	"github.com/evcorehq/ocpp/session201"
 	"github.com/evcorehq/ocpp201/chargingstation"
 	"github.com/evcorehq/ocpp201/devicemodel"
 	"github.com/evcorehq/ocpp201/events"
-	"github.com/evcorehq/ocpp201/grpc/data"
 	"github.com/evcorehq/ocpp201/store"
 	"github.com/evcorehq/ocpp201j"
 	"github.com/evcorehq/ocpp201messages/bootnotification"

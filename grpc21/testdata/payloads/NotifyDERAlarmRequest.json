@@ -1,0 +1,17 @@
+{
+ "full": {
+  "controlType": "EnterService",
+  "gridEventFault": "CurrentImbalance",
+  "alarmEnded": true,
+  "timestamp": "2026-01-02T03:04:05Z",
+  "extraInfo": "s",
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "controlType": "EnterService",
+  "timestamp": "2026-01-02T03:04:05Z"
+ }
+}

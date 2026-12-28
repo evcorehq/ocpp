@@ -1,0 +1,19 @@
+{
+ "full": {
+  "chargingProfileId": 1,
+  "chargingProfileCriteria": {
+   "evseId": 1,
+   "chargingProfilePurpose": "ChargingStationExternalConstraints",
+   "stackLevel": 1,
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {}
+}

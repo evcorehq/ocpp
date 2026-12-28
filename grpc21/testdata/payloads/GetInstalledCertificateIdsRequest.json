@@ -1,0 +1,12 @@
+{
+ "full": {
+  "certificateType": [
+   "V2GRootCertificate"
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {}
+}

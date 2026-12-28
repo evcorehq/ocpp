@@ -1,0 +1,29 @@
+{
+ "full": {
+  "retries": 1,
+  "retryInterval": 1,
+  "requestId": 1,
+  "firmware": {
+   "location": "s",
+   "retrieveDateTime": "2026-01-02T03:04:05Z",
+   "installDateTime": "2026-01-02T03:04:05Z",
+   "signingCertificate": "s",
+   "signature": "s",
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "requestId": 1,
+  "firmware": {
+   "location": "s",
+   "retrieveDateTime": "2026-01-02T03:04:05Z"
+  }
+ }
+}

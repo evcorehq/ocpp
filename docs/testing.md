@@ -221,10 +221,14 @@ CI runs the same commands. Run `make check` before pushing.
 - Levels: unit, functional and integration. End-to-end: none here; Octane
   stories, run by `ocpp-conformance`, drive the running engine.
 - Unit tests: `settings`, `registry` (the in-memory store is the code under
-  test, not a fake) and the settings refusals of `cmd/ocpp`.
+  test, not a fake), the settings refusals of `cmd/ocpp`, and the conversions
+  of `grpc16` between ocpp16types and the proto types.
 - Functional tests: `link` (the gateway contract on the in-memory queue),
   `session16`, `session201` and `session21` (a station and the CSMS over an
-  in-memory connection),
+  in-memory connection), `examples/csms16` and `examples/csms201` (a station
+  connects to the example over a WebSocket), the packages under `grpc16`,
+  `grpc201` and `grpc21` (each server and the Decider client over gRPC in
+  memory, and every field of every OCPP 2.x message through the APIs),
   `migrations` (the embedded files are the released ones) and `cmd/ocpp`
   (the composed core without a database).
 - Integration tests, on PostgreSQL 19 from `testdb`:

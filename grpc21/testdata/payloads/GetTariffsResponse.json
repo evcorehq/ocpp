@@ -1,0 +1,37 @@
+{
+ "full": {
+  "status": "Accepted",
+  "tariffAssignments": [
+   {
+    "tariffId": "s",
+    "tariffKind": "DefaultTariff",
+    "validFrom": "2026-01-02T03:04:05Z",
+    "evseIds": [
+     1
+    ],
+    "idTokens": [
+     "id1"
+    ],
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "statusInfo": {
+   "reasonCode": "s",
+   "additionalInfo": "s",
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "status": "Accepted"
+ }
+}

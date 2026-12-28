@@ -1,0 +1,34 @@
+{
+ "full": {
+  "requestId": 1,
+  "idToken": {
+   "idToken": "id1",
+   "type": "s",
+   "additionalInfo": [
+    {
+     "additionalIdToken": "id1",
+     "type": "s",
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    }
+   ],
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "requestId": 1,
+  "idToken": {
+   "idToken": "id1",
+   "type": "s"
+  }
+ }
+}

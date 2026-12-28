@@ -81,7 +81,17 @@ linters:
         - github.com/evcorehq/ocpp21messages/*
     depguard:
       rules:
+        # The core opens no WebSocket. Only the examples have one.
+        examples:
+          files:
+            - "**/examples/**"
+          allow:
+            - $gostd
+            - github.com/coder/websocket
+            - github.com/evcorehq
         main:
+          files:
+            - "!**/examples/**"
           # Standard library first. A module from outside the standard
           # library comes in only when the plan lists it, and the README
           # names it with its reason.
@@ -143,6 +153,18 @@ linters:
       - path: (201|21)(_[a-z]+_test)?\.go$
         linters:
           - dupl
+      # The same holds for the gRPC adapters. In grpc201/command and
+      # grpc21/command, each method also only names the types of its message.
+      - path: ^grpc(16|201|21)/
+        linters:
+          - dupl
+      # In the gRPC adapters, a gRPC status error is the answer of the API, and
+      # its code must reach the client as it is. The errors of the conversions
+      # and of the OCPP-J libraries already name the field.
+      - path: ^grpc(16|201|21)/
+        linters:
+          - wrapcheck
+        text: "google.golang.org/grpc/|/internal/pbconv\\.|evcorehq/ocpp(16|201|21)j\\."
       # An enumeration constant takes its name and its value from the
       # spec, so a long one cannot be shortened or wrapped.
       - linters:

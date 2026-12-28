@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evcorehq/ocpp/grpc21/command"
 	"github.com/evcorehq/ocpp/session21"
 	"github.com/evcorehq/ocpp21/chargingstation"
 	domain "github.com/evcorehq/ocpp21/events"
-	"github.com/evcorehq/ocpp21/grpc/command"
 	"github.com/evcorehq/ocpp21/memstore"
 	"github.com/evcorehq/ocpp21/store"
 	"github.com/evcorehq/ocpp21j"

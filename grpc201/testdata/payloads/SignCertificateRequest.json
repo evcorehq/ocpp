@@ -1,0 +1,13 @@
+{
+ "full": {
+  "csr": "A1",
+  "certificateType": "ChargingStationCertificate",
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "csr": "A1"
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "full": {
+  "certificateChain": "s",
+  "certificateType": "ChargingStationCertificate",
+  "requestId": 1,
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "certificateChain": "s"
+ }
+}

@@ -1,0 +1,62 @@
+{
+ "full": {
+  "evseId": 1,
+  "meterValue": [
+   {
+    "timestamp": "2026-01-02T03:04:05Z",
+    "sampledValue": [
+     {
+      "value": 1,
+      "measurand": "Current.Export",
+      "context": "Interruption.Begin",
+      "phase": "L1",
+      "location": "Body",
+      "signedMeterValue": {
+       "signedMeterData": "s",
+       "signingMethod": "s",
+       "encodingMethod": "s",
+       "publicKey": "s",
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "unitOfMeasure": {
+       "unit": "s",
+       "multiplier": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "evseId": 1,
+  "meterValue": [
+   {
+    "timestamp": "2026-01-02T03:04:05Z",
+    "sampledValue": [
+     {
+      "value": 1
+     }
+    ]
+   }
+  ]
+ }
+}

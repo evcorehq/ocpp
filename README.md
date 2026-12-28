@@ -284,7 +284,23 @@ to the Decider has no TLS: keep it on a private network.
 | [`postgres`](postgres) | The store ports of the core on PostgreSQL: the operators, the station registry, the connections, the OCPP-J sessions, and the state and events of OCPP 1.6, 2.0.1 and 2.1 |
 | [`registry`](registry) | The station registry: the stations with their password hash and security profile, the check of a connection request, the `Store` port and an in-memory store |
 | [`session16`](session16), [`session201`](session201), [`session21`](session21) | The OCPP-J session of a connection for each OCPP version: takes the frames of the station, sends the CALLs of the CSMS one at a time and gives each answer to its caller. They import no database ([ADR 0042](docs/adr/0042-spec-rules-in-ocppcore.md)) |
+| `command`, `data`, `events` and `decider`, under [`grpc16`](grpc16), [`grpc201`](grpc201) and [`grpc21`](grpc21) | The gRPC side of each OCPP version: the servers of the Command, Data and Events APIs, and the client of the Decider of the CSMS. They import no database ([ADR 0042](docs/adr/0042-spec-rules-in-ocppcore.md)) |
 | [`link`](link) | The core side of the gateway contract: answers Connect after the check of the registry, picks the version engine by subprotocol, passes frames to the operator of the station, lets the newest connection win, ends the connections of a gone gateway node |
+
+## Examples without a database
+
+[`examples/csms16`](examples/csms16) and [`examples/csms201`](examples/csms201)
+are each a whole CSMS in one process, for one OCPP version, without a gateway
+and without a database:
+
+```sh
+go run github.com/evcorehq/ocpp/examples/csms16@latest
+```
+
+A station connects to `ws://localhost:9000/<identity>`. The examples accept each
+station and each idTag, and check no password: use them only for a test on a
+closed network. To start your own, copy the folder and put your business answers
+in `decider.go`.
 
 ## Dependencies
 
@@ -296,7 +312,7 @@ modules:
 | [github.com/jackc/pgx/v5](https://github.com/jackc/pgx) | The PostgreSQL driver, used only through `database/sql` (ADR 0020). Only `cmd/ocpp` and tests import it. |
 | [github.com/golang-migrate/migrate/v4](https://github.com/golang-migrate/migrate) | Runs the SQL migrations on start ([ADR 0031](docs/adr/0031-golang-migrate.md)). The standard library has no migration tool; this one replaced 400 lines of our own, and its command line tool repairs a failed migration. It adds one more module, `jackc/pgerrcode`. Only `internal/migrate` imports it. |
 | [github.com/evcorehq/ocppapi](https://github.com/evcorehq/ocppapi) | The gateway contract and the API protos, with their generated Go code (ADR 0011, ADR 0014). It brings in [google.golang.org/protobuf](https://pkg.go.dev/google.golang.org/protobuf). |
-| [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: `credentials`, `dispatch`, `memstore` and the gRPC adapters `grpc/command`, `grpc/data`, `grpc/events` and `grpc/decider`, with [ocpp16j](https://github.com/evcorehq/ocpp16j) for the CALL type of the Command adapter. Only `cmd/ocpp`, `session16` and `postgres` import them. |
+| [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: its message handling, state, credentials and store ports, with [ocpp16j](https://github.com/evcorehq/ocpp16j) for the CALL type of the Command API. Only `cmd/ocpp`, `session16`, `grpc16`, `postgres` and `examples` import them. |
 | [github.com/evcorehq/ocpp201](https://github.com/evcorehq/ocpp201) | The OCPP 2.0.1 engine: the same packages as `ocpp16` for OCPP 2.0.1, with [ocpp201j](https://github.com/evcorehq/ocpp201j) for the CALL type and the identity of the station. |
 | [github.com/evcorehq/ocpp21](https://github.com/evcorehq/ocpp21) | The OCPP 2.1 engine: the same packages for OCPP 2.1, with [ocpp21j](https://github.com/evcorehq/ocpp21j) for the CALL type and the identity of the station. |
 | [github.com/evcorehq/ocppcore](https://github.com/evcorehq/ocppcore) | The rules of OCPP-J for a CALL, which the session packages apply, and the session store port, which `postgres` implements. |
@@ -307,6 +323,8 @@ modules:
 | [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | Takes the accents off a letter, for the slug of an operator ([ADR 0040](docs/adr/0040-operators.md)). The standard library cannot decompose a character. Only `operator` imports it. |
 | [go.opentelemetry.io/otel](https://github.com/open-telemetry/opentelemetry-go) | The OpenTelemetry API: traces and metrics ([ADR 0037](docs/adr/0037-opentelemetry.md)). The SDK comes in through package `telemetry` of the gateway. Tests also read OTLP with `go.opentelemetry.io/proto/otlp`. |
 | [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | The packages that the core and the gateway share: `queue`, `queue/memory` and `queue/postgres` for the queue port (ADR 0030 section 7, Proposal), and `telemetry` and `traceparent` for OpenTelemetry ([ADR 0037](docs/adr/0037-opentelemetry.md)). The core imports nothing else of the gateway. The `tool` line of `go.mod` pins the gateway program that the release packages hold ([ADR 0035](docs/adr/0035-linux-packages.md)). |
+| [github.com/evcorehq/ocppj-ws](https://github.com/evcorehq/ocppj-ws) | The WebSocket, used only under `examples`. |
+| [github.com/coder/websocket](https://github.com/coder/websocket) | The station in the tests of the examples, used only under `examples`. |
 | [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |
 
 ## Migrations

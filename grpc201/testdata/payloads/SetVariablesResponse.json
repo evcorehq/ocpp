@@ -1,0 +1,63 @@
+{
+ "full": {
+  "setVariableResult": [
+   {
+    "attributeType": "Actual",
+    "attributeStatus": "Accepted",
+    "component": {
+     "name": "A1",
+     "instance": "A1",
+     "evse": {
+      "id": 1,
+      "connectorId": 1,
+      "customData": {
+       "vendorId": "org.example",
+       "note": "A1"
+      }
+     },
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    },
+    "variable": {
+     "name": "A1",
+     "instance": "A1",
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    },
+    "attributeStatusInfo": {
+     "reasonCode": "A1",
+     "additionalInfo": "A1",
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    },
+    "customData": {
+     "vendorId": "org.example",
+     "note": "A1"
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "setVariableResult": [
+   {
+    "attributeStatus": "Accepted",
+    "component": {
+     "name": "A1"
+    },
+    "variable": {
+     "name": "A1"
+    }
+   }
+  ]
+ }
+}

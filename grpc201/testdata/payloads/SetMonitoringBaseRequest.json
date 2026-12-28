@@ -1,0 +1,12 @@
+{
+ "full": {
+  "monitoringBase": "All",
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "monitoringBase": "All"
+ }
+}

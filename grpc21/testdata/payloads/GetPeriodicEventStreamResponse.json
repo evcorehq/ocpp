@@ -1,0 +1,27 @@
+{
+ "full": {
+  "constantStreamData": [
+   {
+    "id": 1,
+    "variableMonitoringId": 1,
+    "params": {
+     "interval": 1,
+     "values": 1,
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {}
+}

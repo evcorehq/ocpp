@@ -1,0 +1,58 @@
+{
+ "full": {
+  "configurationSlot": 1,
+  "connectionData": {
+   "ocppVersion": "OCPP12",
+   "ocppInterface": "Wired0",
+   "ocppTransport": "JSON",
+   "messageTimeout": 1,
+   "ocppCsmsUrl": "s",
+   "securityProfile": 1,
+   "identity": "s",
+   "basicAuthPassword": "s",
+   "vpn": {
+    "server": "s",
+    "user": "s",
+    "group": "s",
+    "password": "s",
+    "key": "s",
+    "type": "IKEv2",
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "apn": {
+    "apn": "s",
+    "apnUserName": "s",
+    "apnPassword": "s",
+    "simPin": 1,
+    "preferredNetwork": "id1",
+    "useOnlyPreferredNetwork": true,
+    "apnAuthentication": "PAP",
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "configurationSlot": 1,
+  "connectionData": {
+   "ocppInterface": "Wired0",
+   "ocppTransport": "JSON",
+   "messageTimeout": 1,
+   "ocppCsmsUrl": "s",
+   "securityProfile": 1
+  }
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "full": {
+  "certificateType": "V2GRootCertificate",
+  "certificate": "A1",
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "certificateType": "V2GRootCertificate",
+  "certificate": "A1"
+ }
+}

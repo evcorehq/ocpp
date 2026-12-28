@@ -1,0 +1,74 @@
+{
+ "full": {
+  "generatedAt": "2026-01-02T03:04:05Z",
+  "tbc": true,
+  "seqNo": 1,
+  "eventData": [
+   {
+    "eventId": 1,
+    "timestamp": "2026-01-02T03:04:05Z",
+    "trigger": "Alerting",
+    "cause": 1,
+    "actualValue": "s",
+    "techCode": "s",
+    "techInfo": "s",
+    "cleared": true,
+    "transactionId": "id1",
+    "variableMonitoringId": 1,
+    "eventNotificationType": "HardWiredNotification",
+    "severity": 1,
+    "component": {
+     "name": "id1",
+     "instance": "id1",
+     "evse": {
+      "id": 1,
+      "connectorId": 1,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     },
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "variable": {
+     "name": "id1",
+     "instance": "id1",
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "generatedAt": "2026-01-02T03:04:05Z",
+  "seqNo": 1,
+  "eventData": [
+   {
+    "eventId": 1,
+    "timestamp": "2026-01-02T03:04:05Z",
+    "trigger": "Alerting",
+    "actualValue": "s",
+    "eventNotificationType": "HardWiredNotification",
+    "component": {
+     "name": "id1"
+    },
+    "variable": {
+     "name": "id1"
+    }
+   }
+  ]
+ }
+}

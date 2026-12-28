@@ -1,0 +1,14 @@
+{
+ "full": {
+  "totalCost": 1.5,
+  "transactionId": "A1",
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "totalCost": 1.5,
+  "transactionId": "A1"
+ }
+}

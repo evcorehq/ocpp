@@ -1,0 +1,13 @@
+{
+ "full": {
+  "chargingLimitSource": "EMS",
+  "evseId": 1,
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "chargingLimitSource": "EMS"
+ }
+}

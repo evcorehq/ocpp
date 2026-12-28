@@ -1,0 +1,19 @@
+{
+ "full": {
+  "controlId": "id1",
+  "started": true,
+  "timestamp": "2026-01-02T03:04:05Z",
+  "supersededIds": [
+   "id1"
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "controlId": "id1",
+  "started": true,
+  "timestamp": "2026-01-02T03:04:05Z"
+ }
+}

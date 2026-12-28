@@ -1,0 +1,32 @@
+{
+ "full": {
+  "id": 1,
+  "pending": 1,
+  "basetime": "2026-01-02T03:04:05Z",
+  "data": [
+   {
+    "t": 1,
+    "v": "s",
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "id": 1,
+  "pending": 1,
+  "basetime": "2026-01-02T03:04:05Z",
+  "data": [
+   {
+    "t": 1,
+    "v": "s"
+   }
+  ]
+ }
+}

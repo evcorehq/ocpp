@@ -2,6 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-20
+- Changed by: [0043](0043-queue-drivers.md): the gateway
+  needs no database URL, and both programs need the queue URL
 
 ## Context
 

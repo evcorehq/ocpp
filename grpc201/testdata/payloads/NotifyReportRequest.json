@@ -1,0 +1,74 @@
+{
+ "full": {
+  "requestId": 1,
+  "generatedAt": "2026-12-20T10:00:00Z",
+  "tbc": true,
+  "seqNo": 1,
+  "reportData": [
+   {
+    "component": {
+     "name": "A1",
+     "instance": "A1",
+     "evse": {
+      "id": 1,
+      "connectorId": 1,
+      "customData": {
+       "vendorId": "org.example",
+       "note": "A1"
+      }
+     },
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    },
+    "variable": {
+     "name": "A1",
+     "instance": "A1",
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    },
+    "variableAttribute": [
+     {
+      "type": "Actual",
+      "value": "A1",
+      "mutability": "ReadOnly",
+      "persistent": true,
+      "constant": true,
+      "customData": {
+       "vendorId": "org.example",
+       "note": "A1"
+      }
+     }
+    ],
+    "variableCharacteristics": {
+     "unit": "A1",
+     "dataType": "string",
+     "minLimit": 1.5,
+     "maxLimit": 1.5,
+     "valuesList": "A1",
+     "supportsMonitoring": true,
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    },
+    "customData": {
+     "vendorId": "org.example",
+     "note": "A1"
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "requestId": 1,
+  "generatedAt": "2026-12-20T10:00:00Z",
+  "seqNo": 1
+ }
+}
