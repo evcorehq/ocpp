@@ -10,6 +10,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Build System
 
+- CI and the Weekly workflow run the tests on one Go version: the version in
+  `go.mod`, which also builds the release. The template for new repositories
+  uses the latest stable Go.
 - CI and the release build use Go 1.26.12, the latest patch of Go 1.26. They used
   1.26.0, without the fixes of the patches after it. The minimum version for
   modules that depend on this one stays 1.26.0.

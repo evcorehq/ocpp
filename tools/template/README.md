@@ -60,7 +60,7 @@ here first, then in every repository, in the same way.
 | --- | --- |
 | `Makefile` | `build`, `test`, `check`, one target per test level (`test-unit`, `test-functional`, `test-integration`), `test-race`, `test-coverage` (every level under `-race`, each package held to its floor), `test-example`, `test-fuzz`, `test-bench`, `lint` (with the test-levels check), `lint-levels`, `lint-md`, `format`, `api-diff`, `release-check` |
 | `golangci.yml` | golangci-lint v2, every linter on; `depguard` holds the standard-library-first rule |
-| `.github/workflows/ci.yml` | Module hygiene, every test level under the race detector with the coverage floors on oldstable and stable Go (integration tests on PostgreSQL 19 in Testcontainers), golangci-lint v2.15.0, go vet (also 386) and the test-levels check, docs smoke and Markdown lint, API diff, and one "Required checks" job |
+| `.github/workflows/ci.yml` | Module hygiene, every test level under the race detector with the coverage floors on the latest stable Go (integration tests on PostgreSQL 19 in Testcontainers), golangci-lint v2.15.0, go vet (also 386) and the test-levels check, docs smoke and Markdown lint, API diff, and one "Required checks" job |
 | `.github/workflows/weekly.yml` | Tests on Linux, macOS and Windows; fuzz targets and benchmarks if present |
 | `.github/workflows/weekly-security.yml` | govulncheck and `go mod verify` |
 | `.github/workflows/dependency-review.yml` | Dependency Review on each pull request; needs the dependency graph on |
