@@ -21,8 +21,9 @@ with the section names of Conventional Changelog. The project follows
 - The OpenAPI document of [ocppapi](https://github.com/evcorehq/ocppapi) v0.5.0
   gives each operation its own id, for example `ocpp16_Reset`. If the operation
   has an MCP tool, the id is the name of that tool. The document also states the
-  API token, the required fields and the errors. <https://evcorehq.github.io/ocppapi/> shows the REST API, the gRPC
-  APIs, the gateway queue and the MCP tools.
+  API token, the required fields and the errors.
+  <https://evcorehq.github.io/ocppapi/> shows the REST API, the gRPC APIs, the
+  gateway queue and the MCP tools.
 
 ### Build System
 
