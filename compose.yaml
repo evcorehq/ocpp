@@ -13,7 +13,7 @@
 #
 # No CSMS answers the business questions of the stations here, so the core
 # gives the fallback of the spec (ADR 0017). compose.demo.yaml adds the
-# reference CSMS. Set OCPP_DECIDER_ADDRESS for a CSMS of your own.
+# CSMS tcsms. Set OCPP_DECIDER_ADDRESS for a CSMS of your own.
 #
 # To use a database of your own, set OCPP_DATABASE_URL. To use a Redis or
 # Valkey server of your own, set OCPP_QUEUE_URL.
