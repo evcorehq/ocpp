@@ -6,7 +6,7 @@ FROM station_session
 WHERE operator_id = sqlc.arg(operator_id)
     AND identity_key = lower(sqlc.arg(identity)::text);
 
--- name: AddSession :execrows
+-- name: AddSession :one
 INSERT INTO station_session (
     identity_key, identity, connection_id, subprotocol, connected_at,
     call_timeout_ms, to_station, from_station, outbox, operator_id, revision
@@ -22,11 +22,12 @@ VALUES (
     sqlc.arg(from_station),
     sqlc.arg(outbox),
     sqlc.arg(operator_id),
-    sqlc.arg(revision)::bigint + 1
+    nextval('station_session_revision_seq')
 )
-ON CONFLICT (operator_id, identity_key) DO NOTHING;
+ON CONFLICT (operator_id, identity_key) DO NOTHING
+RETURNING revision;
 
--- name: ReplaceSession :execrows
+-- name: ReplaceSession :one
 UPDATE station_session
 SET identity = sqlc.arg(identity),
     connection_id = sqlc.arg(connection_id),
@@ -36,10 +37,11 @@ SET identity = sqlc.arg(identity),
     to_station = sqlc.arg(to_station),
     from_station = sqlc.arg(from_station),
     outbox = sqlc.arg(outbox),
-    revision = revision + 1
+    revision = nextval('station_session_revision_seq')
 WHERE operator_id = sqlc.arg(operator_id)
     AND identity_key = lower(sqlc.arg(identity)::text)
-    AND revision = sqlc.arg(revision);
+    AND revision = sqlc.arg(revision)
+RETURNING revision;
 
 -- name: DeleteSession :execrows
 DELETE FROM station_session

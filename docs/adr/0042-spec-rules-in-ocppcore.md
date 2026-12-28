@@ -53,4 +53,5 @@ engines that it imports.
 - A version engine alone no longer runs a connection. A program that wants that
   uses the package `session` of this repository.
 - The session has a revision in the store. Two core instances that work on the
-  same station at once cannot overwrite the session of each other.
+  same station at once cannot overwrite the session of each other. A sequence
+  gives the revisions, so none comes back after a session is deleted.

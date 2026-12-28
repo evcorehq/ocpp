@@ -47,7 +47,7 @@ func (q *Queries) AddMessageId(ctx context.Context, arg AddMessageIdParams) (int
 	return result.RowsAffected()
 }
 
-const addSession = `-- name: AddSession :execrows
+const addSession = `-- name: AddSession :one
 INSERT INTO station_session (
     identity_key, identity, connection_id, subprotocol, connected_at,
     call_timeout_ms, to_station, from_station, outbox, operator_id, revision
@@ -63,9 +63,10 @@ VALUES (
     $7,
     $8,
     $9,
-    $10::bigint + 1
+    nextval('station_session_revision_seq')
 )
 ON CONFLICT (operator_id, identity_key) DO NOTHING
+RETURNING revision
 `
 
 type AddSessionParams struct {
@@ -78,11 +79,10 @@ type AddSessionParams struct {
 	FromStation   json.RawMessage
 	Outbox        json.RawMessage
 	OperatorID    string
-	Revision      int64
 }
 
 func (q *Queries) AddSession(ctx context.Context, arg AddSessionParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, addSession,
+	row := q.db.QueryRowContext(ctx, addSession,
 		arg.Identity,
 		arg.ConnectionID,
 		arg.Subprotocol,
@@ -92,12 +92,10 @@ func (q *Queries) AddSession(ctx context.Context, arg AddSessionParams) (int64, 
 		arg.FromStation,
 		arg.Outbox,
 		arg.OperatorID,
-		arg.Revision,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+	var revision int64
+	err := row.Scan(&revision)
+	return revision, err
 }
 
 const deleteMessageIds = `-- name: DeleteMessageIds :exec
@@ -215,7 +213,7 @@ func (q *Queries) HasMessageId(ctx context.Context, arg HasMessageIdParams) (boo
 	return exists, err
 }
 
-const replaceSession = `-- name: ReplaceSession :execrows
+const replaceSession = `-- name: ReplaceSession :one
 UPDATE station_session
 SET identity = $1,
     connection_id = $2,
@@ -225,10 +223,11 @@ SET identity = $1,
     to_station = $6,
     from_station = $7,
     outbox = $8,
-    revision = revision + 1
+    revision = nextval('station_session_revision_seq')
 WHERE operator_id = $9
     AND identity_key = lower($1::text)
     AND revision = $10
+RETURNING revision
 `
 
 type ReplaceSessionParams struct {
@@ -245,7 +244,7 @@ type ReplaceSessionParams struct {
 }
 
 func (q *Queries) ReplaceSession(ctx context.Context, arg ReplaceSessionParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, replaceSession,
+	row := q.db.QueryRowContext(ctx, replaceSession,
 		arg.Identity,
 		arg.ConnectionID,
 		arg.Subprotocol,
@@ -257,8 +256,7 @@ func (q *Queries) ReplaceSession(ctx context.Context, arg ReplaceSessionParams) 
 		arg.OperatorID,
 		arg.Revision,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+	var revision int64
+	err := row.Scan(&revision)
+	return revision, err
 }

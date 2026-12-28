@@ -110,19 +110,23 @@ func (s *Sessions) Save(
 		return session, err
 	}
 
+	var revision int64
+
 	err = s.inTransaction(ctx, func(queries scopedQueries) error {
 		err := takeMessageIDs(ctx, queries, taken)
 		if err != nil {
 			return err
 		}
 
-		return putSession(ctx, queries, params)
+		revision, err = putSession(ctx, queries, params)
+
+		return err
 	})
 	if err != nil {
 		return session, err
 	}
 
-	session.Revision++
+	session.Revision = revision
 
 	return session, nil
 }
@@ -169,31 +173,50 @@ func (s *Sessions) Delete(
 }
 
 // putSession stores the session of params in place of the one with the same
-// revision, or returns [ocppcore.ErrConflict] when the stored one has another.
+// revision, and returns the new revision. It returns [ocppcore.ErrConflict]
+// when the stored one has another.
 func putSession(
 	ctx context.Context,
 	queries scopedQueries,
-	params gen.AddSessionParams,
-) error {
+	params gen.ReplaceSessionParams,
+) (int64, error) {
 	put := func() (int64, error) {
-		return queries.ReplaceSession(ctx, gen.ReplaceSessionParams(params))
+		return queries.ReplaceSession(ctx, params)
 	}
 	if params.Revision == notSaved {
-		put = func() (int64, error) { return queries.AddSession(ctx, params) }
+		put = func() (int64, error) {
+			return queries.AddSession(ctx, toNewSession(params))
+		}
 	}
 
-	stored, err := put()
-	if err != nil {
-		return fmt.Errorf("postgres: put session: %w", err)
-	}
-
-	if stored == noRows {
-		return fmt.Errorf(
+	revision, err := put()
+	if errors.Is(err, sql.ErrNoRows) {
+		return notSaved, fmt.Errorf(
 			wrapStation, params.Identity, ocppcore.ErrConflict,
 		)
 	}
 
-	return nil
+	if err != nil {
+		return notSaved, fmt.Errorf("postgres: put session: %w", err)
+	}
+
+	return revision, nil
+}
+
+// toNewSession returns the session of params as one that the table does not
+// have.
+func toNewSession(params gen.ReplaceSessionParams) gen.AddSessionParams {
+	return gen.AddSessionParams{
+		Identity:      params.Identity,
+		ConnectionID:  params.ConnectionID,
+		Subprotocol:   params.Subprotocol,
+		ConnectedAt:   params.ConnectedAt,
+		CallTimeoutMs: params.CallTimeoutMs,
+		ToStation:     params.ToStation,
+		FromStation:   params.FromStation,
+		Outbox:        params.Outbox,
+		OperatorID:    params.OperatorID,
+	}
 }
 
 // takeMessageIDs records every key, or returns
@@ -253,7 +276,7 @@ func senderCode(sender ocppcore.Direction) int16 {
 func toSessionParams(
 	operatorID string,
 	session ocppcore.Session,
-) (gen.AddSessionParams, error) {
+) (gen.ReplaceSessionParams, error) {
 	var inFlight *pendingCall
 
 	if !session.ToStation.IsZero() {
@@ -277,12 +300,12 @@ func toSessionParams(
 
 	err := errors.Join(toErr, fromErr, outboxErr)
 	if err != nil {
-		return gen.AddSessionParams{}, fmt.Errorf(
+		return gen.ReplaceSessionParams{}, fmt.Errorf(
 			"postgres: encode session: %w", err,
 		)
 	}
 
-	return gen.AddSessionParams{
+	return gen.ReplaceSessionParams{
 		OperatorID:    operatorID,
 		Identity:      session.Identity,
 		ConnectionID:  session.ConnectionId,
