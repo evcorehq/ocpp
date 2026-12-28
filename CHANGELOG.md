@@ -8,6 +8,14 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Documentation
+
+- Each package has a README with its overview, an example and an index.
+  `make readmes` writes them from the Go doc comments, and CI checks them. The
+  repository template has the same.
+- Package `postgres` tells how to open the stores and names those of OCPP 2.0.1
+  and 2.1. Package `postgres/gen` has a package comment.
+
 ### Features
 
 - Add the packages `session16`, `session201` and `session21`, which run the

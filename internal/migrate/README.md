@@ -1,0 +1,26 @@
+# migrate
+
+```go
+import "github.com/evcorehq/ocpp/internal/migrate"
+```
+
+Only this module can import this package.
+
+Package migrate runs embedded SQL migrations on PostgreSQL with golang-migrate
+(docs/adr/0031).
+
+The core runs the migrations of every piece it composes when it starts
+(docs/adr/0020). Each piece numbers its own files from 1, so each has its own
+version table.
+
+## Reference
+
+| Name | What it is |
+| --- | --- |
+| [`Up`](https://pkg.go.dev/github.com/evcorehq/ocpp/internal/migrate#Up) | Up applies the missing migrations at the root of files, in version order. |
+
+The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp/internal/migrate).
+This package is part of [`ocpp`](../../README.md).
+
+_This file comes from the Go source: change the package comment or the example,
+then run `pkgreadme`._
