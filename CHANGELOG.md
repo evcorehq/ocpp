@@ -10,6 +10,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Build System
 
+- CI and the release build use Go 1.26.12, the latest patch of Go 1.26. They used
+  1.26.0, without the fixes of the patches after it. The minimum version for
+  modules that depend on this one stays 1.26.0.
 - The demo (`compose.demo.yaml`) runs `tcsms`, which replaces `reference-csms`.
   Its tables are in the schema `tcsms`: start the demo with an empty database,
   or run `ALTER SCHEMA reference_csms RENAME TO tcsms;` first.
