@@ -8,6 +8,13 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.4.1] - 2026-12-28
+
+This release fixes a security problem of v0.4.0 with stations of OCPP 1.6: see
+Bug Fixes. The programs, packages and images are built with Go 1.26.12, which
+fixes known vulnerabilities of the Go standard library. The API and the settings
+do not change.
+
 ### Bug Fixes
 
 - A command that sets a lower `SecurityProfile` on a station of OCPP 1.6 no
