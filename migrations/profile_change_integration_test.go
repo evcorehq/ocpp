@@ -28,7 +28,7 @@ func TestUp_EndsChangesToALowerProfile(t *testing.T) {
 	execute(ctx, t, database, `
 		INSERT INTO station (operator_id, identity_key, identity,
 			security_profile, profile_changes)
-		SELECT operator_id, key, key, profile, changes::json
+		SELECT operator_id, key, upper(key), profile, changes::json
 		FROM operator, (VALUES
 			('lower', 1, '[{"messageId":"a","profile":0}]'),
 			('same', 2, '[{"messageId":"a","profile":2}]'),
