@@ -16,9 +16,9 @@ setup() {
 
   # gh: "release view" succeeds when ${STATE}/release exists, or from the
   # call number in ${STATE}/view-ok-from on. "release create" is logged
-  # with the notes it was given. "api" prints the trees that Weekly passed
-  # for: those in ${STATE}/weekly-trees, or the tree of HEAD without that
-  # file. It fails when ${STATE}/api-fails exists.
+  # with the notes it was given. "api" prints the trees that Full tests
+  # passed for: those in ${STATE}/full-test-trees, or the tree of HEAD without
+  # that file. It fails when ${STATE}/api-fails exists.
   cat > "${FAKEBIN}/gh" <<'EOF'
 #!/usr/bin/env bash
 echo "gh $*" >> "${LOG}"
@@ -38,8 +38,8 @@ if [[ "$1" == "api" ]]; then
   if [[ -e "${STATE}/api-fails" ]]; then
     exit 1
   fi
-  if [[ -e "${STATE}/weekly-trees" ]]; then
-    cat "${STATE}/weekly-trees"
+  if [[ -e "${STATE}/full-test-trees" ]]; then
+    cat "${STATE}/full-test-trees"
   else
     git rev-parse 'HEAD^{tree}'
   fi
@@ -209,32 +209,32 @@ release() {
   [ "${status}" -ne 0 ]
 }
 
-@test "a commit that Weekly did not pass for stops the release" {
-  # Weekly passed for the first commit. Another change went into main after it.
-  git rev-parse 'HEAD^{tree}' > "${STATE}/weekly-trees"
+@test "a commit that Full tests did not pass for stops the release" {
+  # Full tests passed for the first commit. Another change went into main after it.
+  git rev-parse 'HEAD^{tree}' > "${STATE}/full-test-trees"
   echo change > file
   git add file
   git commit --quiet -m "fix: a later change"
   git push --quiet origin main
   release v1.2.0
   [ "${status}" -eq 1 ]
-  [[ "${output}" == *"no successful Weekly run"* ]]
-  [[ "${output}" == *"gh workflow run weekly.yml --ref main"* ]]
+  [[ "${output}" == *"no successful Full tests run"* ]]
+  [[ "${output}" == *"gh workflow run full-tests.yml --ref main"* ]]
   [ -z "$(git tag --list)" ]
   run grep -q '^make' "${LOG}"
   [ "${status}" -ne 0 ]
 }
 
-@test "no successful Weekly run at all stops the release" {
-  : > "${STATE}/weekly-trees"
+@test "no successful Full tests run at all stops the release" {
+  : > "${STATE}/full-test-trees"
   release v1.2.0
   [ "${status}" -eq 1 ]
-  [[ "${output}" == *"no successful Weekly run"* ]]
+  [[ "${output}" == *"no successful Full tests run"* ]]
 }
 
-@test "a Weekly run of another commit with the same files is enough" {
+@test "a Full tests run of another commit with the same files is enough" {
   # A merge gives the release branch a new commit on main with the same tree.
-  git rev-parse 'HEAD^{tree}' > "${STATE}/weekly-trees"
+  git rev-parse 'HEAD^{tree}' > "${STATE}/full-test-trees"
   git commit --quiet --allow-empty -m "chore: same files"
   git push --quiet origin main
   release v1.2.0
@@ -242,11 +242,11 @@ release() {
   [ "$(git -C "${ORIGIN}" cat-file -t v1.2.0)" = "tag" ]
 }
 
-@test "Weekly runs that GitHub does not list stop the release" {
+@test "Full tests runs that GitHub does not list stop the release" {
   : > "${STATE}/api-fails"
   release v1.2.0
   [ "${status}" -eq 1 ]
-  [[ "${output}" == *"cannot read the Weekly runs"* ]]
+  [[ "${output}" == *"cannot read the Full tests runs"* ]]
   [ -z "$(git tag --list)" ]
 }
 

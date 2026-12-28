@@ -11,7 +11,7 @@ release with notes extracted from CHANGELOG.md.
 Requirements:
 - Clean git working tree
 - On branch 'main' and up-to-date with origin/main
-- A successful Weekly run for the files of that commit
+- A successful Full tests run for the files of that commit
 - GPG configured for signed tags (git tag -s)
 - GitHub CLI authenticated (gh auth login)
 EOF
@@ -84,19 +84,19 @@ if ! bash scripts/release-notes.sh "${tag}" >"${tmp_notes}"; then
   exit 1
 fi
 
-# The Weekly workflow runs the long suites: macOS, Windows, and the fuzz targets
-# and benchmarks if there are any. It passed on the release branch, and the merge
-# gave those files a new commit, so compare the files (the Git tree), not the
-# commit.
-if ! weekly_trees="$(gh api \
-  "repos/{owner}/{repo}/actions/workflows/weekly.yml/runs?status=success&per_page=100" \
+# The Full tests workflow runs the long suites: macOS, Windows, and the fuzz
+# targets and benchmarks if there are any. It passed on the release branch, and
+# the merge gave those files a new commit, so compare the files (the Git tree),
+# not the commit.
+if ! full_test_trees="$(gh api \
+  "repos/{owner}/{repo}/actions/workflows/full-tests.yml/runs?status=success&per_page=100" \
   --jq '.workflow_runs[].head_commit.tree_id')"; then
-  echo "cannot read the Weekly runs from GitHub" >&2
+  echo "cannot read the Full tests runs from GitHub" >&2
   exit 1
 fi
-if ! grep -qxF "$(git rev-parse 'HEAD^{tree}')" <<<"${weekly_trees}"; then
-  echo "no successful Weekly run for the files of ${head_sha}" >&2
-  echo "start one with: gh workflow run weekly.yml --ref main" >&2
+if ! grep -qxF "$(git rev-parse 'HEAD^{tree}')" <<<"${full_test_trees}"; then
+  echo "no successful Full tests run for the files of ${head_sha}" >&2
+  echo "start one with: gh workflow run full-tests.yml --ref main" >&2
   echo "release when it passes" >&2
   exit 1
 fi
