@@ -89,7 +89,7 @@ write no OCPP:
 4. Follow what happens with the Events API, and read the last known state with
    the Data API.
 
-The [reference CSMS](https://github.com/evcorehq/reference-csms) is a small
+[tcsms](https://github.com/evcorehq/tcsms) is a small
 example. `docker compose -f compose.yaml -f compose.demo.yaml up --build` runs
 it.
 
@@ -104,7 +104,7 @@ business answer gets the CALLERROR `InternalError`
 2. Send it commands with REST, for example `Reset`.
 3. Read what it sent with the Data and Events APIs.
 
-To test a whole charge, add a CSMS that accepts the station: the reference CSMS
+To test a whole charge, add a CSMS that accepts the station: tcsms
 of `compose.demo.yaml`, or a Decider of your own.
 
 ### Connect an energy management system

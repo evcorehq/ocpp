@@ -61,7 +61,7 @@ curl -X POST localhost:8080/v1/stations \
 
 The station then connects to `ws://<host>:9000/CP001`. Without a CSMS the core
 gives the fallback answers of the spec: a BootNotification gets `Pending`. For a
-full demo, add the [reference CSMS](https://github.com/evcorehq/reference-csms),
+full demo, add [tcsms](https://github.com/evcorehq/tcsms),
 which accepts it:
 
 ```sh

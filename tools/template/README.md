@@ -49,7 +49,7 @@ Each line marked `TEMPLATE` needs a decision of the repository:
 | `doc.go` | The package overview |
 | `golangci.yml` | `depguard` allow list (evcorehq pieces and outside modules the plan allows); `exhaustruct` allowed empty types, if any |
 | `docs/testing.md` | The "This repository" section: category and coverage floor, the levels it has, its functional, integration and end-to-end files and why, fuzz targets, benchmarks, race tests, exceptions |
-| `Dockerfile` | Only with `WITH_DOCKERFILE=1`, for a repository with `./cmd/<repo>`. The tracks that build a binary (core, gateway, reference CSMS) use it |
+| `Dockerfile` | Only with `WITH_DOCKERFILE=1`, for a repository with `./cmd/<repo>`. The tracks that build a binary (core, gateway, tcsms) use it |
 
 Everything else stays the same in every repository. Change a shared file
 here first, then in every repository, in the same way.
