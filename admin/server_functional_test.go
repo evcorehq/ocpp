@@ -13,8 +13,8 @@ import (
 	"testing"
 
 	"github.com/evcorehq/ocpp/admin"
-	"github.com/evcorehq/ocpp/registry"
 	pb "github.com/evcorehq/ocppapi/admin"
+	"github.com/evcorehq/ocppcore/registry"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"

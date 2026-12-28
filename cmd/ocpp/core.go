@@ -36,6 +36,9 @@ const errorKey = "error"
 // wrapRunner is the error format of the session runner adapters.
 const wrapRunner = "%w: %w"
 
+// wrapCommand is the error format of a command.
+const wrapCommand = "command: %w"
+
 // core is the composed core program: the core side of the gateway contract,
 // and the engines and API services of each operator behind it.
 type core struct {
@@ -232,25 +235,4 @@ func (l openLog[E]) After(
 		//nolint:wrapcheck // the log names its faults.
 		return l.log.After(ctx, eventId, limit)
 	}
-}
-
-// sendFrame sends frame to the connection. It fails with link.ErrOffline when
-// the connection is no longer the station's open one.
-func sendFrame(
-	ctx context.Context,
-	server *link.Server,
-	stationID, connectionID string,
-	frame []byte,
-) error {
-	route, err := server.Route(ctx, stationID)
-	if err == nil && route.ConnectionID != connectionID {
-		err = link.ErrOffline
-	}
-
-	if err == nil {
-		err = server.Send(ctx, route, frame)
-	}
-
-	//nolint:wrapcheck // the link names its faults.
-	return err
 }

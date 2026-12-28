@@ -17,9 +17,9 @@ What belongs here:
 - The SQL migrations, embedded and run on start with golang-migrate
   (ADR 0031). Add each new file to the list in
   `migrations/migrations_functional_test.go`.
-- The station registry, a public package.
-- The packages that run a connection: `session16`, `session201` and
-  `session21`. They import no database.
+- The package `session`, which runs the connection of a station with the rules
+  of ocppcore. It imports no database. A rule of the spec goes in ocppcore
+  (ADR 0042).
 - The gRPC adapters of each OCPP version, under `grpc16`, `grpc201` and
   `grpc21`: the servers of the Command, Data and Events APIs, and the client of
   the Decider. They import no database.

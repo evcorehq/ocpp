@@ -8,8 +8,8 @@ import (
 
 	"github.com/evcorehq/ocpp-gateway/queue/memory"
 	"github.com/evcorehq/ocpp/link"
-	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppcore/registry"
 	"google.golang.org/protobuf/proto"
 )
 

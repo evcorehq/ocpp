@@ -47,6 +47,59 @@ func (q *Queries) AddMessageId(ctx context.Context, arg AddMessageIdParams) (int
 	return result.RowsAffected()
 }
 
+const addSession = `-- name: AddSession :execrows
+INSERT INTO station_session (
+    identity_key, identity, connection_id, subprotocol, connected_at,
+    call_timeout_ms, to_station, from_station, outbox, operator_id, revision
+)
+VALUES (
+    lower($1::text),
+    $1,
+    $2,
+    $3,
+    $4,
+    $5,
+    $6,
+    $7,
+    $8,
+    $9,
+    $10::bigint + 1
+)
+ON CONFLICT (operator_id, identity_key) DO NOTHING
+`
+
+type AddSessionParams struct {
+	Identity      string
+	ConnectionID  string
+	Subprotocol   string
+	ConnectedAt   time.Time
+	CallTimeoutMs int64
+	ToStation     json.RawMessage
+	FromStation   json.RawMessage
+	Outbox        json.RawMessage
+	OperatorID    string
+	Revision      int64
+}
+
+func (q *Queries) AddSession(ctx context.Context, arg AddSessionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, addSession,
+		arg.Identity,
+		arg.ConnectionID,
+		arg.Subprotocol,
+		arg.ConnectedAt,
+		arg.CallTimeoutMs,
+		arg.ToStation,
+		arg.FromStation,
+		arg.Outbox,
+		arg.OperatorID,
+		arg.Revision,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteMessageIds = `-- name: DeleteMessageIds :exec
 DELETE FROM station_message_id
 WHERE operator_id = $1
@@ -89,7 +142,7 @@ func (q *Queries) DeleteSession(ctx context.Context, arg DeleteSessionParams) (i
 const getSession = `-- name: GetSession :one
 SELECT
     identity, connection_id, subprotocol, connected_at, call_timeout_ms,
-    to_station, from_station, outbox
+    to_station, from_station, outbox, revision
 FROM station_session
 WHERE operator_id = $1
     AND identity_key = lower($2::text)
@@ -109,6 +162,7 @@ type GetSessionRow struct {
 	ToStation     json.RawMessage
 	FromStation   json.RawMessage
 	Outbox        json.RawMessage
+	Revision      int64
 }
 
 func (q *Queries) GetSession(ctx context.Context, arg GetSessionParams) (GetSessionRow, error) {
@@ -123,6 +177,7 @@ func (q *Queries) GetSession(ctx context.Context, arg GetSessionParams) (GetSess
 		&i.ToStation,
 		&i.FromStation,
 		&i.Outbox,
+		&i.Revision,
 	)
 	return i, err
 }
@@ -160,36 +215,23 @@ func (q *Queries) HasMessageId(ctx context.Context, arg HasMessageIdParams) (boo
 	return exists, err
 }
 
-const putSession = `-- name: PutSession :exec
-INSERT INTO station_session (
-    operator_id, identity_key, identity, connection_id, subprotocol,
-    connected_at, call_timeout_ms, to_station, from_station, outbox
-)
-VALUES (
-    $1,
-    lower($2::text),
-    $2,
-    $3,
-    $4,
-    $5,
-    $6,
-    $7,
-    $8,
-    $9
-)
-ON CONFLICT (operator_id, identity_key) DO UPDATE
-SET identity = excluded.identity,
-    connection_id = excluded.connection_id,
-    subprotocol = excluded.subprotocol,
-    connected_at = excluded.connected_at,
-    call_timeout_ms = excluded.call_timeout_ms,
-    to_station = excluded.to_station,
-    from_station = excluded.from_station,
-    outbox = excluded.outbox
+const replaceSession = `-- name: ReplaceSession :execrows
+UPDATE station_session
+SET identity = $1,
+    connection_id = $2,
+    subprotocol = $3,
+    connected_at = $4,
+    call_timeout_ms = $5,
+    to_station = $6,
+    from_station = $7,
+    outbox = $8,
+    revision = revision + 1
+WHERE operator_id = $9
+    AND identity_key = lower($1::text)
+    AND revision = $10
 `
 
-type PutSessionParams struct {
-	OperatorID    string
+type ReplaceSessionParams struct {
 	Identity      string
 	ConnectionID  string
 	Subprotocol   string
@@ -198,11 +240,12 @@ type PutSessionParams struct {
 	ToStation     json.RawMessage
 	FromStation   json.RawMessage
 	Outbox        json.RawMessage
+	OperatorID    string
+	Revision      int64
 }
 
-func (q *Queries) PutSession(ctx context.Context, arg PutSessionParams) error {
-	_, err := q.db.ExecContext(ctx, putSession,
-		arg.OperatorID,
+func (q *Queries) ReplaceSession(ctx context.Context, arg ReplaceSessionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, replaceSession,
 		arg.Identity,
 		arg.ConnectionID,
 		arg.Subprotocol,
@@ -211,6 +254,11 @@ func (q *Queries) PutSession(ctx context.Context, arg PutSessionParams) error {
 		arg.ToStation,
 		arg.FromStation,
 		arg.Outbox,
+		arg.OperatorID,
+		arg.Revision,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

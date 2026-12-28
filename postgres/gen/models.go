@@ -97,6 +97,7 @@ type StationSession struct {
 	FromStation   json.RawMessage
 	Outbox        json.RawMessage
 	OperatorID    string
+	Revision      int64
 }
 
 type StationState struct {

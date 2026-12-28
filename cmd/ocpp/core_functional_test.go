@@ -20,11 +20,8 @@ import (
 	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocpp-gateway/queue/memory"
 	"github.com/evcorehq/ocpp/apiserver"
-	"github.com/evcorehq/ocpp/grpc16/command"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/operator"
-	"github.com/evcorehq/ocpp/registry"
-	"github.com/evcorehq/ocpp/session16"
 	"github.com/evcorehq/ocpp/settings"
 	domain "github.com/evcorehq/ocpp16/events"
 	"github.com/evcorehq/ocpp16/memstore"
@@ -35,6 +32,7 @@ import (
 	datapb "github.com/evcorehq/ocppapi/ocpp16/data"
 	eventspb "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppcore"
+	"github.com/evcorehq/ocppcore/registry"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -756,61 +754,6 @@ func TestServe_StopsAtOnce(t *testing.T) {
 		if err != nil {
 			t.Fatalf("serve: %v", err)
 		}
-	}
-}
-
-// discardSender takes every frame and sends nothing.
-type discardSender struct{}
-
-func (discardSender) Send(context.Context, session16.Connection, []byte) error {
-	return nil
-}
-
-// The Caller of the Command service maps the session's errors to the
-// service's: ErrOffline to ErrNotConnected, ErrNoAnswer to ErrNoAnswer.
-func TestCaller16_Errors(t *testing.T) {
-	t.Parallel()
-
-	runner := session16.New(session16.Config{
-		Store:    new(ocppcore.MemoryStore),
-		Sender:   discardSender{},
-		Handle:   nil,
-		Answered: nil,
-		Lock:     nil,
-		Timeout:  shortWait,
-		Now:      nil,
-	})
-	caller := caller16{
-		sender: runner, record: record16(portsOf(noRecord(), quiet())),
-	}
-
-	uniqueId, err := ocpp16j.NewUniqueId("reset-1")
-	if err != nil {
-		t.Fatalf("NewUniqueId: %v", err)
-	}
-
-	call, err := ocpp16j.NewCall(
-		uniqueId, ocpp16j.ActionReset, json.RawMessage(`{"type":"Hard"}`),
-	)
-	if err != nil {
-		t.Fatalf("NewCall: %v", err)
-	}
-
-	_, err = caller.Call(context.Background(), stationID, call)
-	if !errors.Is(err, command.ErrNotConnected) {
-		t.Errorf("offline: %v, want %v", err, command.ErrNotConnected)
-	}
-
-	err = runner.Open(context.Background(), session16.Connection{
-		Identity: stationID, ConnectionId: connID,
-	})
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-
-	_, err = caller.Call(context.Background(), stationID, call)
-	if !errors.Is(err, command.ErrNoAnswer) {
-		t.Errorf("no answer: %v, want %v", err, command.ErrNoAnswer)
 	}
 }
 

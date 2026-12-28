@@ -14,8 +14,8 @@ import (
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
-	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocppcore"
+	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/ocppsecurity"
 	"github.com/evcorehq/testkit/testdb"
 )
@@ -38,6 +38,9 @@ const (
 
 	// unknownSender is a direction that ocppcore does not name.
 	unknownSender ocppcore.Direction = 0
+
+	// notSaved is the Revision of a session that no store has.
+	notSaved = 0
 
 	// unknownProfile is a security profile the spec does not have.
 	unknownProfile  = 4
@@ -325,6 +328,7 @@ func sessionAt(now time.Time) ocppcore.Session {
 				Frame: `[2,"csms-2","ClearCache",{}]`,
 			},
 		},
+		Revision: notSaved,
 	}
 }
 
@@ -341,7 +345,24 @@ func emptySession(connectionID string) ocppcore.Session {
 		ToStation:    noCall,
 		FromStation:  nil,
 		Outbox:       nil,
+		Revision:     notSaved,
 	}
+}
+
+// saveSession saves session with the keys in taken, and returns it as the store
+// has it.
+func saveSession(
+	t *testing.T,
+	store *postgres.Sessions,
+	session ocppcore.Session,
+	taken ...ocppcore.MessageKey,
+) ocppcore.Session {
+	t.Helper()
+
+	saved, err := store.Save(t.Context(), session, taken...)
+	check(t, err)
+
+	return saved
 }
 
 func wantSession(
@@ -363,26 +384,6 @@ func wantSession(
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Load = %+v, want %+v", got, want)
 	}
-}
-
-func TestSessions_SaveLoad(t *testing.T) {
-	t.Parallel()
-
-	ctx := t.Context()
-	store := postgres.NewSessions(testdb.Pool(t), operator.DefaultID)
-
-	_, err := store.Load(ctx, identity)
-	wantError(t, err, ocppcore.ErrNoSession)
-
-	full := sessionAt(time.Now().UTC().Truncate(time.Microsecond))
-	check(t, store.Save(ctx, full))
-	wantSession(t, store, full)
-
-	// A newer connection replaces the session, whatever the case of the
-	// identity.
-	newer := emptySession(connectionTwo)
-	check(t, store.Save(ctx, newer))
-	wantSession(t, store, newer)
 }
 
 func messageKey(connectionID, id string) ocppcore.MessageKey {
@@ -423,9 +424,9 @@ func TestSessions_SaveDuplicateStoresNothing(t *testing.T) {
 	taken := messageKey(connectionOne, controlId)
 	fresh := messageKey(connectionOne, messageId)
 
-	check(t, store.Save(ctx, first, taken))
+	first = saveSession(t, store, first, taken)
 
-	err := store.Save(ctx, emptySession(connectionTwo), fresh, taken)
+	_, err := store.Save(ctx, emptySession(connectionTwo), fresh, taken)
 	wantError(t, err, ocppcore.ErrDuplicateMessageId)
 
 	wantSession(t, store, first)
@@ -455,10 +456,10 @@ func TestSessions_Delete(t *testing.T) {
 	older := messageKey(connectionOne, messageId)
 	newer := messageKey(connectionTwo, messageId)
 
-	check(t, store.Save(ctx, emptySession(connectionOne), older))
-
+	first := saveSession(t, store, emptySession(connectionOne), older)
 	current := emptySession(connectionTwo)
-	check(t, store.Save(ctx, current, newer))
+	current.Revision = first.Revision
+	current = saveSession(t, store, current, newer)
 
 	wantError(t,
 		store.Delete(ctx, identity, connectionOne), ocppcore.ErrNoSession)
@@ -523,7 +524,9 @@ func TestSessions_ClosedDatabase(t *testing.T) {
 
 	_, err = store.Seen(ctx, messageKey(connectionOne, messageId))
 	wantFault(t, err)
-	wantFault(t, store.Save(ctx, emptySession(connectionOne)))
+
+	_, err = store.Save(ctx, emptySession(connectionOne))
+	wantFault(t, err)
 	wantFault(t, store.Delete(ctx, identity, connectionOne))
 }
 
@@ -552,7 +555,8 @@ func TestSessions_SaveUnknownSender(t *testing.T) {
 	key := messageKey(connectionOne, messageId)
 	key.Sender = unknownSender
 
-	if store.Save(t.Context(), emptySession(connectionOne), key) == nil {
+	_, err := store.Save(t.Context(), emptySession(connectionOne), key)
+	if err == nil {
 		t.Error("Save: no error for an unknown sender")
 	}
 }

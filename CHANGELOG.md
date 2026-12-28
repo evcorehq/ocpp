@@ -8,14 +8,34 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### ⚠ BREAKING CHANGES
+
+- The package `registry` is now in ocppcore: import
+  `github.com/evcorehq/ocppcore/registry` (ADR 0042).
+- `Save` of `postgres.Sessions` returns the saved session with its new
+  `Revision`, and `ocppcore.ErrConflict` when another writer saved it first.
+  Migration 0010 adds the column.
+
 ### Features
 
+- Add the package `session`, which runs the OCPP-J sessions of the stations for
+  every OCPP version, with the rules of the package `engine` of ocppcore
+  (ADR 0042). It imports no database. It replaces the packages `session16`,
+  `session201` and `session21`.
 - Add the gRPC adapters of each OCPP version under `grpc16`, `grpc201` and
   `grpc21`, with the packages `command`, `data`, `events` and `decider`. They
   come from the packages `grpc` of ocpp16, ocpp201 and ocpp21 without a change
   in behaviour (ADR 0042).
 - `examples/csms16` and `examples/csms201`: a whole CSMS in one process, without
   a database. They come from ocpp16 and ocpp201.
+
+### Bug Fixes
+
+- A command for a station that is connected with another OCPP version than the
+  one of the API fails at once with Unavailable. It was sent, and the station
+  could not read it.
+- A fault in a frame that got its answer is logged, and the queue does not
+  deliver the frame again.
 
 ## [v0.3.0] - 2026-12-28
 

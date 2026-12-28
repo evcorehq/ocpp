@@ -8,7 +8,6 @@ import (
 	"fmt"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
-	"github.com/evcorehq/ocpp/session16"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	"github.com/evcorehq/ocpp16/events"
 	"github.com/evcorehq/ocpp16/store"
@@ -16,6 +15,7 @@ import (
 	"github.com/evcorehq/ocpp16messages/metervalues"
 	"github.com/evcorehq/ocpp16messages/statusnotification"
 	types "github.com/evcorehq/ocpp16types"
+	"github.com/evcorehq/ocppcore/engine"
 )
 
 // Store16 is the store port of the OCPP 1.6 engine: the Charge Points on
@@ -52,7 +52,7 @@ func (s *Store16) ChargePoint(
 	row, err := queries.GetStationState(ctx, gen.GetStationStateParams{
 		OperatorID:  queries.operatorID,
 		Identity:    string(identity),
-		Subprotocol: session16.Subprotocol,
+		Subprotocol: engine.OCPP16,
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return chargepoint.ChargePoint{}, fmt.Errorf(
@@ -145,7 +145,7 @@ func toStationState(
 	return gen.PutStationStateParams{
 		OperatorID:         operatorID,
 		Identity:           string(chargePoint.Identity()),
-		Subprotocol:        session16.Subprotocol,
+		Subprotocol:        engine.OCPP16,
 		RegistrationStatus: string(chargePoint.RegistrationStatus()),
 		BootRequest:        boot,
 		Triggered:          json.RawMessage(noTriggers),
@@ -172,7 +172,7 @@ func putStatus(
 	err = queries.PutConnectorStatus(ctx, gen.PutConnectorStatusParams{
 		OperatorID:  queries.operatorID,
 		Identity:    string(chargePoint.Identity()),
-		Subprotocol: session16.Subprotocol,
+		Subprotocol: engine.OCPP16,
 		EvseID:      noEvse,
 		ConnectorID: connectorId.Value(),
 		Request:     request,
@@ -206,7 +206,7 @@ func putMeterValue(
 	err = queries.PutConnectorMeterValue(ctx, gen.PutConnectorMeterValueParams{
 		OperatorID:  queries.operatorID,
 		Identity:    string(chargePoint.Identity()),
-		Subprotocol: session16.Subprotocol,
+		Subprotocol: engine.OCPP16,
 		EvseID:      noEvse,
 		ConnectorID: connectorId.Value(),
 		Request:     request,
@@ -265,7 +265,7 @@ func withStatuses(
 		ctx, gen.ListConnectorStatusesParams{
 			OperatorID:  queries.operatorID,
 			Identity:    string(chargePoint.Identity()),
-			Subprotocol: session16.Subprotocol,
+			Subprotocol: engine.OCPP16,
 		},
 	)
 	if err != nil {
@@ -296,7 +296,7 @@ func withMeterValues(
 		ctx, gen.ListConnectorMeterValuesParams{
 			OperatorID:  queries.operatorID,
 			Identity:    string(chargePoint.Identity()),
-			Subprotocol: session16.Subprotocol,
+			Subprotocol: engine.OCPP16,
 		},
 	)
 	if err != nil {

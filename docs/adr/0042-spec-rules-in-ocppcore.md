@@ -33,22 +33,24 @@ One rule says where code goes:
 | The gateway link, the queue, the APIs, operators, administration, telemetry | This repository | The spec does not define them |
 | SQL, migrations, settings | This repository | Only this repository opens a database |
 
-The code moves in steps. The first step brings the packages that run a
-connection here, as `session16`, `session201` and `session21`. They import no
-database, so another program can use them with its own `ocppcore.SessionStore`. The
-next step brings the gRPC adapters of the version engines, as `grpc16`,
-`grpc201` and `grpc21`.
+The package `engine` of ocppcore has the rules of the three versions behind one
+API: it reads a frame, and gives the next state of the session and the frames to
+send. The package `session` of this repository runs that engine for each
+connection. It imports no database, so another program can use it with its own
+`ocppcore.SessionStore`. The gRPC adapters are here too, as `grpc16`, `grpc201`
+and `grpc21`. The station registry has the credentials of the spec, so it is in
+ocppcore.
 
-This record changes ADR 0007: ocppcore will know the messages, through the version
+This record changes ADR 0007: ocppcore knows the messages, through the version
 engines that it imports.
 
 ## Consequences
 
-- The version engines will import neither ocppcore nor this repository, so
+- The version engines import neither ocppcore nor this repository, so
   ocppcore can import them.
 - A team can take ocppcore, store its state in its own tables, and connect it to
   its own transport.
 - A version engine alone no longer runs a connection. A program that wants that
-  uses the session package of its version from this repository.
-- Until the version engines drop their copy, the code of the sessions and of the
-  gRPC adapters exists twice. A fix goes in this repository.
+  uses the package `session` of this repository.
+- The session has a revision in the store. Two core instances that work on the
+  same station at once cannot overwrite the session of each other.

@@ -31,6 +31,9 @@ const (
 	codeStation
 )
 
+// notSaved is the revision of a session that the table does not have.
+const notSaved = 0
+
 // pendingCall is the stored form of an [ocppcore.PendingCall].
 type pendingCall struct {
 	MessageId string    `json:"messageId"`
@@ -64,7 +67,7 @@ func (s *Sessions) Load(
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return ocppcore.Session{}, fmt.Errorf(
-			"postgres: %q: %w", identity, ocppcore.ErrNoSession,
+			wrapStation, identity, ocppcore.ErrNoSession,
 		)
 	}
 
@@ -99,25 +102,27 @@ func (s *Sessions) Save(
 	ctx context.Context,
 	session ocppcore.Session,
 	taken ...ocppcore.MessageKey,
-) error {
+) (ocppcore.Session, error) {
 	params, err := toSessionParams(s.operatorID, session)
 	if err != nil {
-		return err
+		return session, err
 	}
 
-	return s.inTransaction(ctx, func(queries scopedQueries) error {
+	err = s.inTransaction(ctx, func(queries scopedQueries) error {
 		err := takeMessageIDs(ctx, queries, taken)
 		if err != nil {
 			return err
 		}
 
-		err = queries.PutSession(ctx, params)
-		if err != nil {
-			return fmt.Errorf("postgres: put session: %w", err)
-		}
-
-		return nil
+		return putSession(ctx, queries, params)
 	})
+	if err != nil {
+		return session, err
+	}
+
+	session.Revision++
+
+	return session, nil
 }
 
 // Delete implements [ocppcore.SessionStore].
@@ -155,7 +160,35 @@ func (s *Sessions) Delete(
 	// The message IDs are gone also when no session matched, so this comes
 	// after the commit.
 	if deleted == noRows {
-		return fmt.Errorf("postgres: %q: %w", identity, ocppcore.ErrNoSession)
+		return fmt.Errorf(wrapStation, identity, ocppcore.ErrNoSession)
+	}
+
+	return nil
+}
+
+// putSession stores the session of params in place of the one with the same
+// revision, or returns [ocppcore.ErrConflict] when the stored one has another.
+func putSession(
+	ctx context.Context,
+	queries scopedQueries,
+	params gen.AddSessionParams,
+) error {
+	put := func() (int64, error) {
+		return queries.ReplaceSession(ctx, gen.ReplaceSessionParams(params))
+	}
+	if params.Revision == notSaved {
+		put = func() (int64, error) { return queries.AddSession(ctx, params) }
+	}
+
+	stored, err := put()
+	if err != nil {
+		return fmt.Errorf("postgres: put session: %w", err)
+	}
+
+	if stored == noRows {
+		return fmt.Errorf(
+			wrapStation, params.Identity, ocppcore.ErrConflict,
+		)
 	}
 
 	return nil
@@ -218,7 +251,7 @@ func senderCode(sender ocppcore.Direction) int16 {
 func toSessionParams(
 	operatorID string,
 	session ocppcore.Session,
-) (gen.PutSessionParams, error) {
+) (gen.AddSessionParams, error) {
 	var inFlight *pendingCall
 
 	if !session.ToStation.IsZero() {
@@ -242,12 +275,12 @@ func toSessionParams(
 
 	err := errors.Join(toErr, fromErr, outboxErr)
 	if err != nil {
-		return gen.PutSessionParams{}, fmt.Errorf(
+		return gen.AddSessionParams{}, fmt.Errorf(
 			"postgres: encode session: %w", err,
 		)
 	}
 
-	return gen.PutSessionParams{
+	return gen.AddSessionParams{
 		OperatorID:    operatorID,
 		Identity:      session.Identity,
 		ConnectionID:  session.ConnectionId,
@@ -257,6 +290,7 @@ func toSessionParams(
 		ToStation:     toStation,
 		FromStation:   fromStation,
 		Outbox:        outbox,
+		Revision:      session.Revision,
 	}, nil
 }
 
@@ -289,6 +323,7 @@ func fromSessionRow(row gen.GetSessionRow) (ocppcore.Session, error) {
 		ToStation:    ocppcore.PendingCall(inFlight),
 		FromStation:  nil,
 		Outbox:       nil,
+		Revision:     row.Revision,
 	}
 
 	for _, call := range received {

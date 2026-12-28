@@ -14,7 +14,6 @@ import (
 	"github.com/evcorehq/ocpp/grpc21/events"
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
-	"github.com/evcorehq/ocpp/session21"
 	"github.com/evcorehq/ocpp21/chargingstation"
 	domain "github.com/evcorehq/ocpp21/events"
 	"github.com/evcorehq/ocpp21/memstore"
@@ -26,6 +25,7 @@ import (
 	"github.com/evcorehq/ocpp21messages/statusnotification"
 	"github.com/evcorehq/ocpp21messages/transactionevent"
 	types "github.com/evcorehq/ocpp21types"
+	"github.com/evcorehq/ocppcore/engine"
 	"github.com/evcorehq/testkit/testdb"
 )
 
@@ -237,7 +237,7 @@ func connected21(t *testing.T) domain.Record {
 
 	return domain.Record{
 		Identity:   identity21(t, identity),
-		Event:      domain.Connected{Subprotocol: session21.Subprotocol},
+		Event:      domain.Connected{Subprotocol: engine.OCPP21},
 		ReceivedAt: time.Now(),
 	}
 }

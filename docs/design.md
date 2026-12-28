@@ -51,20 +51,20 @@ with one job named in the spec's words.
 
 | Piece                 | Repository                                                                | Job                                                                                                                                                   | Depends on                                         |
 | --------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| OCPP-J session        | [evcorehq/ocppcore](https://github.com/evcorehq/ocppcore)                 | Session mechanics of OCPP-J: pending CALLs, timeouts, queues, SEND and CALLRESULTERROR. It knows no message name.                                     | The standard library                               |
+| OCPP-J session        | [evcorehq/ocppcore](https://github.com/evcorehq/ocppcore)                 | The OCPP rules of every version, without a database: the session of OCPP-J, the credentials, the station registry and the store ports                  | The three version engines, ocppsecurity            |
 | OCPP-J over WebSocket | [evcorehq/ocppj-ws](https://github.com/evcorehq/ocppj-ws)                 | Only the transport layer: serves the WebSocket, reads the station identity, moves text frames                                                         | A websocket library                                |
 | OCPP security         | evcorehq/ocppsecurity (M2)                                                | Security profiles 1 to 3: TLS policies, basic authentication, certificate identity                                                                    | The standard library                               |
 | API contracts         | [evcorehq/ocppapi](https://github.com/evcorehq/ocppapi)                   | Protos and generated Go: Administration API; Command, Events, Data and Decider APIs of each version; gateway contract                                 | gRPC and protobuf                                  |
 | OCPP-J gateway        | [evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway)         | The program that holds the station sockets and moves raw text                                                                                         | ocppj-ws, ocppapi; ocppsecurity from M2            |
-| OCPP 1.6 engine       | [evcorehq/ocpp16](https://github.com/evcorehq/ocpp16)                     | The CSMS side of OCPP 1.6 as an embeddable library                                                                                                    | ocppcore; ocpp16types, ocpp16messages, ocpp16j     |
-| OCPP 2.0.1 engine     | [evcorehq/ocpp201](https://github.com/evcorehq/ocpp201)                   | The same for OCPP 2.0.1                                                                                                                               | ocppcore; ocpp201types, ocpp201messages, ocpp201j  |
-| OCPP 2.1 engine       | [evcorehq/ocpp21](https://github.com/evcorehq/ocpp21)                     | The same for OCPP 2.1                                                                                                                                 | ocppcore; ocpp21types, ocpp21messages, ocpp21j     |
-| The core              | [evcorehq/ocpp](https://github.com/evcorehq/ocpp) (this repository)       | The binary, the settings, the sessions of the connections, the station registry, the gateway contract server, the Administration API server and the migrations | Every piece above, except ocppj-ws and the gateway |
+| OCPP 1.6 engine       | [evcorehq/ocpp16](https://github.com/evcorehq/ocpp16)                     | The CSMS side of OCPP 1.6 as an embeddable library                                                                                                    | ocpp16types, ocpp16messages, ocpp16j               |
+| OCPP 2.0.1 engine     | [evcorehq/ocpp201](https://github.com/evcorehq/ocpp201)                   | The same for OCPP 2.0.1                                                                                                                               | ocpp201types, ocpp201messages, ocpp201j            |
+| OCPP 2.1 engine       | [evcorehq/ocpp21](https://github.com/evcorehq/ocpp21)                     | The same for OCPP 2.1                                                                                                                                 | ocpp21types, ocpp21messages, ocpp21j               |
+| The core              | [evcorehq/ocpp](https://github.com/evcorehq/ocpp) (this repository)       | The binary, the settings, the sessions of the connections, the PostgreSQL stores, the gateway contract server, the Administration API server and the migrations | Every piece above, except ocppj-ws and the gateway |
 | Reference CSMS        | [evcorehq/reference-csms](https://github.com/evcorehq/reference-csms)     | A small CSMS on top of the engine: Decider with a token table, token API, operator commands                                                           | ocppapi only                                       |
 | Conformance kit       | [evcorehq/ocpp-conformance](https://github.com/evcorehq/ocpp-conformance) | The test rig, control adapters, recorded CitrineOS results, certification map, discrepancy log, draft PICS                                            | Octane, CitrineOS-Server                           |
 
 A part that shares the dependencies and the release rhythm of its repository
-stays there as a public, documented package. The station registry in this
+stays there as a public, documented package. The package `session` in this
 repository and the device model in ocpp201 are examples.
 
 ### Imports run one way
@@ -97,7 +97,7 @@ commit.
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | ocppj-ws         | Parse an OCPP-J message, track a CALL, pick a version, decide whether a station may connect ([ADR 0008](adr/0008-ocppj-ws-transport-only.md)) |
 | ocpp-gateway     | Understand OCPP. It moves raw text only ([ADR 0010](adr/0010-pure-go-core-replaceable-transport.md)).                                         |
-| ocppcore         | Know a message name ([ADR 0007](adr/0007-ocppcore-session-mechanics.md))                                                                      |
+| ocppcore         | Know a database, a queue, gRPC or a websocket ([ADR 0042](adr/0042-spec-rules-in-ocppcore.md))                                                |
 | A version engine | Know SQL, gRPC, a queue or a websocket inside its domain packages                                                                             |
 | The core         | Know a message name. It picks the version engine by the websocket subprotocol and passes raw frames.                                          |
 

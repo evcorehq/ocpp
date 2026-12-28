@@ -396,10 +396,6 @@ func remoteStartRequest(
 		return remotestarttransaction.Req{}, err
 	}
 
-	if profile != nil && profile.TransactionId() != nil {
-		return remotestarttransaction.Req{}, errRemoteStartTransaction
-	}
-
 	return remotestarttransaction.NewReq(remotestarttransaction.ReqFields{
 		ConnectorId:     connector,
 		IdTag:           tag,
@@ -462,6 +458,10 @@ func send[R outbound.Request, C any](
 	}
 
 	call, err := outbound.NewCall(uniqueID, request)
+	if errors.Is(err, outbound.ErrInvalidRequest) {
+		return zero, invalidArgument(err)
+	}
+
 	if err != nil {
 		return zero, status.Errorf(codes.Internal, "call: %v", err)
 	}

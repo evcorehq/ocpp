@@ -5,20 +5,20 @@ go 1.26.0
 require (
 	github.com/coder/websocket v1.8.17
 	github.com/evcorehq/ocpp-gateway v0.1.0
-	github.com/evcorehq/ocpp16 v0.1.0
+	github.com/evcorehq/ocpp16 v0.1.1-0.20261228142919-2514265d93e0
 	github.com/evcorehq/ocpp16j v1.2.0
 	github.com/evcorehq/ocpp16messages v1.3.0
 	github.com/evcorehq/ocpp16types v1.2.0
-	github.com/evcorehq/ocpp201 v0.2.0
+	github.com/evcorehq/ocpp201 v0.1.1-0.20261228140407-ec39d135a8c5
 	github.com/evcorehq/ocpp201j v1.2.0
 	github.com/evcorehq/ocpp201messages v1.1.0
 	github.com/evcorehq/ocpp201types v1.2.0
-	github.com/evcorehq/ocpp21 v0.1.1
+	github.com/evcorehq/ocpp21 v0.1.1-0.20261228140409-46d035e22784
 	github.com/evcorehq/ocpp21j v1.1.0
 	github.com/evcorehq/ocpp21messages v1.1.0
 	github.com/evcorehq/ocpp21types v1.1.0
-	github.com/evcorehq/ocppapi v0.3.0
-	github.com/evcorehq/ocppcore v0.1.0
+	github.com/evcorehq/ocppapi v0.2.1-0.20261227192527-288bc703ebd5
+	github.com/evcorehq/ocppcore v0.1.1-0.20261228150059-b80a7e3e3039
 	github.com/evcorehq/ocppj-ws v0.2.0
 	github.com/evcorehq/ocppsecurity v0.1.0
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
