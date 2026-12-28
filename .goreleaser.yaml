@@ -139,4 +139,8 @@ snapshot:
 # adds its files and leaves the notes as they are.
 release:
   mode: keep-existing
+  # An upload that GitHub reports as failed can still leave its file there.
+  # Without this, the retry fails because the file exists, and so does a new run
+  # of the workflow.
+  replace_existing_artifacts: true
   prerelease: auto
