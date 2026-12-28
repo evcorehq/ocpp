@@ -15,6 +15,14 @@ with the section names of Conventional Changelog. The project follows
 - `Save` of `postgres.Sessions` returns the saved session with its new
   `Revision`, and `ocppcore.ErrConflict` when another writer saved it first.
   Migration 0010 adds the column.
+- The core and the gateway need a queue server, Redis or Valkey, in
+  `OCPP_QUEUE_URL`. PostgreSQL carries the queue no longer (ADR 0043), and the
+  gateway no longer needs a database. Migration 0011 deletes the old queue
+  tables. Stop both programs before the upgrade, then start both.
+- The packages `queue` of ocpp-gateway are gone. `link.Hub` and `link.Server`
+  take an `ocppqueue.Queue`, the hub needs a `link.Nodes` store and the server
+  a `link.Replies`. `Hub.Run` reports a `link.Failure`. `link.Server.Lock` is
+  now `link.Server.Post`.
 
 ### Features
 
@@ -36,6 +44,8 @@ with the section names of Conventional Changelog. The project follows
   could not read it.
 - A fault in a frame that got its answer is logged, and the queue does not
   deliver the frame again.
+- A command gets its answer when another core instance than the one with the
+  request takes the frame of the station. It got no answer.
 
 ## [v0.3.0] - 2026-12-28
 

@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocppapi/gateway"
 	"go.opentelemetry.io/otel/codes"
@@ -56,7 +55,7 @@ func (fix fixture) takeNext(t *testing.T) string {
 	var reported string
 
 	fix.hub.take(t.Context(), delivery, func(
-		ctx context.Context, _ queue.Message, _ error,
+		ctx context.Context, _ Failure,
 	) {
 		reported = traceparent.FromContext(ctx)
 	})

@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/queue"
-	"github.com/evcorehq/ocpp-gateway/queue/memory"
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocppapi/gateway"
 	"github.com/evcorehq/ocppcore/registry"
+	"github.com/evcorehq/ocppqueue"
+	"github.com/evcorehq/ocppqueue/memory"
 	"github.com/evcorehq/ocppsecurity"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -58,6 +58,7 @@ const (
 	third         = 2
 	readUnix      = 1_797_858_000
 	normalClosure = 1000
+	frameNumber   = 7
 	quiet         = 50 * time.Millisecond
 	reports       = 2
 	wait          = time.Second
@@ -72,43 +73,58 @@ const (
 
 // Test failure texts.
 const (
-	gatewayEndFailed = "gateway end: %v"
-	wantBroken       = "Handle: %v, want errBroken"
+	wantBroken = "Handle: %v, want errBroken"
 )
 
 var errBroken = errors.New("broken")
 
-// brokenQueue is a core end whose Publish or Nodes fail.
+// brokenQueue is a queue whose Publish fails while publishErr is set.
 type brokenQueue struct {
-	queue.Core
+	ocppqueue.Queue
 
 	publishErr error
-	nodesErr   error
-	forgetErr  error
 }
 
-func (q *brokenQueue) Publish(ctx context.Context, msg queue.Message) error {
+func (q *brokenQueue) Publish(
+	ctx context.Context,
+	destination string,
+	msg ocppqueue.Message,
+) error {
 	if q.publishErr != nil {
 		return q.publishErr
 	}
 
-	return q.Core.Publish(ctx, msg) //nolint:wrapcheck // a pass-through
+	//nolint:wrapcheck // a pass-through
+	return q.Queue.Publish(ctx, destination, msg)
 }
 
-func (q *brokenQueue) Nodes(ctx context.Context) ([]queue.Node, error) {
-	if q.nodesErr != nil {
-		return nil, q.nodesErr
-	}
-
-	return q.Core.Nodes(ctx) //nolint:wrapcheck // a pass-through
+// brokenNodes is a store whose Nodes or Forget fail.
+type brokenNodes struct {
+	store     *MemoryNodes
+	nodesErr  error
+	forgetErr error
 }
 
-func (q *brokenQueue) Forget(ctx context.Context, node string) error {
-	if q.forgetErr != nil {
-		return q.forgetErr
+func (n *brokenNodes) Beat(
+	ctx context.Context, gatewayID, bootID string,
+) error {
+	return n.store.Beat(ctx, gatewayID, bootID)
+}
+
+func (n *brokenNodes) Nodes(ctx context.Context) ([]Node, error) {
+	if n.nodesErr != nil {
+		return nil, n.nodesErr
 	}
 
-	return q.Core.Forget(ctx, node) //nolint:wrapcheck // a pass-through
+	return n.store.Nodes(ctx)
+}
+
+func (n *brokenNodes) Forget(ctx context.Context, node Node) error {
+	if n.forgetErr != nil {
+		return n.forgetErr
+	}
+
+	return n.store.Forget(ctx, node)
 }
 
 // call is one call the server made on an engine.
@@ -176,6 +192,7 @@ type fixture struct {
 	hub      *Hub
 	broker   *memory.Broker
 	queue    *brokenQueue
+	nodes    *brokenNodes
 	engine   *fakeEngine
 	registry *registry.Memory
 }
@@ -191,11 +208,9 @@ func newFixture(t *testing.T) fixture {
 		server: nil,
 		hub:    nil,
 		broker: broker,
-		queue: &brokenQueue{
-			Core:       broker.Core(),
-			publishErr: nil,
-			nodesErr:   nil,
-			forgetErr:  nil,
+		queue:  &brokenQueue{Queue: broker.Open(), publishErr: nil},
+		nodes: &brokenNodes{
+			store: new(MemoryNodes), nodesErr: nil, forgetErr: nil,
 		},
 		engine: &fakeEngine{
 			calls: nil, err: nil, frameErr: nil, forbidden: "",
@@ -207,6 +222,8 @@ func newFixture(t *testing.T) fixture {
 
 	fix.server = &Server{
 		Queue:    fix.queue,
+		Replies:  NewReplies(fix.queue),
+		Work:     nil,
 		Registry: fix.registry,
 		Routes:   new(MemoryRoutes),
 		Engines:  map[string]Engine{ocpp16: fix.engine},
@@ -215,8 +232,9 @@ func newFixture(t *testing.T) fixture {
 	}
 	fix.hub = &Hub{
 		Queue: fix.queue,
+		Nodes: fix.nodes,
 		Operators: fakeOperators{
-			queue.DefaultOperator: fix.server,
+			gateway.DefaultOperator: fix.server,
 		},
 		Now:       nil,
 		Telemetry: nil,
@@ -258,6 +276,7 @@ func envelope(stationID, connID, gatewayID string) *gateway.GatewayMessage {
 		StationId:    stationID,
 		ConnectionId: connID,
 		GatewayId:    gatewayID,
+		BootId:       bootID,
 		Subprotocol:  "",
 		Body:         nil,
 	}
@@ -283,7 +302,9 @@ func frameMsg(stationID, connID, gatewayID string) *gateway.GatewayMessage {
 	msg := envelope(stationID, connID, gatewayID)
 	msg.Subprotocol = ocpp16
 	msg.Body = &gateway.GatewayMessage_Frame{
-		Frame: &gateway.Frame{Data: []byte(heartbeat), ReceivedAt: nil},
+		Frame: &gateway.Frame{
+			Data: []byte(heartbeat), ReceivedAt: nil, Number: frameNumber,
+		},
 	}
 
 	return msg
@@ -312,15 +333,12 @@ func (fix fixture) handle(t *testing.T, msg *gateway.GatewayMessage) {
 func (fix fixture) next(t *testing.T, node string) *gateway.CoreMessage {
 	t.Helper()
 
-	end, err := fix.broker.Gateway(node)
-	if err != nil {
-		t.Fatalf(gatewayEndFailed, err)
-	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 
-	delivery, err := end.Receive(ctx)
+	delivery, err := fix.broker.Open().Receive(
+		ctx, gateway.NodeDestination(node, bootID),
+	)
 	if err != nil {
 		t.Fatalf("no message for %s: %v", node, err)
 	}
@@ -337,8 +355,10 @@ func (fix fixture) next(t *testing.T, node string) *gateway.CoreMessage {
 		t.Fatalf("ack: %v", err)
 	}
 
-	if msg.GetGatewayId() != node || delivery.Message().Node != node {
-		t.Errorf("message for %s names node %q", node, msg.GetGatewayId())
+	key := gateway.StationKey(msg.GetOperatorSlug(), msg.GetStationId())
+	if msg.GetGatewayId() != node || delivery.Message().Key != key {
+		t.Errorf("message for %s names node %q, with the key %q",
+			node, msg.GetGatewayId(), delivery.Message().Key)
 	}
 
 	return &msg
@@ -348,15 +368,12 @@ func (fix fixture) next(t *testing.T, node string) *gateway.CoreMessage {
 func (fix fixture) none(t *testing.T) {
 	t.Helper()
 
-	end, err := fix.broker.Gateway(gatewayA)
-	if err != nil {
-		t.Fatalf(gatewayEndFailed, err)
-	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), quiet)
 	defer cancel()
 
-	delivery, err := end.Receive(ctx)
+	delivery, err := fix.broker.Open().Receive(
+		ctx, gateway.NodeDestination(gatewayA, bootID),
+	)
 	if err == nil {
 		t.Errorf("unexpected message for %s: %v", gatewayA, delivery.Message())
 	}
@@ -418,6 +435,7 @@ func TestHandle_ConnectAcceptsKnownStation(t *testing.T) {
 		StationID:    station,
 		ConnectionID: firstConn,
 		GatewayID:    gatewayA,
+		BootID:       bootID,
 		Subprotocol:  ocpp16,
 	}
 
@@ -623,10 +641,14 @@ func TestRemove(t *testing.T) {
 	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
 	fix.next(t, gatewayA)
 
+	stop := fix.run(t, fix.hub)
+
 	err := fix.server.Remove(context.Background(), station)
 	if err != nil {
 		t.Fatalf("Remove: %v", err)
 	}
+
+	stop()
 
 	wantClose(t, fix.next(t, gatewayA), firstConn)
 
@@ -646,6 +668,9 @@ func TestRemove_offline(t *testing.T) {
 	t.Parallel()
 
 	fix := newFixture(t)
+
+	stop := fix.run(t, fix.hub)
+	defer stop()
 
 	err := fix.server.Remove(context.Background(), station)
 	if err != nil {
@@ -889,6 +914,28 @@ func TestHandle_FrameOfUnservedSubprotocolDropped(t *testing.T) {
 	fix.wantMethods(t)
 }
 
+// The socket of a connection that the core has closed can still be open, for
+// example when the heartbeats of its node came too late. Its next frame closes
+// it, and reaches no engine.
+func TestHandle_FrameOfClosedConnection(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+	fix.next(t, gatewayA)
+
+	err := fix.hub.endGone(t.Context(), Node{
+		ID: gatewayA, BootID: bootID, Age: NodeTimeout,
+	})
+	if err != nil {
+		t.Fatalf("endGone: %v", err)
+	}
+
+	fix.handle(t, frameMsg(station, firstConn, gatewayA))
+	wantClose(t, fix.next(t, gatewayA), firstConn)
+	fix.wantMethods(t, opened+firstConn, closed+firstConn)
+}
+
 func TestHandle_Closed(t *testing.T) {
 	t.Parallel()
 
@@ -1019,7 +1066,7 @@ func TestCheckNodes(t *testing.T) {
 	fix.handle(t, connectMsg(otherOpen, newerConn, gatewayA, ocpp16))
 	fix.handle(t, connectMsg(elsewhere, firstConn, gatewayB, ocpp16))
 
-	beat(t, fix, gatewayA, bootID)
+	beatOf(t, fix, gatewayA, bootID)
 
 	err := fix.hub.CheckNodes(context.Background())
 	if err != nil {
@@ -1036,55 +1083,57 @@ func TestCheckNodes(t *testing.T) {
 	}
 }
 
-func TestCheckNode_Gone(t *testing.T) {
+func TestEndGone(t *testing.T) {
 	t.Parallel()
 
 	fix := newFixture(t)
 	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
 
-	err := fix.hub.checkNode(context.Background(), queue.Node{
-		ID: gatewayA, Boot: bootID, Age: NodeTimeout,
+	err := fix.hub.endGone(context.Background(), Node{
+		ID: gatewayA, BootID: bootID, Age: NodeTimeout,
 	})
 	if err != nil {
-		t.Fatalf("checkNode: %v", err)
+		t.Fatalf("endGone: %v", err)
 	}
 
 	fix.wantMethods(t, opened+firstConn, closed+firstConn)
 
-	fix.queue.forgetErr = errBroken
+	fix.nodes.forgetErr = errBroken
 
-	err = fix.hub.checkNode(context.Background(), queue.Node{
-		ID: gatewayA, Boot: bootID, Age: NodeTimeout,
+	err = fix.hub.endGone(context.Background(), Node{
+		ID: gatewayA, BootID: bootID, Age: NodeTimeout,
 	})
 	if !errors.Is(err, errBroken) {
-		t.Errorf("checkNode: %v, want the Forget error", err)
+		t.Errorf("endGone: %v, want the Forget error", err)
 	}
 }
 
-func beat(t *testing.T, fix fixture, node, boot string) {
+func beatOf(t *testing.T, fix fixture, node, boot string) {
 	t.Helper()
 
-	end, err := fix.broker.Gateway(node)
-	if err != nil {
-		t.Fatalf(gatewayEndFailed, err)
-	}
-
-	err = end.Beat(context.Background(), boot)
+	err := fix.nodes.Beat(context.Background(), node, boot)
 	if err != nil {
 		t.Fatalf("Beat: %v", err)
 	}
 }
 
-func TestCheckNodes_QueueFails(t *testing.T) {
+func TestCheckNodes_StoreFails(t *testing.T) {
 	t.Parallel()
 
 	fix := newFixture(t)
-	fix.queue.nodesErr = errBroken
+	fix.nodes.nodesErr = errBroken
 
 	err := fix.hub.CheckNodes(context.Background())
 	if !errors.Is(err, errBroken) {
 		t.Errorf("CheckNodes: %v, want errBroken", err)
 	}
+}
+
+func withoutBoot() *gateway.GatewayMessage {
+	msg := frameMsg(station, firstConn, gatewayA)
+	msg.BootId = ""
+
+	return msg
 }
 
 func TestHandle_BadMessage(t *testing.T) {
@@ -1097,6 +1146,7 @@ func TestHandle_BadMessage(t *testing.T) {
 		{name: "no station id", msg: frameMsg("", firstConn, gatewayA)},
 		{name: "no connection id", msg: frameMsg(station, "", gatewayA)},
 		{name: "no gateway id", msg: frameMsg(station, firstConn, "")},
+		{name: "no boot id", msg: withoutBoot()},
 		{name: "no body", msg: envelope(station, firstConn, gatewayA)},
 	}
 
@@ -1214,26 +1264,30 @@ func TestHandle_CanceledContext(t *testing.T) {
 func publishTo(t *testing.T, fix fixture, msgs ...*gateway.GatewayMessage) {
 	t.Helper()
 
-	end, err := fix.broker.Gateway(gatewayA)
-	if err != nil {
-		t.Fatalf(gatewayEndFailed, err)
-	}
-
 	for _, msg := range msgs {
-		body, err := proto.Marshal(msg)
+		body, err := proto.Marshal(&gateway.CoreInput{
+			Body: &gateway.CoreInput_GatewayMessage{GatewayMessage: msg},
+		})
 		if err != nil {
 			t.Fatalf("encode: %v", err)
 		}
 
-		err = end.Publish(context.Background(), queue.Message{
-			StationID: queue.StationID(
-				msg.GetOperatorSlug(), msg.GetStationId(),
-			),
-			Node: "", Body: body,
-		})
-		if err != nil {
-			t.Fatalf("Publish: %v", err)
-		}
+		publishBody(t, fix, body)
+	}
+}
+
+// publishBody puts body on the queue as a message of the station.
+func publishBody(t *testing.T, fix fixture, body []byte) {
+	t.Helper()
+
+	err := fix.queue.Publish(
+		context.Background(), gateway.CoreDestination, ocppqueue.Message{
+			Key:  gateway.StationKey(gateway.DefaultOperator, station),
+			Body: body,
+		},
+	)
+	if err != nil {
+		t.Fatalf("Publish: %v", err)
 	}
 }
 
@@ -1245,19 +1299,7 @@ func TestRun(t *testing.T) {
 	fix := newFixture(t)
 	fix.engine.err = errBroken
 
-	end, err := fix.broker.Gateway(gatewayA)
-	if err != nil {
-		t.Fatalf(gatewayEndFailed, err)
-	}
-
-	err = end.Publish(context.Background(), queue.Message{
-		StationID: queue.StationID("", station), Node: "",
-		Body: []byte("not a message"),
-	})
-	if err != nil {
-		t.Fatalf("Publish: %v", err)
-	}
-
+	publishBody(t, fix, []byte("not a message"))
 	publishTo(t, fix, connectMsg(station, firstConn, gatewayA, ocpp16))
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1266,7 +1308,7 @@ func TestRun(t *testing.T) {
 
 	go func() { done <- fix.hub.Run(ctx, reportTo(reported)) }()
 
-	err = <-reported
+	err := <-reported
 	if !errors.Is(err, ErrBadMessage) {
 		t.Errorf("first report %v, want ErrBadMessage", err)
 	}
@@ -1289,10 +1331,10 @@ func TestRun(t *testing.T) {
 // reported, and drops it when reported is full.
 func reportTo(
 	reported chan<- error,
-) func(context.Context, queue.Message, error) {
-	return func(_ context.Context, _ queue.Message, err error) {
+) func(context.Context, Failure) {
+	return func(_ context.Context, failure Failure) {
 		select {
-		case reported <- err:
+		case reported <- failure.Err:
 		default:
 		}
 	}

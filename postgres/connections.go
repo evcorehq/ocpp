@@ -54,6 +54,7 @@ func (c *Connections) Link(
 			StationID:    row.Identity,
 			ConnectionID: row.ConnectionID,
 			GatewayID:    row.GatewayID,
+			BootID:       row.BootID,
 			Subprotocol:  row.Subprotocol,
 		},
 		Open: row.Open,
@@ -81,6 +82,7 @@ func (c *Connections) Node(
 			StationID:    row.Identity,
 			ConnectionID: row.ConnectionID,
 			GatewayID:    row.GatewayID,
+			BootID:       row.BootID,
 			Subprotocol:  row.Subprotocol,
 		}
 	}
@@ -121,6 +123,7 @@ func (c *Connections) Open(ctx context.Context, conn link.Conn) error {
 		Identity:     conn.StationID,
 		ConnectionID: conn.ConnectionID,
 		GatewayID:    conn.GatewayID,
+		BootID:       conn.BootID,
 		Subprotocol:  conn.Subprotocol,
 	})
 	if err != nil {

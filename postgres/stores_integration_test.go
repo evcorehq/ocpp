@@ -199,6 +199,7 @@ func conn(stationID, connectionID, gatewayID string) link.Conn {
 		StationID:    stationID,
 		ConnectionID: connectionID,
 		GatewayID:    gatewayID,
+		BootID:       "0190a5c8-0000-7000-8000-000000000000",
 		Subprotocol:  subprotocol,
 	}
 }
@@ -303,6 +304,7 @@ func sessionAt(now time.Time) ocppcore.Session {
 		return ocppcore.PendingCall{
 			MessageId: messageID,
 			Action:    action,
+			Caller:    "core-reply/1#2",
 			SentAt:    now,
 			Deadline:  now.Add(callTimeout),
 		}
@@ -321,11 +323,13 @@ func sessionAt(now time.Time) ocppcore.Session {
 		Outbox: []ocppcore.Outgoing{
 			{
 				Call: false, MessageId: messageId, Action: "",
-				Frame: `[3,"19223201",{"note":"<é>\u0000"}]`,
+				Frame:  `[3,"19223201",{"note":"<é>\u0000"}]`,
+				Caller: "",
 			},
 			{
 				Call: true, MessageId: "csms-2", Action: "ClearCache",
-				Frame: `[2,"csms-2","ClearCache",{}]`,
+				Frame:  `[2,"csms-2","ClearCache",{}]`,
+				Caller: "core-reply/1#3",
 			},
 		},
 		Revision: notSaved,

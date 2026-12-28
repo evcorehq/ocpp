@@ -22,7 +22,8 @@ func TestCore21_ClosesOtherSerialNumber(t *testing.T) {
 		t.Errorf("sent %s, want SecurityError", got)
 	}
 
-	if got := fix.receive(t); got.GetClose().GetCode() != policyViolation {
+	got := fix.gateway.receive(t)
+	if got.GetClose().GetCode() != policyViolation {
 		t.Errorf("got %v, want Close 1008", got)
 	}
 }

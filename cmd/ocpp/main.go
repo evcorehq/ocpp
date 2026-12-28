@@ -1,20 +1,20 @@
 // Command ocpp is the core program of the evcore OCPP engine.
 //
 // It reads its settings from environment variables (package settings;
-// docs/design.md lists them all) and runs the database migrations: its own
-// and those of the queue (ADR 0030 section 7). Then it takes the gateway
-// contract from the queue, runs the engines of OCPP 1.6, 2.0.1 and 2.1
-// behind it, and serves the Administration service, the Command, Data and
-// Events services of each version and the gRPC health service on the API
-// address. Each operator of the engine has its own engines, stores and
-// Decider (docs/adr/0040). The same address
-// serves these APIs as REST and as MCP tools (package apiserver). It opens
-// no websocket. It stops on SIGINT or SIGTERM.
+// docs/design.md lists them all) and runs the database migrations. Then it
+// takes the gateway contract from the queue, a Redis or Valkey server
+// (docs/adr/0043). Behind it, it runs the engines of OCPP 1.6, 2.0.1 and 2.1,
+// and serves the Administration service, the Command, Data and Events services
+// of each version and the gRPC health service on the API address. Each
+// operator of the engine has its own engines, stores and Decider
+// (docs/adr/0040). The same address serves these APIs as REST and as MCP tools
+// (package apiserver). It opens no websocket. It stops on SIGINT or SIGTERM.
 //
-// The required settings are the database URL and the token of the APIs
-// (docs/adr/0034):
+// The required settings are the database URL, the queue URL and the token of
+// the APIs (docs/adr/0034):
 //
 //	OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp \
+//	  OCPP_QUEUE_URL=redis://localhost:6379/0 \
 //	  OCPP_API_TOKEN="$(openssl rand -hex 32)" ocpp
 //
 // "ocpp healthcheck" asks the health service of a running core whether it
@@ -36,13 +36,12 @@ import (
 	"syscall"
 	"time"
 
-	queuepostgres "github.com/evcorehq/ocpp-gateway/queue/postgres"
 	"github.com/evcorehq/ocpp-gateway/telemetry"
 	"github.com/evcorehq/ocpp/apiserver"
 	client16 "github.com/evcorehq/ocpp/grpc16/decider"
 	client201 "github.com/evcorehq/ocpp/grpc201/decider"
 	client21 "github.com/evcorehq/ocpp/grpc21/decider"
-	"github.com/evcorehq/ocpp/internal/migrate"
+	"github.com/evcorehq/ocpp/internal/dbtelemetry"
 	"github.com/evcorehq/ocpp/migrations"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp/settings"
@@ -51,6 +50,8 @@ import (
 	decider21 "github.com/evcorehq/ocpp21/decider"
 	deciderpb201 "github.com/evcorehq/ocppapi/ocpp201/decider"
 	deciderpb21 "github.com/evcorehq/ocppapi/ocpp21/decider"
+	"github.com/evcorehq/ocppqueue"
+	"github.com/evcorehq/ocppqueue/driver"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	"google.golang.org/grpc"
@@ -75,10 +76,10 @@ const oneResult = 1
 // stopTimeout bounds the graceful stop of the API server.
 const stopTimeout = 5 * time.Second
 
-// errQueueURL reports an OCPP_QUEUE_URL, which M1 does not serve yet.
-var errQueueURL = errors.New(
-	"OCPP_QUEUE_URL is set, but this core runs the queue in PostgreSQL only",
-)
+// openQueue opens the queue at address. Tests pass one in memory.
+type openQueue func(
+	ctx context.Context, address string,
+) (ocppqueue.Queue, error)
 
 func main() {
 	ctx, stop := signal.NotifyContext(
@@ -89,7 +90,7 @@ func main() {
 	if len(os.Args) > commandArg && os.Args[commandArg] == healthcheckCommand {
 		err = healthcheck(ctx, os.LookupEnv)
 	} else {
-		err = run(ctx, os.LookupEnv, os.Stderr)
+		err = run(ctx, os.LookupEnv, os.Stderr, driver.Open)
 	}
 
 	stop()
@@ -106,14 +107,11 @@ func run(
 	ctx context.Context,
 	lookup func(string) (string, bool),
 	logOutput io.Writer,
+	open openQueue,
 ) error {
 	config, err := settings.Load(lookup)
 	if err != nil {
 		return fmt.Errorf("settings: %w", err)
-	}
-
-	if config.QueueURL != "" {
-		return errQueueURL
 	}
 
 	record, err := startTelemetry(ctx, config, logOutput)
@@ -133,27 +131,34 @@ func run(
 			"personal data")
 	}
 
-	return runOn(ctx, database, config, record)
+	queue, err := open(ctx, config.QueueURL)
+	if err != nil {
+		return err
+	}
+	defer queue.Close() //nolint:errcheck // the process ends after this
+
+	return runOn(ctx, database, queue, config, record)
 }
 
 // runOn migrates database and runs the core on it until ctx is done.
 func runOn(
 	ctx context.Context,
 	database *sql.DB,
+	queue ocppqueue.Queue,
 	config settings.Core,
 	record *telemetry.Telemetry,
 ) error {
 	logger := record.Logger()
 
 	err := background(ctx, record.TracerProvider(), "migrate the database",
-		func(ctx context.Context) error { return migrateAll(ctx, database) },
+		func(ctx context.Context) error { return migrations.Up(ctx, database) },
 	)
 	if err != nil {
 		return err
 	}
 
 	recorded := decidersRecorded(providers(record, config), logger)
-	composed := newDatabaseCore(database,
+	composed := newDatabaseCore(database, queue,
 		func(address string) (deciders, func() error, error) {
 			return dialDecider(address, recorded)
 		}, logger, providers(record, config),
@@ -180,7 +185,10 @@ func openDatabase(
 		return nil, fmt.Errorf(databaseFailed, err)
 	}
 
-	config.Tracer, err = telemetry.NewQueryTracer(record.Tracers, record.Meters)
+	config.Tracer, err = dbtelemetry.NewQueryTracer(
+		record.Tracers,
+		record.Meters,
+	)
 	if err != nil {
 		return nil, fmt.Errorf(databaseFailed, err)
 	}
@@ -191,7 +199,7 @@ func openDatabase(
 
 	database := stdlib.OpenDB(*config)
 
-	err = telemetry.ObservePool(record.Meters, database)
+	err = dbtelemetry.ObservePool(record.Meters, database)
 	if err != nil {
 		return nil, errors.Join(
 			fmt.Errorf(databaseFailed, err), database.Close(),
@@ -201,10 +209,11 @@ func openDatabase(
 	return database, nil
 }
 
-// newDatabaseCore composes the core on the queue and the stores of
-// database, which holds the tables of migrateAll.
+// newDatabaseCore composes the core on queue and the stores of database, which
+// holds the tables of the migrations.
 func newDatabaseCore(
 	database *sql.DB,
+	queue ocppqueue.Queue,
 	dial dialFunc,
 	logger *slog.Logger,
 	record apiserver.Telemetry,
@@ -212,7 +221,8 @@ func newDatabaseCore(
 	operators := postgres.NewOperators(database)
 
 	return newCore(coreConfig{
-		Queue:     queuepostgres.NewCore(database),
+		Queue:     queue,
+		Nodes:     postgres.NewNodes(database),
 		Operators: operators,
 		OnNode:    operators.OnNode,
 		Stores: func(operatorID string) stores {
@@ -243,21 +253,6 @@ func databaseStores(database *sql.DB, operatorID string) stores {
 			Events: postgres.NewEventLog21(database, operatorID),
 		},
 	}
-}
-
-// migrateAll applies the core's migrations, then the queue's. The core
-// runs the queue's migrations so the gateway never imports the runner
-// (ADR 0030 section 7, Proposal).
-func migrateAll(ctx context.Context, database *sql.DB) error {
-	err := migrations.Up(ctx, database)
-	if err != nil {
-		return err //nolint:wrapcheck // Up names the migrations
-	}
-
-	//nolint:wrapcheck // the error names the migrations
-	return migrate.Up(
-		ctx, database, queuepostgres.MigrationName, queuepostgres.Migrations(),
-	)
 }
 
 // deciders holds the Decider of the CSMS for each OCPP version. The zero value
@@ -346,7 +341,6 @@ func serve(
 		slog.String("api_listen_address", listener.Addr().String()),
 		slog.Bool("api_tls", config.APITLSCertFile != ""),
 		slog.Bool("decider", config.DeciderAddress != ""),
-		slog.Bool("queue_in_postgresql", true),
 	)
 
 	err = composed.serve(ctx)

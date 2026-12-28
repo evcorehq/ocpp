@@ -46,13 +46,13 @@ func newHandler(
 	server := new(central)
 	server.logger = logger
 	server.runner = session.New(session.Config{
-		Engine:  func() *engine.Engine { return rules },
-		Store:   new(ocppcore.MemoryStore),
-		Sender:  server,
-		Receive: nil,
-		Lock:    nil,
-		Timeout: ocppcore.ResponseTimeout,
-		Now:     time.Now,
+		Engine:   func() *engine.Engine { return rules },
+		Store:    new(ocppcore.MemoryStore),
+		Sender:   server,
+		Receive:  nil,
+		Exchange: nil,
+		Timeout:  ocppcore.ResponseTimeout,
+		Now:      time.Now,
 	})
 
 	//nolint:exhaustruct_v5 // The ReadLimit keeps its default.

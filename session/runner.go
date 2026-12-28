@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/evcorehq/ocppcore"
@@ -24,6 +25,7 @@ const (
 	wrapSession = "session: %w"
 	wrapLoad    = "session: load: %w"
 	wrapSend    = "session: send: %w"
+	wrapSeen    = "session: seen: %w"
 	wrapStation = "session: %q: %w"
 	wrapHandled = "%w: %w"
 )
@@ -68,10 +70,9 @@ type Config struct {
 	// Receive surrounds the handling of each message of a station. Nil means
 	// that nothing does.
 	Receive ReceiveFunc
-	// Lock holds a station across core instances while [Runner.Call] sends a
-	// CALL. Nil means no such lock, for one core instance. In either case the
-	// Runner orders the work of each station in its own process.
-	Lock LockFunc
+	// Exchange joins the instances of the program. Nil means that there is
+	// one instance.
+	Exchange Exchange
 	// Timeout is how long a CALL in either direction waits for its answer.
 	// Zero means [ocppcore.ResponseTimeout].
 	Timeout time.Duration
@@ -82,7 +83,6 @@ type Config struct {
 // Runner runs the OCPP-J sessions of station connections. It is safe for
 // concurrent use when its ports are. Use [New].
 type Runner struct {
-	waiters  waiters
 	stations stationLocks
 	config   Config
 }
@@ -102,6 +102,13 @@ func New(config Config) *Runner {
 	}
 
 	runner := new(Runner)
+
+	if config.Exchange == nil {
+		config.Exchange = &local{
+			runner: runner, waiting: map[string]chan []byte{}, mu: sync.Mutex{},
+		}
+	}
+
 	runner.config = config
 
 	return runner
@@ -133,6 +140,11 @@ func (r *Runner) Open(ctx context.Context, conn Connection) error {
 		return fmt.Errorf(wrapLoad, err)
 	}
 
+	err = r.failCalls(ctx, current)
+	if err != nil {
+		return err
+	}
+
 	_, err = r.save(ctx, r.newSession(conn, current.Revision))
 
 	return err
@@ -144,9 +156,19 @@ func (r *Runner) Closed(ctx context.Context, conn Connection) error {
 	release := r.stations.hold(conn.StationID)
 	defer release()
 
-	r.waiters.fail(conn.StationID)
+	current, err := r.config.Store.Load(ctx, conn.StationID)
+	if err != nil && !errors.Is(err, ocppcore.ErrNoSession) {
+		return fmt.Errorf(wrapLoad, err)
+	}
 
-	err := r.config.Store.Delete(ctx, conn.StationID, conn.ConnectionID)
+	if current.ConnectionId == conn.ConnectionID {
+		err = r.failCalls(ctx, current)
+		if err != nil {
+			return err
+		}
+	}
+
+	err = r.config.Store.Delete(ctx, conn.StationID, conn.ConnectionID)
 	if err != nil && !errors.Is(err, ocppcore.ErrNoSession) {
 		return fmt.Errorf("session: delete: %w", err)
 	}
@@ -179,7 +201,7 @@ func (r *Runner) Frame(
 	}
 
 	if malformed, ok := errors.AsType[*engine.MalformedError](err); ok {
-		err = r.reply(ctx, conn, malformed.Reply)
+		err = r.write(ctx, conn, malformed.Reply)
 
 		return handled(malformed, err)
 	}
@@ -201,7 +223,7 @@ func (r *Runner) Frame(
 		return err
 	}
 
-	current = r.expire(current)
+	current = r.expire(ctx, current)
 
 	if seen {
 		// The message was handled, but its answer may never have reached the
@@ -229,20 +251,16 @@ func (r *Runner) receive(
 		return fmt.Errorf(wrapSession, err)
 	}
 
-	// The CALL ended also when a frame below cannot be sent, so its caller
-	// gets the answer.
-	if !step.Answered.IsZero() {
-		defer r.waiters.deliver(
-			waitKey{
-				station:   key(conn.StationID),
-				messageID: step.Answered.MessageId,
-			},
-			answer{message: message, err: nil},
-		)
-	}
-
 	err = r.saveAndFlush(ctx, conn, step.Session, step.Taken...)
-	err = errors.Join(err, r.reply(ctx, conn, step.Refusal))
+
+	// The CALL ended also when a frame above could not be sent, so its caller
+	// gets the answer.
+	err = errors.Join(
+		err, r.write(ctx, conn, step.Refusal),
+		r.reply(ctx, step.Answered.Caller, reply{
+			Fault: "", Kind: "", Frame: message.Frame,
+		}),
+	)
 
 	return handled(step.Fault, err)
 }
@@ -261,8 +279,8 @@ func handled(fault, err error) error {
 	return fmt.Errorf(wrapHandled, ErrHandled, fault)
 }
 
-// reply sends a frame that has no place in the session, if there is one.
-func (r *Runner) reply(
+// write sends a frame to the station, if there is one.
+func (r *Runner) write(
 	ctx context.Context,
 	conn Connection,
 	frame []byte,
@@ -298,7 +316,7 @@ func (r *Runner) seen(
 		MessageId:    message.ID,
 	})
 	if err != nil {
-		return false, fmt.Errorf("session: seen: %w", err)
+		return false, fmt.Errorf(wrapSeen, err)
 	}
 
 	return seen, nil
@@ -346,20 +364,18 @@ func (r *Runner) newSession(conn Connection, revision int64) ocppcore.Session {
 	}
 }
 
-// expire drops the CALLs that timed out and tells the callers that wait for
-// the CALL of the CSMS.
-func (r *Runner) expire(current ocppcore.Session) ocppcore.Session {
-	var noMessage engine.Message
-
+// expire drops the CALLs that timed out and tells the callers of the CALLs of
+// the CSMS. A caller that gets no reply stops waiting by itself.
+func (r *Runner) expire(
+	ctx context.Context,
+	current ocppcore.Session,
+) ocppcore.Session {
 	current, expired := current.Expire(r.config.Now())
 
 	for _, call := range expired {
-		r.waiters.deliver(
-			waitKey{station: key(current.Identity), messageID: call.MessageId},
-			answer{message: noMessage, err: fmt.Errorf(
-				"session: %s: %w", call.Action, ErrNoAnswer,
-			)},
-		)
+		_ = r.reply(ctx, call.Caller, failed(
+			fmt.Errorf("session: %s: %w", call.Action, ErrNoAnswer),
+		))
 	}
 
 	return current
@@ -400,7 +416,7 @@ func (r *Runner) send(
 	frames []ocppcore.Outgoing,
 ) ([]ocppcore.Outgoing, error) {
 	for index, out := range frames {
-		err := r.reply(ctx, conn, []byte(out.Frame))
+		err := r.write(ctx, conn, []byte(out.Frame))
 		if err != nil {
 			return frames[:index], err
 		}
@@ -431,4 +447,25 @@ func (r *Runner) save(
 // identities compare without regard to case.
 func key(stationID string) string {
 	return strings.ToLower(stationID)
+}
+
+// noErrors is the length of a list of errors at its start.
+const noErrors = 0
+
+// failCalls tells the callers of a session that ends that the station went
+// offline.
+func (r *Runner) failCalls(
+	ctx context.Context,
+	ended ocppcore.Session,
+) error {
+	waiting := ended.Unanswered()
+	errs := make([]error, noErrors, len(waiting))
+
+	for _, call := range waiting {
+		errs = append(errs, r.reply(ctx, call.Caller, failed(
+			fmt.Errorf(wrapStation, ended.Identity, ErrOffline),
+		)))
+	}
+
+	return errors.Join(errs...)
 }

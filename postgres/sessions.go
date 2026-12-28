@@ -38,6 +38,7 @@ const notSaved = 0
 type pendingCall struct {
 	MessageId string    `json:"messageId"`
 	Action    string    `json:"action"`
+	Caller    string    `json:"caller"`
 	SentAt    time.Time `json:"sentAt"`
 	Deadline  time.Time `json:"deadline"`
 }
@@ -48,6 +49,7 @@ type outgoing struct {
 	MessageId string `json:"messageId"`
 	Action    string `json:"action"`
 	Frame     string `json:"frame"`
+	Caller    string `json:"caller"`
 }
 
 // NewSessions returns the OCPP-J session store on database

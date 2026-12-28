@@ -192,7 +192,7 @@ func newFixture16(t *testing.T) fixture {
 // noConfig returns a Config with the defaults.
 func noConfig() session.Config {
 	return session.Config{
-		Engine: nil, Store: nil, Sender: nil, Receive: nil, Lock: nil,
+		Engine: nil, Store: nil, Sender: nil, Receive: nil, Exchange: nil,
 		Timeout: defaultTimeout, Now: nil,
 	}
 }
@@ -536,7 +536,7 @@ func TestCall_Offline(t *testing.T) {
 	for range twice {
 		err = fix.runner.Closed(t.Context(), fix.conn)
 		if err != nil {
-			t.Fatalf("Closed: %v", err)
+			t.Fatalf(closedFailed, err)
 		}
 	}
 
@@ -554,7 +554,7 @@ func TestCall_ClosedWhileWaiting(t *testing.T) {
 
 	err := fix.runner.Closed(t.Context(), fix.conn)
 	if err != nil {
-		t.Fatalf("Closed: %v", err)
+		t.Fatalf(closedFailed, err)
 	}
 
 	wantError(t, (<-results).err, session.ErrOffline)
@@ -675,55 +675,136 @@ func TestCall_CancelFails(t *testing.T) {
 	wantAnswer(t, first, clearResult)
 }
 
-// Call gives back the error of the Sender.
+// Call gives back the text of the error of the Sender.
 func TestCall_SendFails(t *testing.T) {
 	t.Parallel()
 
 	fix := newFixture16(t)
 	fix.sent.fail(errBroken)
-	wantError(t, fix.call(t, clearCall), errBroken)
-}
 
-// Call holds the lock of the station while it sends, and gives it back.
-func TestCall_Lock(t *testing.T) {
-	t.Parallel()
-
-	held := make(chan string, oneFrame)
-	config := noConfig()
-	config.Lock = func(
-		_ context.Context, stationID string,
-	) (func(context.Context) error, error) {
-		held <- stationID
-
-		return func(context.Context) error {
-			<-held
-
-			return errBroken
-		}, nil
-	}
-
-	fix := newFixture(t, engine.OCPP16, config)
-	wantError(t, fix.call(t, clearCall), errBroken)
-	fix.sent.want(t, clearCall)
-
-	if len(held) != len("") {
-		t.Error("the lock is still held")
+	err := fix.call(t, clearCall)
+	if err == nil || !strings.Contains(err.Error(), errBroken.Error()) {
+		t.Errorf("error = %v, want %v", err, errBroken)
 	}
 }
 
-// Without the lock nothing is sent.
-func TestCall_LockFails(t *testing.T) {
+// closedFailed reports an error of Closed.
+const closedFailed = "Closed: %v"
+
+// firstWork is the place of the first work that was posted.
+const firstWork = 0
+
+// shared is an Exchange of two Runners on one store: one has the callers, and
+// the other one has the frames. It keeps the work, to do it again.
+type shared struct {
+	session.Exchange
+
+	worker *session.Runner
+	posted [][]byte
+}
+
+func (s *shared) Post(
+	ctx context.Context, stationID string, work []byte,
+) error {
+	s.posted = append(s.posted, work)
+
+	//nolint:wrapcheck // The test compares the error.
+	return s.worker.Work(ctx, stationID, work)
+}
+
+// replies is the part of an Exchange that brings the replies back.
+type replies struct {
+	callers map[string]chan []byte
+	mu      sync.Mutex
+}
+
+func (*replies) Post(context.Context, string, []byte) error {
+	return errBroken
+}
+
+func (r *replies) Expect() (string, <-chan []byte, func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	address := strings.Repeat("a", len(r.callers)+oneFrame)
+	r.callers[address] = make(chan []byte, twice)
+
+	return address, r.callers[address], func() {}
+}
+
+func (r *replies) Reply(
+	_ context.Context, address string, reply []byte,
+) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.callers[address] <- reply
+
+	return nil
+}
+
+// newShared returns the fixture of the Runner with the frames, and a Runner
+// for the callers.
+func newShared(t *testing.T) (fixture, *session.Runner, *shared) {
+	t.Helper()
+
+	back := &replies{callers: map[string]chan []byte{}, mu: sync.Mutex{}}
+	config := noConfig()
+	config.Exchange = back
+	worker := newFixture(t, engine.OCPP16, config)
+
+	link := &shared{Exchange: back, worker: worker.runner, posted: nil}
+	config.Engine = func() *engine.Engine { return worker.rules }
+	config.Exchange = link
+
+	return worker, session.New(config), link
+}
+
+// The answer to a CALL reaches its caller, also when another instance has the
+// frames of the station.
+func TestCall_AcrossInstances(t *testing.T) {
 	t.Parallel()
 
-	config := noConfig()
-	config.Lock = func(
-		context.Context, string,
-	) (func(context.Context) error, error) {
-		return nil, errBroken
+	worker, callers, link := newShared(t)
+	fix := worker
+	fix.runner = callers
+
+	results := fix.callAsync(t.Context(), t, clearCall)
+	worker.sent.want(t, clearCall)
+
+	// The queue can deliver the work twice. The CALL goes out once.
+	err := worker.runner.Work(t.Context(), station, link.posted[firstWork])
+	if err != nil {
+		t.Errorf("Work: %v", err)
 	}
 
-	fix := newFixture(t, engine.OCPP16, config)
-	wantError(t, fix.call(t, clearCall), errBroken)
+	worker.frame(t, clearResult)
+	wantAnswer(t, results, clearResult)
+	worker.sent.want(t, clearCall)
+
+	err = worker.runner.Closed(t.Context(), worker.conn)
+	if err != nil {
+		t.Fatalf(closedFailed, err)
+	}
+
+	wantError(t, fix.call(t, unlockCall), session.ErrOffline)
+}
+
+// A CALL whose caller has given up never goes out, however long its work
+// waited in the queue. Work that nobody can read is dropped.
+func TestWork_TooLate(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture16(t)
+
+	err := fix.runner.Work(t.Context(), station,
+		[]byte(`{"until":"2013-02-01T20:53:32Z","subprotocol":"ocpp1.6"}`))
+	if err != nil {
+		t.Errorf("Work: %v", err)
+	}
+
+	wantError(t, fix.runner.Work(t.Context(), station, []byte("{")),
+		session.ErrHandled)
 	fix.sent.want(t)
 }
 

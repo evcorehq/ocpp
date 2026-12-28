@@ -6,10 +6,11 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/evcorehq/ocpp-gateway/queue/memory"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocppapi/gateway"
 	"github.com/evcorehq/ocppcore/registry"
+	"github.com/evcorehq/ocppqueue"
+	"github.com/evcorehq/ocppqueue/memory"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -49,12 +50,36 @@ func printAnswer(answer *gateway.CoreMessage) {
 // answers is how many messages the core sends in ExampleServer.
 const answers = 2
 
+// firstFrame is the number of the first frame on a socket.
+const firstFrame = 1
+
+// bootID is the boot id of the gateway node in ExampleServer.
+const bootID = "019b4000-0000-7000-8000-000000000000"
+
+// readAnswers prints what the core sent to the gateway node "gateway-a".
+func readAnswers(ctx context.Context, queue ocppqueue.Queue) {
+	node := gateway.NodeDestination("gateway-a", bootID)
+
+	for range answers {
+		delivery, _ := queue.Receive(ctx, node)
+
+		var answer gateway.CoreMessage
+
+		_ = proto.Unmarshal(delivery.Message().Body, &answer)
+		_ = delivery.Ack(ctx)
+
+		printAnswer(&answer)
+	}
+}
+
 func ExampleServer() {
-	broker := memory.NewBroker()
+	queue := memory.NewBroker().Open()
 	server := &link.Server{
 		// No slug: the default operator.
 		Operator: "",
-		Queue:    broker.Core(),
+		Queue:    queue,
+		Replies:  link.NewReplies(queue),
+		Work:     nil,
 		Registry: &registry.Memory{},
 		Routes:   &link.MemoryRoutes{},
 		Engines:  map[string]link.Engine{},
@@ -84,6 +109,7 @@ func ExampleServer() {
 		StationId:    "CS001",
 		ConnectionId: "019b4000-0000-7000-8000-000000000001",
 		GatewayId:    "gateway-a",
+		BootId:       bootID,
 		Subprotocol:  "",
 		Body:         &gateway.GatewayMessage_Connect{Connect: offer},
 	}
@@ -93,10 +119,12 @@ func ExampleServer() {
 		StationId:    "CS001",
 		ConnectionId: "019b4000-0000-7000-8000-000000000001",
 		GatewayId:    "gateway-a",
+		BootId:       bootID,
 		Subprotocol:  "ocpp1.6",
 		Body: &gateway.GatewayMessage_Frame{Frame: &gateway.Frame{
 			Data:       []byte(`[2,"19223201","Heartbeat",{}]`),
 			ReceivedAt: nil,
+			Number:     firstFrame,
 		}},
 	}
 
@@ -108,18 +136,7 @@ func ExampleServer() {
 	}
 
 	// The gateway node reads the answers of the core.
-	end, _ := broker.Gateway("gateway-a")
-
-	for range answers {
-		delivery, _ := end.Receive(ctx)
-
-		var answer gateway.CoreMessage
-
-		_ = proto.Unmarshal(delivery.Message().Body, &answer)
-		_ = delivery.Ack(ctx)
-
-		printAnswer(&answer)
-	}
+	readAnswers(ctx, queue)
 
 	// Output:
 	// accepted ocpp1.6

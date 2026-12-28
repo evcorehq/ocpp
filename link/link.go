@@ -28,6 +28,10 @@ type Conn struct {
 	// GatewayID names the gateway node that holds the socket. The core
 	// sends every message of the connection to that node.
 	GatewayID string
+	// BootID names the run of the gateway node that holds the socket: a UUID
+	// of version 7. A node that starts again has another one, and no longer
+	// has the socket.
+	BootID string
 	// Subprotocol is the WebSocket subprotocol agreed for the connection,
 	// for example "ocpp1.6". It names the version engine.
 	Subprotocol string

@@ -25,6 +25,7 @@ func TestFiles_AreTheReleasedOnes(t *testing.T) {
 		"0008_ocpp201_state.up.sql",
 		"0009_operator.up.sql",
 		"0010_session_revision.up.sql",
+		"0011_gateway_node.up.sql",
 	}
 
 	got, err := fs.Glob(files, "*")

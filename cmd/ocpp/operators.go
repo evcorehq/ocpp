@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -70,12 +71,15 @@ type operatorCore struct {
 func newOperatorCore(
 	config coreConfig,
 	owner operator.Operator,
+	replies *link.Replies,
 	stopped <-chan struct{},
 ) *operatorCore {
 	kept := config.Stores(owner.ID)
 	server := &link.Server{
 		Operator: string(owner.Slug),
 		Queue:    config.Queue,
+		Replies:  replies,
+		Work:     nil,
 		Registry: kept.Stations,
 		Routes:   kept.Routes,
 		Engines:  nil,
@@ -87,14 +91,16 @@ func newOperatorCore(
 
 	record := newMessages(config.Record, owner.Slug, config.Logger)
 	runner := session.New(session.Config{
-		Engine:  composed.rules,
-		Store:   kept.Sessions,
-		Sender:  sender{server: server},
-		Receive: record.received,
-		Lock:    server.Lock,
-		Timeout: ocppcore.ResponseTimeout,
-		Now:     nil,
+		Engine:   composed.rules,
+		Store:    kept.Sessions,
+		Sender:   sender{server: server},
+		Receive:  record.received,
+		Exchange: exchange{Server: server, Replies: replies},
+		Timeout:  ocppcore.ResponseTimeout,
+		Now:      nil,
 	})
+
+	server.Work = workOf(runner, record.logger)
 
 	composed.stores = kept
 	composed.link = server
@@ -105,26 +111,61 @@ func newOperatorCore(
 		record: record, runner: runner, rules: composed.rules,
 	}
 
-	server.Engines = map[string]link.Engine{}
-
-	for subprotocol, events := range map[string]connectionEvents{
-		engine.OCPP16:  kept.OCPP16,
-		engine.OCPP201: kept.OCPP201,
-		engine.OCPP21:  kept.OCPP21,
-	} {
-		server.Engines[subprotocol] = namedEngine{versionEngine{
-			runner:      runner,
-			rules:       composed.rules,
-			events:      events,
-			logger:      record.logger,
-			subprotocol: subprotocol,
-		}}
-	}
+	server.Engines = composed.engines(record.logger)
 
 	composed.services = new(apiserver.Services)
 	composed.register(composed.services, stopped)
 
 	return composed
+}
+
+// engines returns the engine of each OCPP version for the gateway link, by its
+// subprotocol.
+func (c *operatorCore) engines(logger *slog.Logger) map[string]link.Engine {
+	engines := map[string]link.Engine{}
+
+	for subprotocol, events := range map[string]connectionEvents{
+		engine.OCPP16:  c.stores.OCPP16,
+		engine.OCPP201: c.stores.OCPP201,
+		engine.OCPP21:  c.stores.OCPP21,
+	} {
+		engines[subprotocol] = namedEngine{versionEngine{
+			runner:      c.commands.runner,
+			rules:       c.rules,
+			events:      events,
+			logger:      logger,
+			subprotocol: subprotocol,
+		}}
+	}
+
+	return engines
+}
+
+// exchange is the session.Exchange of the core: the work of a station waits in
+// the queue between its frames, and a reply goes to the instance that waits.
+type exchange struct {
+	*link.Server
+	*link.Replies
+}
+
+// workOf returns the work of runner. It logs and drops the work that is
+// handled with a fault: an error would make the queue deliver it again.
+func workOf(
+	runner *session.Runner,
+	logger *slog.Logger,
+) func(context.Context, string, []byte) error {
+	return func(ctx context.Context, stationID string, body []byte) error {
+		err := runner.Work(ctx, stationID, body)
+		if !errors.Is(err, session.ErrHandled) {
+			return err //nolint:wrapcheck // Runner names its faults.
+		}
+
+		logger.WarnContext(ctx, "work of the core dropped",
+			slog.String(stationKey, stationID), slog.Any(errorKey, err),
+		)
+
+		return nil
+	}
 }
 
 // register adds the API services of the operator to target: the
@@ -154,6 +195,7 @@ func (c *operatorCore) rules() *engine.Engine {
 type operatorCores struct {
 	// cores has the core of each operator by its id.
 	cores   map[string]*operatorCore
+	replies *link.Replies
 	stopped <-chan struct{}
 	config  coreConfig
 	mu      sync.Mutex
@@ -219,7 +261,7 @@ func (o *operatorCores) core(owner operator.Operator) (*operatorCore, error) {
 
 	composed, ok := o.cores[owner.ID]
 	if !ok {
-		composed = newOperatorCore(o.config, owner, o.stopped)
+		composed = newOperatorCore(o.config, owner, o.replies, o.stopped)
 
 		if owner.IsDefault() {
 			adminpb.RegisterOperatorServiceServer(

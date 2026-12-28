@@ -46,6 +46,12 @@ type Event struct {
 	OperatorID  string
 }
 
+type GatewayNode struct {
+	GatewayID string
+	BootID    string
+	BeatAt    time.Time
+}
+
 type Operator struct {
 	OperatorID     string
 	Name           string
@@ -76,6 +82,7 @@ type StationConnection struct {
 	Subprotocol  string
 	Open         bool
 	OperatorID   string
+	BootID       string
 }
 
 type StationMessageID struct {

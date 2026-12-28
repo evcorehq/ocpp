@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evcorehq/ocppqueue/memory"
 	"github.com/evcorehq/testkit/testdb"
 	"github.com/jackc/pgx/v5/stdlib"
 )
@@ -35,6 +36,9 @@ const startTimeout = 30 * time.Second
 
 // databaseURLSetting is the setting that names the database.
 const databaseURLSetting = "OCPP_DATABASE_URL"
+
+// queueURLSetting is the setting that names the queue server.
+const queueURLSetting = "OCPP_QUEUE_URL"
 
 // apiAddressSetting is the setting of the API address. The test takes a
 // free loopback port.
@@ -268,10 +272,13 @@ func TestRun_PostgreSQL(t *testing.T) {
 
 	certificate, config := apiCertificate(t)
 	config[databaseURLSetting] = address
+	config[queueURLSetting] = "redis://queue:6379/0"
 	config[apiAddressSetting] = "127.0.0.1:0"
 	config["OCPP_API_TOKEN"] = apiToken
 
-	go func() { done <- run(ctx, lookupOf(config), logs) }()
+	open := opener(memory.NewBroker())
+
+	go func() { done <- run(ctx, lookupOf(config), logs, open) }()
 
 	select {
 	case <-logs.ready:

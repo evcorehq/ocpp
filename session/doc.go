@@ -5,12 +5,14 @@
 // The rules of the spec are in package engine of
 // github.com/evcorehq/ocppcore. A [Runner] adds what a running program needs
 // around them (docs/adr/0042): it loads and saves the session, orders the work
-// of each station, writes the frames through a [Sender], and keeps the callers
-// of [Runner.Call] waiting.
+// of each station, writes the frames through a [Sender], and gives each answer
+// to the caller of [Runner.Call].
 //
 // The Runner keeps the session in an [ocppcore.SessionStore], not in memory,
-// so any instance of the program can serve any station. The only state it
-// keeps in memory is the list of callers that wait for an answer.
+// so any instance of the program can serve any station. Several instances need
+// an [Exchange]: it brings a CALL to the instance that works on the station,
+// and the answer back to the instance that has the caller. Without one, the
+// Runner serves a program with one instance.
 //
 // The package imports no database.
 package session

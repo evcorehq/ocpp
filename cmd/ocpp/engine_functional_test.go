@@ -82,7 +82,7 @@ func newBench(
 	messages := newMessages(record, operator.DefaultSlug, logger)
 	runner := session.New(session.Config{
 		Engine: rules, Store: new(ocppcore.MemoryStore), Sender: discard{},
-		Receive: messages.received, Lock: nil, Timeout: shortWait, Now: nil,
+		Receive: messages.received, Exchange: nil, Timeout: shortWait, Now: nil,
 	})
 
 	return bench{
@@ -93,7 +93,7 @@ func newBench(
 		commands: commands{record: messages, runner: runner, rules: rules},
 		conn: link.Conn{
 			StationID: stationID, ConnectionID: connID, GatewayID: gatewayID,
-			Subprotocol: version,
+			BootID: nodeBoot, Subprotocol: version,
 		},
 	}
 }
