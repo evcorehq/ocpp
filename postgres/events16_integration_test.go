@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evcorehq/ocpp/grpc16/events"
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	domain "github.com/evcorehq/ocpp16/events"
-	"github.com/evcorehq/ocpp16/grpc/events"
 	"github.com/evcorehq/ocpp16/transaction"
 	"github.com/evcorehq/ocpp16messages/diagnosticsstatusnotification"
 	"github.com/evcorehq/ocpp16messages/firmwarestatusnotification"

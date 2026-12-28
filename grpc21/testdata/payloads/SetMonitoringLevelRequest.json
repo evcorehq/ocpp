@@ -1,0 +1,12 @@
+{
+ "full": {
+  "severity": 1,
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "severity": 1
+ }
+}

@@ -1,0 +1,186 @@
+{
+ "full": {
+  "evseId": 1,
+  "maxScheduleTuples": 1,
+  "timestamp": "2026-01-02T03:04:05Z",
+  "chargingNeeds": {
+   "requestedEnergyTransfer": "AC_single_phase",
+   "availableEnergyTransfer": [
+    "AC_single_phase"
+   ],
+   "controlMode": "ScheduledControl",
+   "mobilityNeedsMode": "EVCC",
+   "departureTime": "2026-01-02T03:04:05Z",
+   "v2xChargingParameters": {
+    "minChargePower": 1,
+    "minChargePower_L2": 1,
+    "minChargePower_L3": 1,
+    "maxChargePower": 1,
+    "maxChargePower_L2": 1,
+    "maxChargePower_L3": 1,
+    "minDischargePower": 1,
+    "minDischargePower_L2": 1,
+    "minDischargePower_L3": 1,
+    "maxDischargePower": 1,
+    "maxDischargePower_L2": 1,
+    "maxDischargePower_L3": 1,
+    "minChargeCurrent": 1,
+    "maxChargeCurrent": 1,
+    "minDischargeCurrent": 1,
+    "maxDischargeCurrent": 1,
+    "minVoltage": 1,
+    "maxVoltage": 1,
+    "evTargetEnergyRequest": 1,
+    "evMinEnergyRequest": 1,
+    "evMaxEnergyRequest": 1,
+    "evMinV2XEnergyRequest": 1,
+    "evMaxV2XEnergyRequest": 1,
+    "targetSoC": 1,
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "dcChargingParameters": {
+    "evMaxCurrent": 1,
+    "evMaxVoltage": 1,
+    "evMaxPower": 1,
+    "evEnergyCapacity": 1,
+    "energyAmount": 1,
+    "stateOfCharge": 1,
+    "fullSoC": 1,
+    "bulkSoC": 1,
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "acChargingParameters": {
+    "energyAmount": 1,
+    "evMinCurrent": 1,
+    "evMaxCurrent": 1,
+    "evMaxVoltage": 1,
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "evEnergyOffer": {
+    "evPowerSchedule": {
+     "timeAnchor": "2026-01-02T03:04:05Z",
+     "evPowerScheduleEntries": [
+      {
+       "duration": 1,
+       "power": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      }
+     ],
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "evAbsolutePriceSchedule": {
+     "timeAnchor": "2026-01-02T03:04:05Z",
+     "currency": "s",
+     "priceAlgorithm": "s",
+     "evAbsolutePriceScheduleEntries": [
+      {
+       "duration": 1,
+       "evPriceRule": [
+        {
+         "energyFee": 1,
+         "powerRangeStart": 1,
+         "customData": {
+          "vendorId": "v",
+          "note": 1
+         }
+        }
+       ],
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      }
+     ],
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "derChargingParameters": {
+    "evSupportedDERControl": [
+     "EnterService"
+    ],
+    "evOverExcitedMaxDischargePower": 1,
+    "evOverExcitedPowerFactor": 1,
+    "evUnderExcitedMaxDischargePower": 1,
+    "evUnderExcitedPowerFactor": 1,
+    "maxApparentPower": 1,
+    "maxChargeApparentPower": 1,
+    "maxChargeApparentPower_L2": 1,
+    "maxChargeApparentPower_L3": 1,
+    "maxDischargeApparentPower": 1,
+    "maxDischargeApparentPower_L2": 1,
+    "maxDischargeApparentPower_L3": 1,
+    "maxChargeReactivePower": 1,
+    "maxChargeReactivePower_L2": 1,
+    "maxChargeReactivePower_L3": 1,
+    "minChargeReactivePower": 1,
+    "minChargeReactivePower_L2": 1,
+    "minChargeReactivePower_L3": 1,
+    "maxDischargeReactivePower": 1,
+    "maxDischargeReactivePower_L2": 1,
+    "maxDischargeReactivePower_L3": 1,
+    "minDischargeReactivePower": 1,
+    "minDischargeReactivePower_L2": 1,
+    "minDischargeReactivePower_L3": 1,
+    "nominalVoltage": 1,
+    "nominalVoltageOffset": 1,
+    "maxNominalVoltage": 1,
+    "minNominalVoltage": 1,
+    "evInverterManufacturer": "s",
+    "evInverterModel": "s",
+    "evInverterSerialNumber": "s",
+    "evInverterSwVersion": "s",
+    "evInverterHwVersion": "s",
+    "evIslandingDetectionMethod": [
+     "NoAntiIslandingSupport"
+    ],
+    "evIslandingTripTime": 1,
+    "evMaximumLevel1DCInjection": 1,
+    "evDurationLevel1DCInjection": 1,
+    "evMaximumLevel2DCInjection": 1,
+    "evDurationLevel2DCInjection": 1,
+    "evReactiveSusceptance": 1,
+    "evSessionTotalDischargeEnergyAvailable": 1,
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "evseId": 1,
+  "chargingNeeds": {
+   "requestedEnergyTransfer": "AC_single_phase"
+  }
+ }
+}

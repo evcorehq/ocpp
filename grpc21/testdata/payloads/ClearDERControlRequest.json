@@ -1,0 +1,14 @@
+{
+ "full": {
+  "isDefault": true,
+  "controlType": "EnterService",
+  "controlId": "id1",
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "isDefault": true
+ }
+}

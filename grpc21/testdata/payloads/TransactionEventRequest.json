@@ -1,0 +1,284 @@
+{
+ "full": {
+  "eventType": "Ended",
+  "timestamp": "2026-01-02T03:04:05Z",
+  "triggerReason": "AbnormalCondition",
+  "seqNo": 1,
+  "offline": true,
+  "numberOfPhasesUsed": 1,
+  "cableMaxCurrent": 1,
+  "reservationId": 1,
+  "preconditioningStatus": "Unknown",
+  "evseSleep": true,
+  "meterValue": [
+   {
+    "timestamp": "2026-01-02T03:04:05Z",
+    "sampledValue": [
+     {
+      "value": 1,
+      "measurand": "Current.Export",
+      "context": "Interruption.Begin",
+      "phase": "L1",
+      "location": "Body",
+      "signedMeterValue": {
+       "signedMeterData": "s",
+       "signingMethod": "s",
+       "encodingMethod": "s",
+       "publicKey": "s",
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "unitOfMeasure": {
+       "unit": "s",
+       "multiplier": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "idToken": {
+   "idToken": "id1",
+   "type": "s",
+   "additionalInfo": [
+    {
+     "additionalIdToken": "id1",
+     "type": "s",
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    }
+   ],
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "evse": {
+   "id": 1,
+   "connectorId": 1,
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "transactionInfo": {
+   "transactionId": "id1",
+   "chargingState": "EVConnected",
+   "timeSpentCharging": 1,
+   "stoppedReason": "DeAuthorized",
+   "remoteStartId": 1,
+   "operationMode": "Idle",
+   "tariffId": "s",
+   "transactionLimit": {
+    "maxCost": 1,
+    "maxEnergy": 1,
+    "maxTime": 1,
+    "maxSoC": 1,
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "costDetails": {
+   "failureToCalculate": true,
+   "failureReason": "s",
+   "chargingPeriods": [
+    {
+     "tariffId": "s",
+     "startPeriod": "2026-01-02T03:04:05Z",
+     "dimensions": [
+      {
+       "type": "Energy",
+       "volume": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      }
+     ],
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    }
+   ],
+   "totalCost": {
+    "currency": "s",
+    "typeOfCost": "NormalCost",
+    "fixed": {
+     "exclTax": 1,
+     "inclTax": 1,
+     "taxRates": [
+      {
+       "type": "s",
+       "tax": 1,
+       "stack": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      }
+     ],
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "energy": {
+     "exclTax": 1,
+     "inclTax": 1,
+     "taxRates": [
+      {
+       "type": "s",
+       "tax": 1,
+       "stack": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      }
+     ],
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "chargingTime": {
+     "exclTax": 1,
+     "inclTax": 1,
+     "taxRates": [
+      {
+       "type": "s",
+       "tax": 1,
+       "stack": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      }
+     ],
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "idleTime": {
+     "exclTax": 1,
+     "inclTax": 1,
+     "taxRates": [
+      {
+       "type": "s",
+       "tax": 1,
+       "stack": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      }
+     ],
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "reservationTime": {
+     "exclTax": 1,
+     "inclTax": 1,
+     "taxRates": [
+      {
+       "type": "s",
+       "tax": 1,
+       "stack": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      }
+     ],
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "total": {
+     "exclTax": 1,
+     "inclTax": 1,
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "reservationFixed": {
+     "exclTax": 1,
+     "inclTax": 1,
+     "taxRates": [
+      {
+       "type": "s",
+       "tax": 1,
+       "stack": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      }
+     ],
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "totalUsage": {
+    "energy": 1,
+    "chargingTime": 1,
+    "idleTime": 1,
+    "reservationTime": 1,
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "eventType": "Ended",
+  "timestamp": "2026-01-02T03:04:05Z",
+  "triggerReason": "AbnormalCondition",
+  "seqNo": 1,
+  "transactionInfo": {
+   "transactionId": "id1"
+  }
+ }
+}

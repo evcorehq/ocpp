@@ -1,0 +1,20 @@
+{
+ "full": {
+  "requestedMessage": "BootNotification",
+  "evse": {
+   "id": 1,
+   "connectorId": 1,
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "requestedMessage": "BootNotification"
+ }
+}

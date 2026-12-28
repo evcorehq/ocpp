@@ -1,0 +1,68 @@
+{
+ "full": {
+  "setMonitoringData": [
+   {
+    "id": 1,
+    "transaction": true,
+    "value": 1,
+    "type": "UpperThreshold",
+    "severity": 1,
+    "component": {
+     "name": "id1",
+     "instance": "id1",
+     "evse": {
+      "id": 1,
+      "connectorId": 1,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     },
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "variable": {
+     "name": "id1",
+     "instance": "id1",
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "periodicEventStream": {
+     "interval": 1,
+     "values": 1,
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "setMonitoringData": [
+   {
+    "value": 1,
+    "type": "UpperThreshold",
+    "severity": 1,
+    "component": {
+     "name": "id1"
+    },
+    "variable": {
+     "name": "id1"
+    }
+   }
+  ]
+ }
+}

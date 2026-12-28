@@ -1,0 +1,14 @@
+{
+ "full": {
+  "evseId": 1,
+  "connectorId": 1,
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "evseId": 1,
+  "connectorId": 1
+ }
+}

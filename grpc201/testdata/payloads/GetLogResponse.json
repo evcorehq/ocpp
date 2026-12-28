@@ -1,0 +1,21 @@
+{
+ "full": {
+  "status": "Accepted",
+  "filename": "A1",
+  "statusInfo": {
+   "reasonCode": "A1",
+   "additionalInfo": "A1",
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "status": "Accepted"
+ }
+}

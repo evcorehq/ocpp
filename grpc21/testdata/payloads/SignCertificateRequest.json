@@ -1,0 +1,24 @@
+{
+ "full": {
+  "csr": "s",
+  "certificateType": "ChargingStationCertificate",
+  "requestId": 1,
+  "hashRootCertificate": {
+   "hashAlgorithm": "SHA256",
+   "issuerNameHash": "id1",
+   "issuerKeyHash": "s",
+   "serialNumber": "id1",
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "csr": "s"
+ }
+}

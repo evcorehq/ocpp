@@ -1,0 +1,13 @@
+{
+ "full": {
+  "status": "Downloaded",
+  "requestId": 1,
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "status": "Downloaded"
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "full": {
+  "evseId": 1,
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "evseId": 1
+ }
+}

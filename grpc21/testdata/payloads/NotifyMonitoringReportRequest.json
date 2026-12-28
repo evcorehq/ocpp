@@ -1,0 +1,63 @@
+{
+ "full": {
+  "requestId": 1,
+  "tbc": true,
+  "seqNo": 1,
+  "generatedAt": "2026-01-02T03:04:05Z",
+  "monitor": [
+   {
+    "component": {
+     "name": "id1",
+     "instance": "id1",
+     "evse": {
+      "id": 1,
+      "connectorId": 1,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     },
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "variable": {
+     "name": "id1",
+     "instance": "id1",
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "variableMonitoring": [
+     {
+      "id": 1,
+      "transaction": true,
+      "value": 1,
+      "type": "UpperThreshold",
+      "severity": 1,
+      "eventNotificationType": "HardWiredNotification",
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "requestId": 1,
+  "seqNo": 1,
+  "generatedAt": "2026-01-02T03:04:05Z"
+ }
+}

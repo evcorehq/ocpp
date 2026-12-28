@@ -1,0 +1,52 @@
+{
+ "full": {
+  "requestId": 1,
+  "tbc": true,
+  "messageInfo": [
+   {
+    "id": 1,
+    "priority": "AlwaysFront",
+    "state": "Charging",
+    "startDateTime": "2026-12-20T10:00:00Z",
+    "endDateTime": "2026-12-20T10:00:00Z",
+    "transactionId": "A1",
+    "message": {
+     "format": "ASCII",
+     "language": "A1",
+     "content": "A1",
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    },
+    "display": {
+     "name": "A1",
+     "instance": "A1",
+     "evse": {
+      "id": 1,
+      "connectorId": 1,
+      "customData": {
+       "vendorId": "org.example",
+       "note": "A1"
+      }
+     },
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    },
+    "customData": {
+     "vendorId": "org.example",
+     "note": "A1"
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "requestId": 1
+ }
+}

@@ -1,0 +1,16 @@
+{
+ "full": {
+  "id": [
+   1
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "id": [
+   1
+  ]
+ }
+}

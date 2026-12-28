@@ -1,0 +1,34 @@
+{
+ "full": {
+  "clearMonitoringResult": [
+   {
+    "status": "Accepted",
+    "id": 1,
+    "statusInfo": {
+     "reasonCode": "A1",
+     "additionalInfo": "A1",
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    },
+    "customData": {
+     "vendorId": "org.example",
+     "note": "A1"
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "clearMonitoringResult": [
+   {
+    "status": "Accepted",
+    "id": 1
+   }
+  ]
+ }
+}

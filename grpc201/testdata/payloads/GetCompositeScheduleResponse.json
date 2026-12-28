@@ -1,0 +1,42 @@
+{
+ "full": {
+  "status": "Rejected",
+  "schedule": {
+   "evseId": 1,
+   "duration": 1,
+   "scheduleStart": "2026-12-20T10:00:00Z",
+   "chargingRateUnit": "W",
+   "chargingSchedulePeriod": [
+    {
+     "startPeriod": 1,
+     "limit": 1.5,
+     "numberPhases": 1,
+     "phaseToUse": 1,
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    }
+   ],
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "statusInfo": {
+   "reasonCode": "A1",
+   "additionalInfo": "A1",
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "status": "Rejected"
+ }
+}

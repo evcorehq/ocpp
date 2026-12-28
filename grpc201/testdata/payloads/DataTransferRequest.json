@@ -1,0 +1,16 @@
+{
+ "full": {
+  "messageId": "A1",
+  "data": {
+   "vendorData": "A1"
+  },
+  "vendorId": "A1",
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "vendorId": "A1"
+ }
+}

@@ -1,0 +1,19 @@
+{
+ "full": {
+  "data": "A1",
+  "tbc": true,
+  "seqNo": 1,
+  "generatedAt": "2026-12-20T10:00:00Z",
+  "requestId": 1,
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "data": "A1",
+  "seqNo": 1,
+  "generatedAt": "2026-12-20T10:00:00Z",
+  "requestId": 1
+ }
+}

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/evcorehq/ocpp/grpc201/command"
 	"github.com/evcorehq/ocpp/session201"
 	domain "github.com/evcorehq/ocpp201/events"
-	"github.com/evcorehq/ocpp201/grpc/command"
 	"github.com/evcorehq/ocpp201/memstore"
 	"github.com/evcorehq/ocpp201j"
 	commandpb "github.com/evcorehq/ocppapi/ocpp201/command"
