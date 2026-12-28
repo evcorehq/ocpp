@@ -1,0 +1,82 @@
+{
+ "full": {
+  "totalCost": 1,
+  "chargingPriority": 1,
+  "idTokenInfo": {
+   "status": "Accepted",
+   "cacheExpiryDateTime": "2026-01-02T03:04:05Z",
+   "chargingPriority": 1,
+   "language1": "s",
+   "evseId": [
+    1
+   ],
+   "language2": "t",
+   "groupIdToken": {
+    "idToken": "id1",
+    "type": "s",
+    "additionalInfo": [
+     {
+      "additionalIdToken": "id1",
+      "type": "s",
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "personalMessage": {
+    "format": "ASCII",
+    "language": "s",
+    "content": "s",
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "updatedPersonalMessage": {
+   "format": "ASCII",
+   "language": "s",
+   "content": "s",
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "updatedPersonalMessageExtra": [
+   {
+    "format": "ASCII",
+    "language": "s",
+    "content": "s",
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "transactionLimit": {
+   "maxCost": 1,
+   "maxEnergy": 1,
+   "maxTime": 1,
+   "maxSoC": 1,
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {}
+}

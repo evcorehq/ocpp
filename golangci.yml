@@ -79,6 +79,16 @@ linters:
         - github.com/evcorehq/ocpp201messages/*
         - github.com/evcorehq/ocpp21types
         - github.com/evcorehq/ocpp21messages/*
+        - github.com/evcorehq/ocpp201j
+        - github.com/evcorehq/ocpp21j
+        # The internal conversions already name the field in their errors.
+        - github.com/evcorehq/ocpp/grpc16/internal/*
+        - github.com/evcorehq/ocpp/grpc201/internal/*
+        - github.com/evcorehq/ocpp/grpc21/internal/*
+        # A gRPC status error is the answer of the API: its code must
+        # reach the client as it is.
+        - google.golang.org/grpc/status
+        - google.golang.org/grpc/internal/status
     depguard:
       rules:
         # The core opens no WebSocket. Only the examples have one.
@@ -151,6 +161,11 @@ linters:
       # Each OCPP version is a bounded context with its own Go types (ADR
       # 0019), so the files of OCPP 2.0.1 and 2.1 read alike.
       - path: (201|21)(_[a-z]+_test)?\.go$
+        linters:
+          - dupl
+      # The same holds for the gRPC adapters. In grpc201/command and
+      # grpc21/command, each method also only names the types of its message.
+      - path: ^grpc(16|201|21)/
         linters:
           - dupl
       # An enumeration constant takes its name and its value from the

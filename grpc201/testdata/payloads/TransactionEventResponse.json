@@ -1,0 +1,61 @@
+{
+ "full": {
+  "totalCost": 1.5,
+  "chargingPriority": 1,
+  "idTokenInfo": {
+   "status": "Accepted",
+   "cacheExpiryDateTime": "2026-12-20T10:00:00Z",
+   "chargingPriority": 1,
+   "language1": "A1",
+   "evseId": [
+    1
+   ],
+   "language2": "B2",
+   "groupIdToken": {
+    "idToken": "A1",
+    "type": "Central",
+    "additionalInfo": [
+     {
+      "additionalIdToken": "A1",
+      "type": "A1",
+      "customData": {
+       "vendorId": "org.example",
+       "note": "A1"
+      }
+     }
+    ],
+    "customData": {
+     "vendorId": "org.example",
+     "note": "A1"
+    }
+   },
+   "personalMessage": {
+    "format": "ASCII",
+    "language": "A1",
+    "content": "A1",
+    "customData": {
+     "vendorId": "org.example",
+     "note": "A1"
+    }
+   },
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "updatedPersonalMessage": {
+   "format": "ASCII",
+   "language": "A1",
+   "content": "A1",
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {}
+}

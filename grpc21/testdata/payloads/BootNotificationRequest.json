@@ -1,0 +1,34 @@
+{
+ "full": {
+  "reason": "ApplicationReset",
+  "chargingStation": {
+   "serialNumber": "s",
+   "model": "s",
+   "vendorName": "s",
+   "firmwareVersion": "s",
+   "modem": {
+    "iccid": "id1",
+    "imsi": "id1",
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   },
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "reason": "ApplicationReset",
+  "chargingStation": {
+   "model": "s",
+   "vendorName": "s"
+  }
+ }
+}

@@ -1,0 +1,28 @@
+{
+ "full": {
+  "ocspRequestData": {
+   "hashAlgorithm": "SHA256",
+   "issuerNameHash": "id1",
+   "issuerKeyHash": "s",
+   "serialNumber": "id1",
+   "responderURL": "s",
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "ocspRequestData": {
+   "hashAlgorithm": "SHA256",
+   "issuerNameHash": "id1",
+   "issuerKeyHash": "s",
+   "serialNumber": "id1",
+   "responderURL": "s"
+  }
+ }
+}

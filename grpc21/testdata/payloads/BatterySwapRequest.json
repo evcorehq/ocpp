@@ -1,0 +1,58 @@
+{
+ "full": {
+  "eventType": "BatteryIn",
+  "requestId": 1,
+  "idToken": {
+   "idToken": "id1",
+   "type": "s",
+   "additionalInfo": [
+    {
+     "additionalIdToken": "id1",
+     "type": "s",
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    }
+   ],
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "batteryData": [
+   {
+    "evseId": 1,
+    "serialNumber": "s",
+    "soC": 1,
+    "soH": 1,
+    "productionDate": "2026-01-02T03:04:05Z",
+    "vendorInfo": "s",
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "eventType": "BatteryIn",
+  "requestId": 1,
+  "idToken": {
+   "idToken": "id1",
+   "type": "s"
+  },
+  "batteryData": [
+   {
+    "evseId": 1,
+    "serialNumber": "s",
+    "soC": 1,
+    "soH": 1
+   }
+  ]
+ }
+}

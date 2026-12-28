@@ -1,0 +1,28 @@
+{
+ "full": {
+  "requestId": 1,
+  "evseId": 1,
+  "chargingProfile": {
+   "chargingProfilePurpose": "ChargingStationExternalConstraints",
+   "stackLevel": 1,
+   "chargingProfileId": [
+    1
+   ],
+   "chargingLimitSource": [
+    "EMS"
+   ],
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "requestId": 1,
+  "chargingProfile": {}
+ }
+}

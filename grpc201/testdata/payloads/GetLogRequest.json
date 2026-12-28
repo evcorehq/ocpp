@@ -1,0 +1,28 @@
+{
+ "full": {
+  "logType": "DiagnosticsLog",
+  "requestId": 1,
+  "retries": 1,
+  "retryInterval": 1,
+  "log": {
+   "remoteLocation": "A1",
+   "oldestTimestamp": "2026-12-20T10:00:00Z",
+   "latestTimestamp": "2026-12-20T10:00:00Z",
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "logType": "DiagnosticsLog",
+  "requestId": 1,
+  "log": {
+   "remoteLocation": "A1"
+  }
+ }
+}

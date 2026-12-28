@@ -1,0 +1,276 @@
+{
+ "full": {
+  "requestId": 1,
+  "tbc": true,
+  "fixedPFAbsorb": [
+   {
+    "id": "id1",
+    "isDefault": true,
+    "isSuperseded": true,
+    "fixedPF": {
+     "priority": 1,
+     "displacement": 1,
+     "excitation": true,
+     "startTime": "2026-01-02T03:04:05Z",
+     "duration": 1,
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "fixedPFInject": [
+   {
+    "id": "id1",
+    "isDefault": true,
+    "isSuperseded": true,
+    "fixedPF": {
+     "priority": 1,
+     "displacement": 1,
+     "excitation": true,
+     "startTime": "2026-01-02T03:04:05Z",
+     "duration": 1,
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "fixedVar": [
+   {
+    "id": "id1",
+    "isDefault": true,
+    "isSuperseded": true,
+    "fixedVar": {
+     "priority": 1,
+     "setpoint": 1,
+     "unit": "Not_Applicable",
+     "startTime": "2026-01-02T03:04:05Z",
+     "duration": 1,
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "limitMaxDischarge": [
+   {
+    "id": "id1",
+    "isDefault": true,
+    "isSuperseded": true,
+    "limitMaxDischarge": {
+     "priority": 1,
+     "pctMaxDischargePower": 1,
+     "startTime": "2026-01-02T03:04:05Z",
+     "duration": 1,
+     "powerMonitoringMustTrip": {
+      "priority": 1,
+      "yUnit": "Not_Applicable",
+      "responseTime": 1,
+      "startTime": "2026-01-02T03:04:05Z",
+      "duration": 1,
+      "hysteresis": {
+       "hysteresisHigh": 1,
+       "hysteresisLow": 1,
+       "hysteresisDelay": 1,
+       "hysteresisGradient": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "voltageParams": {
+       "hv10MinMeanValue": 1,
+       "hv10MinMeanTripDelay": 1,
+       "powerDuringCessation": "Active",
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "reactivePowerParams": {
+       "vRef": 1,
+       "autonomousVRefEnable": true,
+       "autonomousVRefTimeConstant": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "curveData": [
+       {
+        "x": 1,
+        "y": 1,
+        "customData": {
+         "vendorId": "v",
+         "note": 1
+        }
+       }
+      ],
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     },
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "freqDroop": [
+   {
+    "id": "id1",
+    "isDefault": true,
+    "isSuperseded": true,
+    "freqDroop": {
+     "priority": 1,
+     "overFreq": 1,
+     "underFreq": 1,
+     "overDroop": 1,
+     "underDroop": 1,
+     "responseTime": 1,
+     "startTime": "2026-01-02T03:04:05Z",
+     "duration": 1,
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "enterService": [
+   {
+    "id": "id1",
+    "enterService": {
+     "priority": 1,
+     "highVoltage": 1,
+     "lowVoltage": 1,
+     "highFreq": 1,
+     "lowFreq": 1,
+     "delay": 1,
+     "randomDelay": 1,
+     "rampRate": 1,
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "gradient": [
+   {
+    "id": "id1",
+    "gradient": {
+     "priority": 1,
+     "gradient": 1,
+     "softGradient": 1,
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "curve": [
+   {
+    "id": "id1",
+    "curveType": "EnterService",
+    "isDefault": true,
+    "isSuperseded": true,
+    "curve": {
+     "priority": 1,
+     "yUnit": "Not_Applicable",
+     "responseTime": 1,
+     "startTime": "2026-01-02T03:04:05Z",
+     "duration": 1,
+     "hysteresis": {
+      "hysteresisHigh": 1,
+      "hysteresisLow": 1,
+      "hysteresisDelay": 1,
+      "hysteresisGradient": 1,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     },
+     "voltageParams": {
+      "hv10MinMeanValue": 1,
+      "hv10MinMeanTripDelay": 1,
+      "powerDuringCessation": "Active",
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     },
+     "reactivePowerParams": {
+      "vRef": 1,
+      "autonomousVRefEnable": true,
+      "autonomousVRefTimeConstant": 1,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     },
+     "curveData": [
+      {
+       "x": 1,
+       "y": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      }
+     ],
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "requestId": 1
+ }
+}

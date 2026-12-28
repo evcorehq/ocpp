@@ -1,0 +1,67 @@
+{
+ "full": {
+  "setMonitoringResult": [
+   {
+    "id": 1,
+    "status": "Accepted",
+    "type": "UpperThreshold",
+    "severity": 1,
+    "component": {
+     "name": "id1",
+     "instance": "id1",
+     "evse": {
+      "id": 1,
+      "connectorId": 1,
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     },
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "variable": {
+     "name": "id1",
+     "instance": "id1",
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "statusInfo": {
+     "reasonCode": "s",
+     "additionalInfo": "s",
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "setMonitoringResult": [
+   {
+    "status": "Accepted",
+    "type": "UpperThreshold",
+    "severity": 1,
+    "component": {
+     "name": "id1"
+    },
+    "variable": {
+     "name": "id1"
+    }
+   }
+  ]
+ }
+}

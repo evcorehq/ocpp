@@ -1,0 +1,13 @@
+{
+ "full": {
+  "ongoingIndicator": true,
+  "messagesInQueue": true,
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "messagesInQueue": true
+ }
+}

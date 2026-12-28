@@ -20,6 +20,9 @@ What belongs here:
 - The station registry, a public package.
 - The packages that run a connection: `session16`, `session201` and
   `session21`. They import no database.
+- The gRPC adapters of each OCPP version, under `grpc16`, `grpc201` and
+  `grpc21`: the servers of the Command, Data and Events APIs, and the client of
+  the Decider. They import no database.
 - The gateway contract server and the Administration API server.
 - The files of a release: `.goreleaser.yaml`, and the Linux package under
   `packaging/` (ADR 0035). A new setting also goes in `packaging/ocpp.env`
@@ -37,8 +40,8 @@ What belongs to another piece:
 - Message handling, domain, store and Decider ports of each version:
   [ocpp16](https://github.com/evcorehq/ocpp16),
   [ocpp201](https://github.com/evcorehq/ocpp201),
-  [ocpp21](https://github.com/evcorehq/ocpp21). Do not name an OCPP
-  message here.
+  [ocpp21](https://github.com/evcorehq/ocpp21). Only the gRPC
+  adapters and the examples name an OCPP message here.
 - The websocket: [ocppj-ws](https://github.com/evcorehq/ocppj-ws) and
   [ocpp-gateway](https://github.com/evcorehq/ocpp-gateway). The core opens
   no websocket.

@@ -6,9 +6,9 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/evcorehq/ocpp/grpc16/events"
 	"github.com/evcorehq/ocpp/session16"
 	domain "github.com/evcorehq/ocpp16/events"
-	"github.com/evcorehq/ocpp16/grpc/events"
 	pb "github.com/evcorehq/ocppapi/ocpp16/events"
 )
 

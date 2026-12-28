@@ -1,0 +1,20 @@
+{
+ "full": {
+  "status": "Unlocked",
+  "statusInfo": {
+   "reasonCode": "s",
+   "additionalInfo": "s",
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "status": "Unlocked"
+ }
+}

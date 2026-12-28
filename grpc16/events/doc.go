@@ -1,0 +1,12 @@
+// Package events is the Events API of OCPP 1.6: [Server] sends what the
+// Charge Points reported to the CSMS, as the EventsService defined in
+// [github.com/evcorehq/ocppapi/ocpp16/events] (ADR 0014 and ADR 0015).
+//
+// The store saves each domain event with the state change it describes, in
+// its outbox. The Server reads that outbox through the [Log] port, so it
+// holds no state: any instance can serve any subscriber, and a subscriber
+// that comes back goes on after the last event it handled.
+//
+// [NewEvent] turns a domain event into its proto form. A store that keeps
+// the proto form uses it when it saves the event.
+package events

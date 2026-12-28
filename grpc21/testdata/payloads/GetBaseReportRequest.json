@@ -1,0 +1,14 @@
+{
+ "full": {
+  "requestId": 1,
+  "reportBase": "ConfigurationInventory",
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "requestId": 1,
+  "reportBase": "ConfigurationInventory"
+ }
+}

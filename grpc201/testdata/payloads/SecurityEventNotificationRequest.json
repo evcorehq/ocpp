@@ -1,0 +1,15 @@
+{
+ "full": {
+  "type": "A1",
+  "timestamp": "2026-12-20T10:00:00Z",
+  "techInfo": "A1",
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "type": "A1",
+  "timestamp": "2026-12-20T10:00:00Z"
+ }
+}

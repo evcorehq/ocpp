@@ -35,7 +35,9 @@ One rule says where code goes:
 
 The code moves in steps. The first step brings the packages that run a
 connection here, as `session16`, `session201` and `session21`. They import no
-database, so another program can use them with its own `ocppcore.SessionStore`.
+database, so another program can use them with its own `ocppcore.SessionStore`. The
+next step brings the gRPC adapters of the version engines, as `grpc16`,
+`grpc201` and `grpc21`.
 
 This record changes ADR 0007: ocppcore will know the messages, through the version
 engines that it imports.
@@ -48,5 +50,5 @@ engines that it imports.
   its own transport.
 - A version engine alone no longer runs a connection. A program that wants that
   uses the session package of its version from this repository.
-- Until the version engines drop their copy, the session code exists twice. A fix
-  goes in this repository.
+- Until the version engines drop their copy, the code of the sessions and of the
+  gRPC adapters exists twice. A fix goes in this repository.

@@ -1,0 +1,93 @@
+{
+ "full": {
+  "evseId": 1,
+  "chargingLimit": {
+   "chargingLimitSource": "EMS",
+   "isGridCritical": true,
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "chargingSchedule": [
+   {
+    "id": 1,
+    "startSchedule": "2026-12-20T10:00:00Z",
+    "duration": 1,
+    "chargingRateUnit": "W",
+    "minChargingRate": 1.5,
+    "chargingSchedulePeriod": [
+     {
+      "startPeriod": 1,
+      "limit": 1.5,
+      "numberPhases": 1,
+      "phaseToUse": 1,
+      "customData": {
+       "vendorId": "org.example",
+       "note": "A1"
+      }
+     }
+    ],
+    "salesTariff": {
+     "id": 1,
+     "salesTariffDescription": "A1",
+     "numEPriceLevels": 1,
+     "salesTariffEntry": [
+      {
+       "ePriceLevel": 1,
+       "relativeTimeInterval": {
+        "start": 1,
+        "duration": 1,
+        "customData": {
+         "vendorId": "org.example",
+         "note": "A1"
+        }
+       },
+       "consumptionCost": [
+        {
+         "startValue": 1.5,
+         "cost": [
+          {
+           "costKind": "CarbonDioxideEmission",
+           "amount": 1,
+           "amountMultiplier": 1,
+           "customData": {
+            "vendorId": "org.example",
+            "note": "A1"
+           }
+          }
+         ],
+         "customData": {
+          "vendorId": "org.example",
+          "note": "A1"
+         }
+        }
+       ],
+       "customData": {
+        "vendorId": "org.example",
+        "note": "A1"
+       }
+      }
+     ],
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    },
+    "customData": {
+     "vendorId": "org.example",
+     "note": "A1"
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "chargingLimit": {
+   "chargingLimitSource": "EMS"
+  }
+ }
+}

@@ -1,0 +1,322 @@
+{
+ "full": {
+  "requestId": 1,
+  "chargingLimitSource": "s",
+  "tbc": true,
+  "evseId": 1,
+  "chargingProfile": [
+   {
+    "id": 1,
+    "stackLevel": 1,
+    "chargingProfilePurpose": "TxProfile",
+    "chargingProfileKind": "Absolute",
+    "recurrencyKind": "Daily",
+    "validFrom": "2026-01-02T03:04:05Z",
+    "validTo": "2026-01-02T03:04:05Z",
+    "transactionId": "id1",
+    "maxOfflineDuration": 1,
+    "invalidAfterOfflineDuration": true,
+    "dynUpdateInterval": 1,
+    "dynUpdateTime": "2026-01-02T03:04:05Z",
+    "priceScheduleSignature": "s",
+    "chargingSchedule": [
+     {
+      "id": 1,
+      "startSchedule": "2026-01-02T03:04:05Z",
+      "duration": 1,
+      "chargingRateUnit": "W",
+      "minChargingRate": 1,
+      "powerTolerance": 1,
+      "signatureId": 1,
+      "digestValue": "s",
+      "useLocalTime": true,
+      "randomizedDelay": 1,
+      "salesTariff": {
+       "id": 1,
+       "salesTariffDescription": "s",
+       "numEPriceLevels": 1,
+       "salesTariffEntry": [
+        {
+         "ePriceLevel": 1,
+         "relativeTimeInterval": {
+          "start": 1,
+          "duration": 1,
+          "customData": {
+           "vendorId": "v",
+           "note": 1
+          }
+         },
+         "consumptionCost": [
+          {
+           "startValue": 1,
+           "cost": [
+            {
+             "costKind": "CarbonDioxideEmission",
+             "amount": 1,
+             "amountMultiplier": 1,
+             "customData": {
+              "vendorId": "v",
+              "note": 1
+             }
+            }
+           ],
+           "customData": {
+            "vendorId": "v",
+            "note": 1
+           }
+          }
+         ],
+         "customData": {
+          "vendorId": "v",
+          "note": 1
+         }
+        }
+       ],
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "chargingSchedulePeriod": [
+       {
+        "startPeriod": 1,
+        "limit": 1,
+        "limit_L2": 1,
+        "limit_L3": 1,
+        "numberPhases": 1,
+        "phaseToUse": 1,
+        "dischargeLimit": -1,
+        "dischargeLimit_L2": -1,
+        "dischargeLimit_L3": -1,
+        "setpoint": 1,
+        "setpoint_L2": 1,
+        "setpoint_L3": 1,
+        "setpointReactive": 1,
+        "setpointReactive_L2": 1,
+        "setpointReactive_L3": 1,
+        "preconditioningRequest": true,
+        "evseSleep": true,
+        "v2xBaseline": 1,
+        "operationMode": "Idle",
+        "customData": {
+         "vendorId": "v",
+         "note": 1
+        }
+       }
+      ],
+      "absolutePriceSchedule": {
+       "timeAnchor": "2026-01-02T03:04:05Z",
+       "priceScheduleID": 1,
+       "priceScheduleDescription": "s",
+       "currency": "s",
+       "language": "s",
+       "priceAlgorithm": "s",
+       "priceRuleStacks": [
+        {
+         "duration": 1,
+         "priceRule": [
+          {
+           "parkingFeePeriod": 1,
+           "carbonDioxideEmission": 1,
+           "renewableGenerationPercentage": 1,
+           "energyFee": {
+            "exponent": 1,
+            "value": 1,
+            "customData": {
+             "vendorId": "v",
+             "note": 1
+            }
+           },
+           "parkingFee": {
+            "exponent": 1,
+            "value": 1,
+            "customData": {
+             "vendorId": "v",
+             "note": 1
+            }
+           },
+           "powerRangeStart": {
+            "exponent": 1,
+            "value": 1,
+            "customData": {
+             "vendorId": "v",
+             "note": 1
+            }
+           },
+           "customData": {
+            "vendorId": "v",
+            "note": 1
+           }
+          }
+         ],
+         "customData": {
+          "vendorId": "v",
+          "note": 1
+         }
+        }
+       ],
+       "taxRules": [
+        {
+         "taxRuleID": 1,
+         "taxRuleName": "s",
+         "taxIncludedInPrice": true,
+         "appliesToEnergyFee": true,
+         "appliesToParkingFee": true,
+         "appliesToOverstayFee": true,
+         "appliesToMinimumMaximumCost": true,
+         "taxRate": {
+          "exponent": 1,
+          "value": 1,
+          "customData": {
+           "vendorId": "v",
+           "note": 1
+          }
+         },
+         "customData": {
+          "vendorId": "v",
+          "note": 1
+         }
+        }
+       ],
+       "additionalSelectedServices": [
+        {
+         "serviceName": "s",
+         "serviceFee": {
+          "exponent": 1,
+          "value": 1,
+          "customData": {
+           "vendorId": "v",
+           "note": 1
+          }
+         },
+         "customData": {
+          "vendorId": "v",
+          "note": 1
+         }
+        }
+       ],
+       "overstayRuleList": {
+        "overstayTimeThreshold": 1,
+        "overstayPowerThreshold": {
+         "exponent": 1,
+         "value": 1,
+         "customData": {
+          "vendorId": "v",
+          "note": 1
+         }
+        },
+        "overstayRule": [
+         {
+          "overstayRuleDescription": "s",
+          "startTime": 1,
+          "overstayFeePeriod": 1,
+          "overstayFee": {
+           "exponent": 1,
+           "value": 1,
+           "customData": {
+            "vendorId": "v",
+            "note": 1
+           }
+          },
+          "customData": {
+           "vendorId": "v",
+           "note": 1
+          }
+         }
+        ],
+        "customData": {
+         "vendorId": "v",
+         "note": 1
+        }
+       },
+       "minimumCost": {
+        "exponent": 1,
+        "value": 1,
+        "customData": {
+         "vendorId": "v",
+         "note": 1
+        }
+       },
+       "maximumCost": {
+        "exponent": 1,
+        "value": 1,
+        "customData": {
+         "vendorId": "v",
+         "note": 1
+        }
+       },
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "priceLevelSchedule": {
+       "timeAnchor": "2026-01-02T03:04:05Z",
+       "priceScheduleId": 1,
+       "priceScheduleDescription": "s",
+       "numberOfPriceLevels": 1,
+       "priceLevelScheduleEntries": [
+        {
+         "duration": 1,
+         "priceLevel": 1,
+         "customData": {
+          "vendorId": "v",
+          "note": 1
+         }
+        }
+       ],
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "limitAtSoC": {
+       "soc": 1,
+       "limit": 1,
+       "customData": {
+        "vendorId": "v",
+        "note": 1
+       }
+      },
+      "customData": {
+       "vendorId": "v",
+       "note": 1
+      }
+     }
+    ],
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "requestId": 1,
+  "chargingLimitSource": "s",
+  "evseId": 1,
+  "chargingProfile": [
+   {
+    "id": 1,
+    "stackLevel": 1,
+    "chargingProfilePurpose": "TxProfile",
+    "chargingProfileKind": "Absolute",
+    "chargingSchedule": [
+     {
+      "id": 1,
+      "chargingRateUnit": "W",
+      "chargingSchedulePeriod": [
+       {
+        "startPeriod": 1
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "full": {
+  "chargingProfileId": 1,
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "chargingProfileId": 1
+ }
+}

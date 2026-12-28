@@ -1,0 +1,48 @@
+{
+ "full": {
+  "maxScheduleTuples": 1,
+  "evseId": 1,
+  "chargingNeeds": {
+   "requestedEnergyTransfer": "DC",
+   "departureTime": "2026-12-20T10:00:00Z",
+   "acChargingParameters": {
+    "energyAmount": 1,
+    "evMinCurrent": 1,
+    "evMaxCurrent": 1,
+    "evMaxVoltage": 1,
+    "customData": {
+     "vendorId": "org.example",
+     "note": "A1"
+    }
+   },
+   "dcChargingParameters": {
+    "evMaxCurrent": 1,
+    "evMaxVoltage": 1,
+    "energyAmount": 1,
+    "evMaxPower": 1,
+    "stateOfCharge": 1,
+    "evEnergyCapacity": 1,
+    "fullSoC": 1,
+    "bulkSoC": 1,
+    "customData": {
+     "vendorId": "org.example",
+     "note": "A1"
+    }
+   },
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "evseId": 1,
+  "chargingNeeds": {
+   "requestedEnergyTransfer": "DC"
+  }
+ }
+}

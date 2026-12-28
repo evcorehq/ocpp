@@ -1,0 +1,12 @@
+{
+ "full": {
+  "versionNumber": 1,
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "versionNumber": 1
+ }
+}

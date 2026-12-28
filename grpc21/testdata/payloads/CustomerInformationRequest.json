@@ -1,0 +1,45 @@
+{
+ "full": {
+  "requestId": 1,
+  "report": true,
+  "clear": true,
+  "customerIdentifier": "s",
+  "idToken": {
+   "idToken": "id1",
+   "type": "s",
+   "additionalInfo": [
+    {
+     "additionalIdToken": "id1",
+     "type": "s",
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    }
+   ],
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customerCertificate": {
+   "hashAlgorithm": "SHA256",
+   "issuerNameHash": "id1",
+   "issuerKeyHash": "s",
+   "serialNumber": "id1",
+   "customData": {
+    "vendorId": "v",
+    "note": 1
+   }
+  },
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "requestId": 1,
+  "report": true,
+  "clear": true
+ }
+}

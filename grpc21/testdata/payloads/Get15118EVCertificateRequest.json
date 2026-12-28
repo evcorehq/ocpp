@@ -1,0 +1,20 @@
+{
+ "full": {
+  "iso15118SchemaVersion": "s",
+  "action": "Install",
+  "exiRequest": "s",
+  "maximumContractCertificateChains": 1,
+  "prioritizedEMAIDs": [
+   "id1"
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "iso15118SchemaVersion": "s",
+  "action": "Install",
+  "exiRequest": "s"
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "full": {
+  "id": [
+   1
+  ],
+  "requestId": 1,
+  "priority": "AlwaysFront",
+  "state": "Charging",
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "requestId": 1
+ }
+}

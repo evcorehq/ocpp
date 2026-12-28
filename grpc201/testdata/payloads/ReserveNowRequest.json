@@ -1,0 +1,56 @@
+{
+ "full": {
+  "id": 1,
+  "expiryDateTime": "2026-12-20T10:00:00Z",
+  "connectorType": "cCCS1",
+  "evseId": 1,
+  "idToken": {
+   "idToken": "A1",
+   "type": "Central",
+   "additionalInfo": [
+    {
+     "additionalIdToken": "A1",
+     "type": "A1",
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    }
+   ],
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "groupIdToken": {
+   "idToken": "A1",
+   "type": "Central",
+   "additionalInfo": [
+    {
+     "additionalIdToken": "A1",
+     "type": "A1",
+     "customData": {
+      "vendorId": "org.example",
+      "note": "A1"
+     }
+    }
+   ],
+   "customData": {
+    "vendorId": "org.example",
+    "note": "A1"
+   }
+  },
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "id": 1,
+  "expiryDateTime": "2026-12-20T10:00:00Z",
+  "idToken": {
+   "idToken": "A1",
+   "type": "Central"
+  }
+ }
+}

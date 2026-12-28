@@ -1,0 +1,33 @@
+{
+ "full": {
+  "clearTariffsResult": [
+   {
+    "tariffId": "s",
+    "status": "Accepted",
+    "statusInfo": {
+     "reasonCode": "s",
+     "additionalInfo": "s",
+     "customData": {
+      "vendorId": "v",
+      "note": 1
+     }
+    },
+    "customData": {
+     "vendorId": "v",
+     "note": 1
+    }
+   }
+  ],
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "clearTariffsResult": [
+   {
+    "status": "Accepted"
+   }
+  ]
+ }
+}
