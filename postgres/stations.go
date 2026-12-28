@@ -9,7 +9,7 @@ import (
 	"math"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
-	"github.com/evcorehq/ocpp/registry"
+	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/ocppsecurity"
 )
 

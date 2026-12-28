@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -13,12 +12,11 @@ import (
 	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/operator"
-	"github.com/evcorehq/ocpp/registry"
-	"github.com/evcorehq/ocpp/session16"
-	"github.com/evcorehq/ocpp/session201"
-	"github.com/evcorehq/ocpp/session21"
+	"github.com/evcorehq/ocpp/session"
 	adminpb "github.com/evcorehq/ocppapi/admin"
 	"github.com/evcorehq/ocppcore"
+	"github.com/evcorehq/ocppcore/engine"
+	"github.com/evcorehq/ocppcore/registry"
 	"google.golang.org/grpc"
 )
 
@@ -46,39 +44,25 @@ type stores struct {
 // is empty, and a function that closes the connection to them.
 type dialFunc func(address string) (deciders, func() error, error)
 
-// csms is the connection to the Decider of one operator.
+// csms is the connection to the Decider of one operator, and the rules of the
+// OCPP versions that ask it.
 type csms struct {
-	deciders deciders
-	address  string
-	hangUp   func() error
+	rules   *engine.Engine
+	address string
+	hangUp  func() error
 }
 
-// operatorCore is the part of the core that serves one operator: a version
-// engine for each OCPP version, and the API services. Its stores have only the
-// stations of the operator, so it cannot reach another one.
+// operatorCore is the part of the core that serves one operator: the sessions
+// of its stations in each OCPP version, and the API services. Its stores have
+// only the stations of the operator, so it cannot reach another one.
 type operatorCore struct {
-	link    *link.Server
-	admin   *admin.Server
-	ocpp16  *services16
-	ocpp201 *services201
-	ocpp21  *services21
+	stores   stores
+	link     *link.Server
+	admin    *admin.Server
+	commands commands
 	// services are the services that the API token of the operator gives.
 	services *apiserver.Services
 	csms     atomic.Pointer[csms]
-}
-
-// ports holds what the engines of one operator need.
-type ports struct {
-	stores
-
-	// Deciders returns the Deciders to ask now.
-	Deciders func() deciders
-	// Slug names the operator in the telemetry.
-	Slug operator.Slug
-	// Logger takes the faults that no caller sees.
-	Logger *slog.Logger
-	// Record takes the traces and metrics.
-	Record apiserver.Telemetry
 }
 
 // newOperatorCore composes the core of owner. Its event streams end when
@@ -101,28 +85,40 @@ func newOperatorCore(
 	composed := new(operatorCore)
 	composed.csms.Store(new(csms))
 
-	needed := ports{
-		stores:   kept,
-		Deciders: func() deciders { return composed.csms.Load().deciders },
-		Slug:     owner.Slug,
-		Logger: config.Logger.With(
-			slog.String(operatorKey, string(owner.Slug)),
-		),
-		Record: config.Record,
-	}
+	record := newMessages(config.Record, owner.Slug, config.Logger)
+	runner := session.New(session.Config{
+		Engine:  composed.rules,
+		Store:   kept.Sessions,
+		Sender:  sender{server: server},
+		Receive: record.received,
+		Lock:    server.Lock,
+		Timeout: ocppcore.ResponseTimeout,
+		Now:     nil,
+	})
 
+	composed.stores = kept
 	composed.link = server
 	composed.admin = admin.NewServer(kept.Stations, adminLink{
 		Routes: kept.Routes, server: server,
 	})
-	composed.ocpp16 = newServices16(needed, server)
-	composed.ocpp201 = newServices201(needed, server)
-	composed.ocpp21 = newServices21(needed, server)
+	composed.commands = commands{
+		record: record, runner: runner, rules: composed.rules,
+	}
 
-	server.Engines = map[string]link.Engine{
-		session16.Subprotocol:  namedEngine{composed.ocpp16.engine},
-		session201.Subprotocol: namedEngine{composed.ocpp201.engine},
-		session21.Subprotocol:  namedEngine{composed.ocpp21.engine},
+	server.Engines = map[string]link.Engine{}
+
+	for subprotocol, events := range map[string]connectionEvents{
+		engine.OCPP16:  kept.OCPP16,
+		engine.OCPP201: kept.OCPP201,
+		engine.OCPP21:  kept.OCPP21,
+	} {
+		server.Engines[subprotocol] = namedEngine{versionEngine{
+			runner:      runner,
+			rules:       composed.rules,
+			events:      events,
+			logger:      record.logger,
+			subprotocol: subprotocol,
+		}}
 	}
 
 	composed.services = new(apiserver.Services)
@@ -139,9 +135,15 @@ func (c *operatorCore) register(
 	stopped <-chan struct{},
 ) {
 	adminpb.RegisterAdministrationServiceServer(target, c.admin)
-	c.ocpp16.register(target, stopped)
-	c.ocpp201.register(target, stopped)
-	c.ocpp21.register(target, stopped)
+	c.stores.OCPP16.register(target, c.commands, stopped)
+	c.stores.OCPP201.register(target, c.commands, stopped)
+	c.stores.OCPP21.register(target, c.commands, stopped)
+}
+
+// rules returns the rules of the OCPP versions, which ask the Decider that the
+// operator has now.
+func (c *operatorCore) rules() *engine.Engine {
+	return c.csms.Load().rules
 }
 
 // operatorCores makes the core of each operator when it is first needed, and
@@ -250,7 +252,19 @@ func (c *operatorCore) connect(address string, dial dialFunc) error {
 		return err
 	}
 
-	c.csms.Store(&csms{deciders: found, address: address, hangUp: hangUp})
+	c.csms.Store(&csms{
+		rules: engine.New(engine.Config{
+			Stations:   c.stores.Stations,
+			Store16:    c.stores.OCPP16.Store,
+			Store201:   c.stores.OCPP201.Store,
+			Store21:    c.stores.OCPP21.Store,
+			Decider16:  found.ocpp16,
+			Decider201: found.ocpp201,
+			Decider21:  found.ocpp21,
+		}),
+		address: address,
+		hangUp:  hangUp,
+	})
 
 	if old.hangUp != nil {
 		time.AfterFunc(closeDeciderAfter, func() { _ = old.hangUp() })
@@ -269,4 +283,18 @@ func (o *operatorCores) close() {
 			_ = open.hangUp()
 		}
 	}
+}
+
+// adminLink is the admin.Link of the core: the routes tell which stations
+// are connected, and the server removes a station.
+type adminLink struct {
+	link.Routes
+
+	server *link.Server
+}
+
+// Remove implements admin.Link.
+func (l adminLink) Remove(ctx context.Context, stationID string) error {
+	//nolint:wrapcheck // the server names its faults.
+	return l.server.Remove(ctx, stationID)
 }

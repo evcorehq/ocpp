@@ -9,13 +9,11 @@ import (
 	"strings"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
-	"github.com/evcorehq/ocpp/session16"
-	"github.com/evcorehq/ocpp/session201"
-	"github.com/evcorehq/ocpp/session21"
 	events16 "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppapi/ocpp16/types"
 	events201 "github.com/evcorehq/ocppapi/ocpp201/events"
 	events21 "github.com/evcorehq/ocppapi/ocpp21/events"
+	"github.com/evcorehq/ocppcore/engine"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -346,19 +344,19 @@ type eventPayload struct {
 }
 
 func (a anonymizer) events16(ctx context.Context) error {
-	return a.events(ctx, session16.Subprotocol, func() proto.Message {
+	return a.events(ctx, engine.OCPP16, func() proto.Message {
 		return new(events16.Event)
 	})
 }
 
 func (a anonymizer) events201(ctx context.Context) error {
-	return a.events(ctx, session201.Subprotocol, func() proto.Message {
+	return a.events(ctx, engine.OCPP201, func() proto.Message {
 		return new(events201.Event)
 	})
 }
 
 func (a anonymizer) events21(ctx context.Context) error {
-	return a.events(ctx, session21.Subprotocol, func() proto.Message {
+	return a.events(ctx, engine.OCPP21, func() proto.Message {
 		return new(events21.Event)
 	})
 }

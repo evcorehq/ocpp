@@ -8,7 +8,6 @@ import (
 	"fmt"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
-	"github.com/evcorehq/ocpp/session16"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	"github.com/evcorehq/ocpp16/events"
 	"github.com/evcorehq/ocpp16/store"
@@ -17,6 +16,7 @@ import (
 	"github.com/evcorehq/ocpp16messages/starttransaction"
 	"github.com/evcorehq/ocpp16messages/stoptransaction"
 	types "github.com/evcorehq/ocpp16types"
+	"github.com/evcorehq/ocppcore/engine"
 )
 
 // NextTransactionId implements [store.Transactions]: 1 for the first
@@ -53,7 +53,7 @@ func (s *Store16) Transaction(
 	row, err := queries.GetTransaction(ctx, gen.GetTransactionParams{
 		OperatorID:    queries.operatorID,
 		Identity:      string(chargePoint),
-		Subprotocol:   session16.Subprotocol,
+		Subprotocol:   engine.OCPP16,
 		TransactionID: transactionId.String(),
 	})
 	if errors.Is(err, sql.ErrNoRows) {
@@ -100,7 +100,7 @@ func (s *Store16) Transactions(
 		ctx, gen.ListTransactionsParams{
 			OperatorID:  s.operatorID,
 			Identity:    string(chargePoint),
-			Subprotocol: session16.Subprotocol,
+			Subprotocol: engine.OCPP16,
 			Before:      bound,
 			MaxCount:    int32(limit), //nolint:gosec // a page size
 		},
@@ -182,7 +182,7 @@ func toTransactionRow(
 	return gen.PutTransactionParams{
 		OperatorID:    operatorID,
 		Identity:      string(saved.ChargePoint()),
-		Subprotocol:   session16.Subprotocol,
+		Subprotocol:   engine.OCPP16,
 		TransactionID: saved.TransactionId().String(),
 		StartRequest:  request,
 		StartResponse: response,
@@ -201,7 +201,7 @@ func addMeterValues(
 		ctx, gen.CountTransactionMeterValuesParams{
 			OperatorID:    queries.operatorID,
 			Identity:      string(saved.ChargePoint()),
-			Subprotocol:   session16.Subprotocol,
+			Subprotocol:   engine.OCPP16,
 			TransactionID: saved.TransactionId().String(),
 		},
 	)
@@ -244,7 +244,7 @@ func addMeterValue(
 		ctx, gen.AddTransactionMeterValueParams{
 			OperatorID:    queries.operatorID,
 			Identity:      string(saved.ChargePoint()),
-			Subprotocol:   session16.Subprotocol,
+			Subprotocol:   engine.OCPP16,
 			TransactionID: transactionId.String(),
 			Position:      int32(position), //nolint:gosec // an index
 			Request:       request,
@@ -286,7 +286,7 @@ func withRecordedValues(
 		ctx, gen.ListTransactionMeterValuesParams{
 			OperatorID:    queries.operatorID,
 			Identity:      string(running.ChargePoint()),
-			Subprotocol:   session16.Subprotocol,
+			Subprotocol:   engine.OCPP16,
 			TransactionID: running.TransactionId().String(),
 		},
 	)

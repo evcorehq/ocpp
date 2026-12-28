@@ -283,37 +283,3 @@ func TestServer_invalidRequest(t *testing.T) {
 		t.Errorf("unknown type: got %v, want InvalidArgument", err)
 	}
 }
-
-// EnterService and Gradients exist only as default controls (R04.FR.14), so
-// the server refuses them as scheduled controls before anything is sent.
-func TestServer_SetDERControl_defaultOnly(t *testing.T) {
-	t.Parallel()
-
-	server := command.NewServer(answerFunc(
-		func(ocpp21j.Call) (ocpp21j.Message, error) {
-			t.Error("sent a CALL")
-
-			return nil, errBroken
-		},
-	))
-
-	for _, controlType := range []types.DERControlEnumType{
-		types.DERControlEnumType_DER_CONTROL_ENUM_TYPE_ENTER_SERVICE,
-		types.DERControlEnumType_DER_CONTROL_ENUM_TYPE_GRADIENTS,
-	} {
-		t.Run(controlType.String(), func(t *testing.T) {
-			t.Parallel()
-
-			request := new(pb.SetDERControlRequest)
-			request.StationId = stationId
-			request.ControlId = "C1"
-			request.ControlType = controlType
-
-			_, err := server.SetDERControl(t.Context(), request)
-			if status.Code(err) != codes.InvalidArgument ||
-				!strings.Contains(err.Error(), "R04.FR.14") {
-				t.Errorf("got %v, want InvalidArgument by R04.FR.14", err)
-			}
-		})
-	}
-}

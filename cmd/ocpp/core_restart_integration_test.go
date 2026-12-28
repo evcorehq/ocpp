@@ -15,7 +15,6 @@ import (
 	"github.com/evcorehq/ocpp-gateway/queue"
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
-	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	"github.com/evcorehq/ocpp16/decider"
 	"github.com/evcorehq/ocpp16j"
@@ -23,6 +22,7 @@ import (
 	types "github.com/evcorehq/ocpp16types"
 	"github.com/evcorehq/ocppapi/gateway"
 	eventspb "github.com/evcorehq/ocppapi/ocpp16/events"
+	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/testkit/testdb"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -74,7 +74,7 @@ func TestCore_RestartKeepsConnection(t *testing.T) {
 	waitCtx, cancel := context.WithTimeout(ctx, callWait)
 	defer cancel()
 
-	_, err = defaultCore(t, after).ocpp16.caller.Call(
+	_, err = caller16{defaultCore(t, after).commands}.Call(
 		waitCtx, restartStation, resetCall(t),
 	)
 	if !errors.Is(err, context.DeadlineExceeded) {

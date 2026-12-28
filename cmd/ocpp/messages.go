@@ -8,8 +8,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/internal/mask"
 	"github.com/evcorehq/ocpp/operator"
+	"github.com/evcorehq/ocpp/session"
+	"github.com/evcorehq/ocppcore"
+	"github.com/evcorehq/ocppcore/engine"
+	"github.com/evcorehq/ocppcore/registry"
 	"go.opentelemetry.io/otel/attribute"
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
@@ -65,21 +70,16 @@ const (
 	failed outcome = "failed"
 )
 
-// commandErrors are the errors with which a version engine reports a command
-// that the station did not answer. A nil error is one that the version does
-// not have.
-type commandErrors struct {
-	offline, noAnswer, invalid, notAccepted error
-}
-
-// outcome returns the outcome that err stands for.
-func (e commandErrors) outcome(err error) outcome {
+// outcomeOf returns the outcome of a command that failed with err.
+func outcomeOf(err error) outcome {
 	switch {
-	case errors.Is(err, e.offline):
+	case errors.Is(err, session.ErrOffline),
+		errors.Is(err, registry.ErrUnknownStation):
 		return offline
-	case errors.Is(err, e.invalid), errors.Is(err, e.notAccepted):
+	case errors.Is(err, engine.ErrInvalidCall),
+		errors.Is(err, engine.ErrNotAccepted):
 		return notAllowed
-	case errors.Is(err, e.noAnswer):
+	case errors.Is(err, session.ErrNoAnswer):
 		return noAnswer
 	case errors.Is(err, context.Canceled),
 		errors.Is(err, context.DeadlineExceeded):
@@ -92,8 +92,10 @@ func (e commandErrors) outcome(err error) outcome {
 // message names one CALL, in either direction.
 type message struct {
 	stationID string
-	action    string
-	messageID string
+	// subprotocol gives the OCPP version.
+	subprotocol string
+	action      string
+	messageID   string
 	// known reports whether the OCPP version defines the action.
 	known bool
 	// payload is the payload of the CALL, as it is on the wire.
@@ -111,16 +113,14 @@ type reply struct {
 	payload []byte
 }
 
-// messages records each OCPP message of one version: the CALLs of the
+// messages records each OCPP message of one operator: the CALLs of the
 // stations, the commands of the CSMS and their answers.
 type messages struct {
 	// slug names the operator of the stations.
-	slug        operator.Slug
-	tracer      trace.Tracer
-	duration    metric.Float64Histogram
-	logger      *slog.Logger
-	subprotocol string
-	failures    commandErrors
+	slug     operator.Slug
+	tracer   trace.Tracer
+	duration metric.Float64Histogram
+	logger   *slog.Logger
 	// waiting has the span context of each command without an answer, by
 	// commandKey.
 	waiting sync.Map
@@ -133,15 +133,14 @@ type commandKey struct {
 	stationID, messageID string
 }
 
-// newMessages returns the messages of one operator and of the version of
-// subprotocol, whose commands fail with failures.
+// newMessages returns the messages of the operator with the slug.
 func newMessages(
-	needed ports,
-	subprotocol string,
-	failures commandErrors,
+	record apiserver.Telemetry,
+	slug operator.Slug,
+	logger *slog.Logger,
 ) *messages {
 	// Only a bad name or unit gives an error, and these are fixed.
-	duration, _ := needed.Record.Meters.Meter(scope).Float64Histogram(
+	duration, _ := record.Meters.Meter(scope).Float64Histogram(
 		"ocpp.core.message.duration",
 		metric.WithUnit("s"),
 		metric.WithDescription("Time to handle a CALL or SEND of a station, "+
@@ -150,14 +149,12 @@ func newMessages(
 	)
 
 	return &messages{
-		tracer:      needed.Record.Tracers.Tracer(scope),
-		duration:    duration,
-		logger:      needed.Logger,
-		slug:        needed.Slug,
-		subprotocol: subprotocol,
-		failures:    failures,
-		waiting:     sync.Map{},
-		payloads:    needed.Record.Payloads,
+		tracer:   record.Tracers.Tracer(scope),
+		duration: duration,
+		logger:   logger.With(slog.String(operatorKey, string(slug))),
+		slug:     slug,
+		waiting:  sync.Map{},
+		payloads: record.Payloads,
 	}
 }
 
@@ -168,6 +165,94 @@ func newMessages(
 func messageBuckets() []float64 {
 	return []float64{
 		0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30,
+	}
+}
+
+// received is the [session.ReceiveFunc] that records each message of a
+// station.
+func (m *messages) received(
+	ctx context.Context,
+	conn session.Connection,
+	got engine.Message,
+	handle func(context.Context) (engine.Step, error),
+) (engine.Step, error) {
+	var (
+		step engine.Step
+		err  error
+	)
+
+	//nolint:exhaustive // Each other kind answers a CALL of the CSMS.
+	switch got.Kind {
+	case engine.KindCall:
+		m.receive(ctx, messageOf(conn.StationID, conn.Subprotocol, got),
+			func(ctx context.Context) reply {
+				step, err = handle(ctx)
+
+				return replyOf(step.Answer, errors.Join(err, step.Fault))
+			},
+		)
+	case engine.KindSend:
+		m.take(ctx, messageOf(conn.StationID, conn.Subprotocol, got),
+			func(ctx context.Context) error {
+				step, err = handle(ctx)
+
+				return errors.Join(err, step.Fault)
+			},
+		)
+	default:
+		step, err = handle(ctx)
+		if !step.Answered.IsZero() {
+			m.answer(ctx, conn.StationID, step.Answered)
+		}
+	}
+
+	return step, err
+}
+
+// sent sends command with call, and records it until its answer.
+func (m *messages) sent(
+	ctx context.Context,
+	command session.Command,
+	call func(context.Context, session.Command) (engine.Message, error),
+) (engine.Message, error) {
+	var (
+		answer engine.Message
+		err    error
+	)
+
+	m.send(ctx, messageOf(
+		command.StationID, command.Subprotocol, command.Call,
+	),
+		func(ctx context.Context) reply {
+			answer, err = call(ctx, command)
+
+			return replyOf(answer, err)
+		},
+	)
+
+	return answer, err
+}
+
+// messageOf names a CALL or SEND of the station or for it.
+func messageOf(
+	stationID, subprotocol string,
+	named engine.Message,
+) message {
+	return message{
+		stationID:   stationID,
+		subprotocol: subprotocol,
+		action:      named.Action,
+		messageID:   named.ID,
+		known:       named.Known,
+		payload:     named.Payload,
+	}
+}
+
+// replyOf returns what answer and err say about a CALL.
+func replyOf(answer engine.Message, err error) reply {
+	return reply{
+		err: err, code: answer.ErrorCode,
+		description: answer.ErrorDescription, payload: answer.Payload,
 	}
 }
 
@@ -215,14 +300,13 @@ func (m *messages) receive(
 	})
 }
 
-// take records a SEND message of a station, which gets no answer. work reports
-// whether its error is a breach of the spec: take logs that one and drops the
-// message, and returns any other error.
+// take records a SEND message of a station that work takes. It gets no answer,
+// so take logs one that breaks the spec.
 func (m *messages) take(
 	ctx context.Context,
 	call message,
-	work func(context.Context) (bool, error),
-) error {
+	work func(context.Context) error,
+) {
 	start := time.Now()
 
 	ctx, span := m.tracer.Start(ctx, "take SEND",
@@ -232,11 +316,11 @@ func (m *messages) take(
 
 	m.payload(span, requestAttr, call.payload)
 
-	breach, err := work(ctx)
+	err := work(ctx)
 	result := taken
 
 	switch {
-	case breach:
+	case errors.Is(err, engine.ErrDropped):
 		result = dropped
 
 		m.logger.With(connAttrs(ctx)...).WarnContext(ctx,
@@ -246,8 +330,6 @@ func (m *messages) take(
 			slog.String(messageKey, call.messageID),
 			slog.Any(errorKey, err),
 		)
-
-		err = nil
 	case err != nil:
 		result = failed
 	default:
@@ -262,8 +344,6 @@ func (m *messages) take(
 		message: call, direction: received, code: "", result: result,
 		took: time.Since(start),
 	})
-
-	return err
 }
 
 // send records a command that work sends to a station, until its answer.
@@ -279,7 +359,7 @@ func (m *messages) send(
 	)
 	defer span.End()
 
-	key := keyOf(call)
+	key := keyOf(call.stationID, call.messageID)
 
 	m.waiting.Store(key, span.SpanContext())
 	defer m.waiting.Delete(key)
@@ -293,7 +373,7 @@ func (m *messages) send(
 
 	switch {
 	case got.err != nil:
-		result = m.failures.outcome(got.err)
+		result = outcomeOf(got.err)
 		m.warn(ctx, call, result, got.err)
 	case got.code != "":
 		result = refused
@@ -343,13 +423,17 @@ func (m *messages) warn(
 // answer links the span of the frame in ctx, which answers a command, to the
 // span of that command. OCPP carries no trace, so they are two traces. It
 // finds a command of this instance only (docs/adr/0037).
-func (m *messages) answer(ctx context.Context, call message) {
+func (m *messages) answer(
+	ctx context.Context,
+	stationID string,
+	call ocppcore.PendingCall,
+) {
 	span := trace.SpanFromContext(ctx)
 	span.SetAttributes(
-		actionAttr.String(call.action), messageAttr.String(call.messageID),
+		actionAttr.String(call.Action), messageAttr.String(call.MessageId),
 	)
 
-	waiting, _ := m.waiting.Load(keyOf(call))
+	waiting, _ := m.waiting.Load(keyOf(stationID, call.MessageId))
 
 	command, ok := waiting.(trace.SpanContext)
 	if ok {
@@ -382,7 +466,7 @@ func (m *messages) end(ctx context.Context, done ending) {
 	}
 
 	m.duration.Record(ctx, done.took.Seconds(), metric.WithAttributes(
-		subprotocolAttr.String(m.subprotocol),
+		subprotocolAttr.String(done.subprotocol),
 		actionAttr.String(done.action),
 		directionAttr.String(done.direction),
 		outcomeAttr.String(string(done.result)),
@@ -413,9 +497,9 @@ func (m *messages) attributesOf(call message) trace.SpanStartEventOption {
 
 // keyOf returns the key of a command. The core compares station identities
 // without regard to case.
-func keyOf(call message) commandKey {
+func keyOf(stationID, messageID string) commandKey {
 	return commandKey{
-		stationID: strings.ToLower(call.stationID),
-		messageID: call.messageID,
+		stationID: strings.ToLower(stationID),
+		messageID: messageID,
 	}
 }

@@ -15,9 +15,13 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/apiserver"
+	"github.com/evcorehq/ocpp/operator"
+	"github.com/evcorehq/ocpp/session"
 	command16 "github.com/evcorehq/ocppapi/ocpp16/command"
 	command201 "github.com/evcorehq/ocppapi/ocpp201/command"
 	command21 "github.com/evcorehq/ocppapi/ocpp21/command"
+	"github.com/evcorehq/ocppcore/engine"
+	"github.com/evcorehq/ocppcore/registry"
 	"go.opentelemetry.io/otel/attribute"
 	otelcodes "go.opentelemetry.io/otel/codes"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -43,10 +47,9 @@ const (
 )
 
 var (
-	errValue      = errors.New("rule broken by " + valueInError)
-	errGone       = errors.New("offline")
-	errSilent     = errors.New("silent")
-	errPending    = errors.New("pending")
+	errValue = fmt.Errorf(
+		"%w: rule broken by "+valueInError, engine.ErrInvalidCall,
+	)
 	errStoreFault = errors.New("store away")
 )
 
@@ -380,20 +383,16 @@ func TestCore_RecordsMalformedFrame(t *testing.T) {
 func TestMessages_CommandFails(t *testing.T) {
 	t.Parallel()
 
-	failures := commandErrors{
-		offline: errGone, noAnswer: errSilent,
-		invalid: errValue, notAccepted: errPending,
-	}
-
 	for _, test := range []struct {
 		err     error
 		outcome outcome
 		logged  string
 	}{
-		{errGone, offline, "offline"},
-		{errSilent, noAnswer, "no_answer"},
+		{session.ErrOffline, offline, "offline"},
+		{registry.ErrUnknownStation, offline, "offline"},
+		{session.ErrNoAnswer, noAnswer, "no_answer"},
 		{errValue, notAllowed, "not_allowed"},
-		{errPending, notAllowed, "not_allowed"},
+		{engine.ErrNotAccepted, notAllowed, "not_allowed"},
 		{context.Canceled, canceled, "canceled"},
 		{context.DeadlineExceeded, canceled, "canceled"},
 		{errStoreFault, failed, "store away"},
@@ -401,23 +400,22 @@ func TestMessages_CommandFails(t *testing.T) {
 		t.Run(test.err.Error(), func(t *testing.T) {
 			t.Parallel()
 
-			checkFailure(t, failures, test.err, test.outcome, test.logged)
+			checkFailure(t, test.err, test.outcome, test.logged)
 		})
 	}
 }
 
 func checkFailure(
-	t *testing.T, failures commandErrors, err error, want outcome,
-	logged string,
+	t *testing.T, err error, want outcome, logged string,
 ) {
 	t.Helper()
 
 	record := newRecording()
 	newMessages(
-		portsOf(record.providers(), record.logger()), ocpp16, failures,
+		record.providers(), operator.DefaultSlug, record.logger(),
 	).send(t.Context(), message{
-		stationID: stationID, action: "Reset", messageID: "r1", known: true,
-		payload: nil,
+		stationID: stationID, subprotocol: ocpp16, action: "Reset",
+		messageID: "r1", known: true, payload: nil,
 	}, func(context.Context) reply {
 		return reply{err: err, code: "", description: "", payload: nil}
 	})
@@ -446,12 +444,10 @@ func TestMessages_Payloads(t *testing.T) {
 		providers.Payloads = payloads
 
 		newMessages(
-			portsOf(providers, record.logger()), ocpp16, commandErrors{
-				offline: nil, noAnswer: nil, invalid: nil, notAccepted: nil,
-			},
+			providers, operator.DefaultSlug, record.logger(),
 		).send(t.Context(), message{
-			stationID: stationID, action: "ChangeConfiguration",
-			messageID: "c1", known: true,
+			stationID: stationID, subprotocol: ocpp16,
+			action: "ChangeConfiguration", messageID: "c1", known: true,
 			payload: []byte(`{"key":"AuthorizationKey","value":"` +
 				valueInError + `"}`),
 		}, func(context.Context) reply {

@@ -9,8 +9,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/evcorehq/ocpp/registry"
 	pb "github.com/evcorehq/ocppapi/admin"
+	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/ocppsecurity"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

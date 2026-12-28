@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/evcorehq/ocpp-gateway/queue"
-	"github.com/evcorehq/ocpp/registry"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppcore/registry"
 )
 
 const (

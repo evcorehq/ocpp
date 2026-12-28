@@ -9,9 +9,9 @@ import (
 
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
-	"github.com/evcorehq/ocpp/registry"
 	domain "github.com/evcorehq/ocpp21/events"
 	"github.com/evcorehq/ocpp21j"
+	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/testkit/testdb"
 )
 

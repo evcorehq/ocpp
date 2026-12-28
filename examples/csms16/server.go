@@ -10,13 +10,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/evcorehq/ocpp/session16"
-	"github.com/evcorehq/ocpp16/chargepoint"
+	"github.com/evcorehq/ocpp/session"
 	"github.com/evcorehq/ocpp16/decider"
-	"github.com/evcorehq/ocpp16/dispatch"
 	"github.com/evcorehq/ocpp16/memstore"
-	"github.com/evcorehq/ocpp16j"
 	"github.com/evcorehq/ocppcore"
+	"github.com/evcorehq/ocppcore/engine"
+	"github.com/evcorehq/ocppcore/registry"
 	ocppjws "github.com/evcorehq/ocppj-ws"
 )
 
@@ -27,8 +26,8 @@ const errorKey = "error"
 type central struct {
 	logger *slog.Logger
 	// runner reads and writes the OCPP-J frames of each connection.
-	runner *session16.Runner
-	// sockets holds the open *ocppjws.Conn of each ConnectionId.
+	runner *session.Runner
+	// sockets holds the open *ocppjws.Conn of each connection ID.
 	sockets sync.Map
 }
 
@@ -38,27 +37,22 @@ type central struct {
 func newHandler(
 	logger *slog.Logger, business decider.Decider,
 ) *ocppjws.Handler {
-	dispatcher := dispatch.New(dispatch.Config{
-		Store: memstore.New(), Decider: business, Now: time.Now,
+	//nolint:exhaustruct_v5 // It serves only the version that has a store.
+	rules := engine.New(engine.Config{
+		Stations: new(registry.Memory),
+		Store16:  memstore.New(), Decider16: business,
 	})
 
 	server := new(central)
 	server.logger = logger
-	server.runner = session16.New(session16.Config{
-		Store:  new(ocppcore.MemoryStore),
-		Sender: server,
-		Handle: func(
-			ctx context.Context,
-			identity chargepoint.Identity,
-			call ocpp16j.Call,
-			_ time.Time,
-		) (ocpp16j.Message, error) {
-			return dispatcher.HandleCall(ctx, identity, call)
-		},
-		Answered: nil,
-		Lock:     nil,
-		Timeout:  ocppcore.ResponseTimeout,
-		Now:      time.Now,
+	server.runner = session.New(session.Config{
+		Engine:  func() *engine.Engine { return rules },
+		Store:   new(ocppcore.MemoryStore),
+		Sender:  server,
+		Receive: nil,
+		Lock:    nil,
+		Timeout: ocppcore.ResponseTimeout,
+		Now:     time.Now,
 	})
 
 	//nolint:exhaustruct_v5 // The ReadLimit keeps its default.
@@ -67,15 +61,15 @@ func newHandler(
 	}
 }
 
-// Send writes a frame to the Charge Point. It implements session16.Sender.
+// Send writes a frame to the Charge Point. It implements session.Sender.
 func (c *central) Send(
-	ctx context.Context, conn session16.Connection, frame []byte,
+	ctx context.Context, conn session.Connection, frame []byte,
 ) error {
-	value, _ := c.sockets.Load(conn.ConnectionId)
+	value, _ := c.sockets.Load(conn.ConnectionID)
 
 	socket, open := value.(*ocppjws.Conn)
 	if !open {
-		return session16.ErrOffline
+		return session.ErrOffline
 	}
 
 	err := socket.Write(ctx, frame)
@@ -93,20 +87,21 @@ func accept(
 	_ context.Context, handshake ocppjws.Handshake,
 ) (string, error) {
 	return ocppjws.Negotiate(
-		handshake.Subprotocols, []string{session16.Subprotocol},
+		handshake.Subprotocols, []string{engine.OCPP16},
 	), nil
 }
 
 // serve handles the frames of one connection until it closes.
 func (c *central) serve(ctx context.Context, socket *ocppjws.Conn) {
-	conn := session16.Connection{
-		Identity:     socket.Identity(),
-		ConnectionId: rand.Text(),
+	conn := session.Connection{
+		StationID:    socket.Identity(),
+		ConnectionID: rand.Text(),
+		Subprotocol:  engine.OCPP16,
 	}
 	logger := c.logger.With("station_id", socket.Identity())
 
-	c.sockets.Store(conn.ConnectionId, socket)
-	defer c.sockets.Delete(conn.ConnectionId)
+	c.sockets.Store(conn.ConnectionID, socket)
+	defer c.sockets.Delete(conn.ConnectionID)
 
 	err := c.runner.Open(ctx, conn)
 	if err != nil {
@@ -130,7 +125,7 @@ func (c *central) serve(ctx context.Context, socket *ocppjws.Conn) {
 // readFrames gives each frame of the connection to the runner, and returns why
 // it stopped.
 func (c *central) readFrames(
-	ctx context.Context, conn session16.Connection, socket *ocppjws.Conn,
+	ctx context.Context, conn session.Connection, socket *ocppjws.Conn,
 ) error {
 	for {
 		frame, err := socket.Read(ctx)
@@ -139,15 +134,16 @@ func (c *central) readFrames(
 		}
 
 		err = c.runner.Frame(ctx, conn, frame, time.Now())
-		// After a malformed frame the connection goes on. After a fault of
-		// the server it closes, and the station connects again.
-		if err != nil && !errors.Is(err, session16.ErrMalformed) {
+		// A frame that was handled with a fault, such as a malformed one,
+		// leaves the connection open. After another fault it closes, and the
+		// station connects again.
+		if err != nil && !errors.Is(err, session.ErrHandled) {
 			return fmt.Errorf("handle a frame: %w", err)
 		}
 	}
 }
 
 var (
-	_ session16.Sender = (*central)(nil)
-	_ http.Handler     = (*ocppjws.Handler)(nil)
+	_ session.Sender = (*central)(nil)
+	_ http.Handler   = (*ocppjws.Handler)(nil)
 )
