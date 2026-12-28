@@ -16,6 +16,9 @@ with the section names of Conventional Changelog. The project follows
   template for new repositories has the new names too.
 - The Release workflow replaces a file that a failed upload left in the GitHub
   release. In v0.4.1 such a file stopped the workflow before the Helm chart.
+- The new workflow Helm chart publishes the chart of a release. The Release
+  workflow calls it, and a maintainer can start it by hand:
+  `gh workflow run helm-chart.yml -f tag=vX.Y.Z`.
 
 ## [v0.4.1] - 2026-12-28
 
