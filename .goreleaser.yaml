@@ -33,7 +33,7 @@ builds:
   # line of go.mod pins. GoReleaser looks for a main function in local
   # folders only, so that check is off.
   - id: ocpp-gateway
-    main: github.com/evcorehq/ocpp-gateway/cmd/ocpp-gateway
+    main: github.com/evcorehq/ocppgateway/cmd/ocpp-gateway
     no_main_check: true
     binary: ocpp-gateway
     env: *env

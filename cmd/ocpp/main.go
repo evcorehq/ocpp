@@ -42,7 +42,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/telemetry"
 	"github.com/evcorehq/ocpp/apiserver"
 	client16 "github.com/evcorehq/ocpp/grpc16/decider"
 	client201 "github.com/evcorehq/ocpp/grpc201/decider"
@@ -56,6 +55,7 @@ import (
 	decider21 "github.com/evcorehq/ocpp21/decider"
 	deciderpb201 "github.com/evcorehq/ocppapi/ocpp201/decider"
 	deciderpb21 "github.com/evcorehq/ocppapi/ocpp21/decider"
+	"github.com/evcorehq/ocppgateway/telemetry"
 	"github.com/evcorehq/ocppqueue"
 	"github.com/evcorehq/ocppqueue/driver"
 	"github.com/jackc/pgx/v5"

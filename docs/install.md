@@ -16,7 +16,7 @@ station --> (ocpp-proxy) --> gateway --> queue --> core --> PostgreSQL
 | Part | Default | To leave it out or replace it |
 | --- | --- | --- |
 | Core | On | Always there |
-| [Gateway](https://github.com/evcorehq/ocpp-gateway) | On | Run it elsewhere, on the same queue |
+| [Gateway](https://github.com/evcorehq/ocppgateway) | On | Run it elsewhere, on the same queue |
 | Queue, Valkey | On | Give the URL of your Redis or Valkey |
 | PostgreSQL 19 | On | Give the URL of your database |
 | [ocpp-proxy](https://github.com/evcorehq/ocpp-proxy) | Off | Turn it on to share the stations with other systems |

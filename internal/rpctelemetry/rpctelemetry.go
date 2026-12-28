@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocpp/internal/mask"
+	"github.com/evcorehq/ocppgateway/traceparent"
 	"go.opentelemetry.io/otel/attribute"
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"

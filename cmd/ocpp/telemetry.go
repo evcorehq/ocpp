@@ -7,11 +7,11 @@ import (
 	"os"
 	"runtime/debug"
 
-	"github.com/evcorehq/ocpp-gateway/telemetry"
 	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/internal/rpctelemetry"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/settings"
+	"github.com/evcorehq/ocppgateway/telemetry"
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"

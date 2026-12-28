@@ -42,8 +42,8 @@ What belongs to another piece:
   [ocpp201](https://github.com/evcorehq/ocpp201),
   [ocpp21](https://github.com/evcorehq/ocpp21). Only the gRPC
   adapters and the examples name an OCPP message here.
-- The websocket: [ocppj-ws](https://github.com/evcorehq/ocppj-ws) and
-  [ocpp-gateway](https://github.com/evcorehq/ocpp-gateway). The core opens
+- The websocket: [ocppws](https://github.com/evcorehq/ocppws) and
+  [ocppgateway](https://github.com/evcorehq/ocppgateway). The core opens
   no websocket.
 - Protos and generated API code:
   [ocppapi](https://github.com/evcorehq/ocppapi).

@@ -16,7 +16,7 @@ import (
 	"github.com/evcorehq/ocppcore"
 	"github.com/evcorehq/ocppcore/engine"
 	"github.com/evcorehq/ocppcore/registry"
-	ocppjws "github.com/evcorehq/ocppj-ws"
+	ocppjws "github.com/evcorehq/ocppws"
 )
 
 // errorKey is the log key of an error.

@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.4.0] - 2026-12-28
+
 ### ⚠ BREAKING CHANGES
 
 - The packages `session16`, `session201` and `session21` are gone. Use the new
@@ -59,11 +61,18 @@ with the section names of Conventional Changelog. The project follows
 - A command gets its answer when another core instance than the one with the
   request takes the frame of the station. It got no answer.
 
+### Build System
+
+- The core uses `github.com/evcorehq/ocppgateway` and
+  `github.com/evcorehq/ocppws`, the new names of `ocpp-gateway` and `ocppj-ws`.
+  The program, the image and the service keep the name `ocpp-gateway`.
+
 ### Documentation
 
 - Each package has a README with its overview, its examples if it has any, and an
   index. `make readmes` writes them from the Go doc comments, and CI checks
   them. The repository template has the same.
+- More examples run in the documentation.
 - Package `postgres` tells how to open the stores and names those of OCPP 2.0.1
   and 2.1. Package `postgres/gen` has a package comment.
 

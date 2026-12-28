@@ -9,9 +9,9 @@ import (
 	"math"
 	"time"
 
-	"github.com/evcorehq/ocpp-gateway/traceparent"
 	"github.com/evcorehq/ocppapi/gateway"
 	"github.com/evcorehq/ocppcore/registry"
+	"github.com/evcorehq/ocppgateway/traceparent"
 	"github.com/evcorehq/ocppqueue"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"

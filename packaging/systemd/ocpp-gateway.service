@@ -1,6 +1,6 @@
 [Unit]
 Description=OCPP engine: gateway, the WebSocket connections of the stations
-Documentation=https://github.com/evcorehq/ocpp-gateway
+Documentation=https://github.com/evcorehq/ocppgateway
 Wants=network-online.target
 # The gateway does not require the core: it keeps the stations connected
 # while the core restarts (ADR 0009).

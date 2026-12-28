@@ -31,7 +31,7 @@ does.
 | Read the closed list of settings | Change protocol behaviour by a setting |
 | Run the embedded SQL migrations on start | Hold session state in memory: it lives in PostgreSQL |
 | Keep the station registry: identity, credentials, version | Store idTags or answer a business question: the CSMS does, through the Decider |
-| Serve the gateway contract over the queue port | Open a websocket: [ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) does, with [ocppj-ws](https://github.com/evcorehq/ocppj-ws) |
+| Serve the gateway contract over the queue port | Open a websocket: [ocppgateway](https://github.com/evcorehq/ocppgateway) does, with [ocppws](https://github.com/evcorehq/ocppws) |
 | Pick the version engine by subprotocol | Parse a message: [ocpp16](https://github.com/evcorehq/ocpp16), [ocpp201](https://github.com/evcorehq/ocpp201) and [ocpp21](https://github.com/evcorehq/ocpp21) do |
 | Serve the Administration API | Track a pending CALL: [ocppcore](https://github.com/evcorehq/ocppcore) does |
 
@@ -49,7 +49,7 @@ alone, by any project.
 ## Quick start
 
 One compose file starts the core, a
-[gateway](https://github.com/evcorehq/ocpp-gateway), the queue between them
+[gateway](https://github.com/evcorehq/ocppgateway), the queue between them
 (Valkey) and PostgreSQL:
 
 ```sh
@@ -344,8 +344,8 @@ modules:
 | [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | Takes the accents off a letter, for the slug of an operator ([ADR 0040](docs/adr/0040-operators.md)). The standard library cannot decompose a character. Only `operator` imports it. |
 | [go.opentelemetry.io/otel](https://github.com/open-telemetry/opentelemetry-go) | The OpenTelemetry API: traces and metrics ([ADR 0037](docs/adr/0037-opentelemetry.md)). The SDK comes in through package `telemetry` of the gateway. Tests also read OTLP with `go.opentelemetry.io/proto/otlp`. |
 | [github.com/evcorehq/ocppqueue](https://github.com/evcorehq/ocppqueue) | The queue port and its drivers (ADR 0043). Its driver for Redis and Valkey brings in [go-redis](https://github.com/redis/go-redis). |
-| [github.com/evcorehq/ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) | The packages `telemetry` and `traceparent` for OpenTelemetry, which the core and the gateway share ([ADR 0037](docs/adr/0037-opentelemetry.md)). The core imports nothing else of the gateway. The `tool` line of `go.mod` pins the gateway program that the release packages hold ([ADR 0035](docs/adr/0035-linux-packages.md)). |
-| [github.com/evcorehq/ocppj-ws](https://github.com/evcorehq/ocppj-ws) | The WebSocket, used only under `examples`. |
+| [github.com/evcorehq/ocppgateway](https://github.com/evcorehq/ocppgateway) | The packages `telemetry` and `traceparent` for OpenTelemetry, which the core and the gateway share ([ADR 0037](docs/adr/0037-opentelemetry.md)). The core imports nothing else of the gateway. The `tool` line of `go.mod` pins the gateway program that the release packages hold ([ADR 0035](docs/adr/0035-linux-packages.md)). |
+| [github.com/evcorehq/ocppws](https://github.com/evcorehq/ocppws) | The WebSocket, used only under `examples`. |
 | [github.com/coder/websocket](https://github.com/coder/websocket) | The simulated station in the tests of the examples and in `scripts/station`. |
 | [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |
 
