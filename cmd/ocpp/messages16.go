@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/evcorehq/ocpp/session16"
 	"github.com/evcorehq/ocpp16/chargepoint"
-	session16 "github.com/evcorehq/ocpp16/session"
 	"github.com/evcorehq/ocpp16j"
 	"github.com/evcorehq/ocppcore"
 )

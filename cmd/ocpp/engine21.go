@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/link"
+	"github.com/evcorehq/ocpp/session21"
 	"github.com/evcorehq/ocpp21/credentials"
 	"github.com/evcorehq/ocpp21/decider"
 	"github.com/evcorehq/ocpp21/dispatch"
@@ -15,7 +16,6 @@ import (
 	"github.com/evcorehq/ocpp21/grpc/command"
 	"github.com/evcorehq/ocpp21/grpc/data"
 	"github.com/evcorehq/ocpp21/grpc/events"
-	"github.com/evcorehq/ocpp21/session"
 	"github.com/evcorehq/ocpp21/store"
 	"github.com/evcorehq/ocpp21j"
 	commandpb "github.com/evcorehq/ocppapi/ocpp21/command"
@@ -53,7 +53,7 @@ type stores21 struct {
 type services21 struct {
 	record *messages
 	engine link.Engine
-	runner *session.Runner
+	runner *session21.Runner
 	stores stores21
 }
 
@@ -68,7 +68,7 @@ func newServices21(needed ports, server *link.Server) *services21 {
 
 	record := record21(needed)
 
-	runner := session.New(session.Config{
+	runner := session21.New(session21.Config{
 		Store:  needed.Sessions,
 		Sender: sender21{server: server},
 		Handle: record.received21(checkingSerialNumber21(
@@ -77,13 +77,15 @@ func newServices21(needed ports, server *link.Server) *services21 {
 		HandleSend: handleSend21(kept.Store, record),
 		Sending: bothSending21(
 			dispatcher21(kept.Store, nil, nil).Sending,
-			credentials.Sending(changes),
+			session21.SendingFunc(credentials.Sending(changes)),
 		),
-		Check:    dispatch.CheckResponse,
-		Answered: record.answered21(credentials.Answered(changes)),
-		Lock:     server.Lock,
-		Timeout:  ocppcore.ResponseTimeout,
-		Now:      nil,
+		Check: dispatch.CheckResponse,
+		Answered: record.answered21(
+			session21.AnsweredFunc(credentials.Answered(changes)),
+		),
+		Lock:    server.Lock,
+		Timeout: ocppcore.ResponseTimeout,
+		Now:     nil,
 	})
 
 	return &services21{
@@ -98,9 +100,9 @@ func newServices21(needed ports, server *link.Server) *services21 {
 
 // record21 returns the messages of OCPP 2.1.
 func record21(needed ports) *messages {
-	return newMessages(needed, session.Subprotocol, commandErrors{
-		offline:     session.ErrOffline,
-		noAnswer:    session.ErrNoAnswer,
+	return newMessages(needed, session21.Subprotocol, commandErrors{
+		offline:     session21.ErrOffline,
+		noAnswer:    session21.ErrNoAnswer,
 		invalid:     credentials.ErrInvalidValue,
 		notAccepted: dispatch.ErrNotAccepted,
 	})
@@ -125,7 +127,7 @@ func (s *services21) register(
 
 // bothSending21 shows a CALL to first, then to second. An error of first ends
 // it.
-func bothSending21(first, second session.SendingFunc) session.SendingFunc {
+func bothSending21(first, second session21.SendingFunc) session21.SendingFunc {
 	return func(
 		ctx context.Context,
 		station ocpp21j.ChargingStationIdentity,
@@ -155,7 +157,7 @@ func dispatcher21(
 func handle21(
 	kept store.Store,
 	decide func() decider.Decider,
-) session.HandleFunc {
+) session21.HandleFunc {
 	return func(
 		ctx context.Context,
 		station ocpp21j.ChargingStationIdentity,
@@ -171,7 +173,7 @@ func handle21(
 // handleSend21 takes the SEND messages of OCPP 2.1 Charging Stations. One that
 // breaks the spec is logged and dropped: a SEND message gets no answer (Part 4,
 // section 4.2.4).
-func handleSend21(kept store.Store, record *messages) session.SendFunc {
+func handleSend21(kept store.Store, record *messages) session21.SendFunc {
 	return func(
 		ctx context.Context,
 		station ocpp21j.ChargingStationIdentity,
@@ -195,7 +197,7 @@ func handleSend21(kept store.Store, record *messages) session.SendFunc {
 
 // engine21 is the OCPP 2.1 engine of the gateway link.
 type engine21 struct {
-	runner *session.Runner
+	runner *session21.Runner
 	store  store21
 	logger *slog.Logger
 }
@@ -241,9 +243,9 @@ func (e engine21) Frame(
 	err := e.runner.Frame(ctx, current, frame.Data, frame.ReceivedAt)
 
 	switch {
-	case errors.Is(err, session.ErrMalformed):
+	case errors.Is(err, session21.ErrMalformed):
 		warnFrame(ctx, e.logger, conn, "malformed frame dropped", err)
-	case errors.Is(err, session.ErrResultRefused):
+	case errors.Is(err, session21.ErrResultRefused):
 		warnFrame(
 			ctx, e.logger, conn, "the station refused a CALLRESULT", err,
 		)
@@ -283,17 +285,17 @@ func (e engine21) Closed(
 func (e engine21) connection(
 	ctx context.Context,
 	conn link.Conn,
-) (session.Connection, bool) {
+) (session21.Connection, bool) {
 	identity, err := ocpp21j.NewChargingStationIdentity(conn.StationID)
 	if err != nil {
 		warnFrame(ctx, e.logger, conn, "identity not allowed in OCPP 2.1", err)
 
-		var none session.Connection
+		var none session21.Connection
 
 		return none, false
 	}
 
-	return session.Connection{
+	return session21.Connection{
 		Identity: identity, ConnectionId: conn.ConnectionID,
 	}, true
 }
@@ -302,7 +304,7 @@ func (e engine21) connection(
 // it carries the time of the core.
 func (e engine21) saveEvent(
 	ctx context.Context,
-	conn session.Connection,
+	conn session21.Connection,
 	event domain.Event,
 ) error {
 	//nolint:wrapcheck // the store names its faults.
@@ -316,18 +318,18 @@ type sender21 struct {
 	server *link.Server
 }
 
-// Send sends frame to the connection, or fails with session.ErrOffline
+// Send sends frame to the connection, or fails with session21.ErrOffline
 // when the connection is no longer the station's open one.
 func (s sender21) Send(
 	ctx context.Context,
-	conn session.Connection,
+	conn session21.Connection,
 	frame []byte,
 ) error {
 	err := sendFrame(
 		ctx, s.server, conn.Identity.Value(), conn.ConnectionId, frame,
 	)
 	if errors.Is(err, link.ErrOffline) {
-		return fmt.Errorf(wrapRunner, session.ErrOffline, err)
+		return fmt.Errorf(wrapRunner, session21.ErrOffline, err)
 	}
 
 	return err
@@ -337,7 +339,7 @@ func (s sender21) Send(
 // through the station's session.
 type caller21 struct {
 	record *messages
-	runner *session.Runner
+	runner *session21.Runner
 }
 
 // Call maps the errors of the session to the ones of the Command service: no
@@ -360,13 +362,13 @@ func (c caller21) Call(
 	)
 
 	switch {
-	case errors.Is(err, session.ErrOffline):
+	case errors.Is(err, session21.ErrOffline):
 		return nil, fmt.Errorf(wrapRunner, command.ErrNotConnected, err)
 	case errors.Is(err, credentials.ErrInvalidValue):
 		return nil, fmt.Errorf(wrapRunner, command.ErrInvalidCall, err)
 	case errors.Is(err, dispatch.ErrNotAccepted):
 		return nil, fmt.Errorf(wrapRunner, command.ErrNotAccepted, err)
-	case errors.Is(err, session.ErrNoAnswer):
+	case errors.Is(err, session21.ErrNoAnswer):
 		return nil, fmt.Errorf(wrapRunner, command.ErrNoAnswer, err)
 	case err != nil:
 		return nil, fmt.Errorf("command: %w", err)

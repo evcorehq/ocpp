@@ -8,8 +8,8 @@ import (
 	"fmt"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
+	"github.com/evcorehq/ocpp/session21"
 	"github.com/evcorehq/ocpp21/events"
-	"github.com/evcorehq/ocpp21/session"
 	"github.com/evcorehq/ocpp21/store"
 	"github.com/evcorehq/ocpp21/transaction"
 	"github.com/evcorehq/ocpp21j"
@@ -32,7 +32,7 @@ func (s *Store21) SaveTransactionEvent(
 	row := gen.PutTransactionEventsParams{
 		OperatorID:    s.operatorID,
 		Identity:      station.Value(),
-		Subprotocol:   session.Subprotocol,
+		Subprotocol:   session21.Subprotocol,
 		TransactionID: event.TransactionInfo().TransactionId().Value(),
 		StartRequest:  json.RawMessage(noMessage),
 		StopRequest:   json.RawMessage(noMessage),
@@ -147,7 +147,7 @@ func (s *Store21) Transactions(
 		ctx, gen.ListNewestTransactionsParams{
 			OperatorID:  queries.operatorID,
 			Identity:    station.Value(),
-			Subprotocol: session.Subprotocol,
+			Subprotocol: session21.Subprotocol,
 			Before:      bound,
 			MaxCount:    int32(limit), //nolint:gosec // a page size
 		},
@@ -177,7 +177,7 @@ func getTransaction21(
 	row, err := queries.GetTransaction(ctx, gen.GetTransactionParams{
 		OperatorID:    queries.operatorID,
 		Identity:      station.Value(),
-		Subprotocol:   session.Subprotocol,
+		Subprotocol:   session21.Subprotocol,
 		TransactionID: transactionId.Value(),
 	})
 	if errors.Is(err, sql.ErrNoRows) {

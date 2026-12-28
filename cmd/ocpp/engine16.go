@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/link"
+	"github.com/evcorehq/ocpp/session16"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	"github.com/evcorehq/ocpp16/credentials"
 	"github.com/evcorehq/ocpp16/decider"
@@ -16,7 +17,6 @@ import (
 	"github.com/evcorehq/ocpp16/grpc/command"
 	"github.com/evcorehq/ocpp16/grpc/data"
 	"github.com/evcorehq/ocpp16/grpc/events"
-	"github.com/evcorehq/ocpp16/session"
 	"github.com/evcorehq/ocpp16j"
 	commandpb "github.com/evcorehq/ocppapi/ocpp16/command"
 	datapb "github.com/evcorehq/ocppapi/ocpp16/data"
@@ -67,14 +67,16 @@ func newServices16(needed ports, server *link.Server) *services16 {
 
 	record := record16(needed)
 
-	runner := session.New(session.Config{
-		Store:    needed.Sessions,
-		Sender:   sender16{server: server},
-		Handle:   record.received16(handle16(kept.Store, decide)),
-		Answered: record.answered16(credentials.Answered(changes)),
-		Lock:     server.Lock,
-		Timeout:  ocppcore.ResponseTimeout,
-		Now:      nil,
+	runner := session16.New(session16.Config{
+		Store:  needed.Sessions,
+		Sender: sender16{server: server},
+		Handle: record.received16(handle16(kept.Store, decide)),
+		Answered: record.answered16(
+			session16.AnsweredFunc(credentials.Answered(changes)),
+		),
+		Lock:    server.Lock,
+		Timeout: ocppcore.ResponseTimeout,
+		Now:     nil,
 	})
 
 	return &services16{
@@ -89,9 +91,9 @@ func newServices16(needed ports, server *link.Server) *services16 {
 
 // record16 returns the messages of OCPP 1.6.
 func record16(needed ports) *messages {
-	return newMessages(needed, session.Subprotocol, commandErrors{
-		offline:     session.ErrOffline,
-		noAnswer:    session.ErrNoAnswer,
+	return newMessages(needed, session16.Subprotocol, commandErrors{
+		offline:     session16.ErrOffline,
+		noAnswer:    session16.ErrNoAnswer,
 		invalid:     credentials.ErrInvalidValue,
 		notAccepted: nil,
 	})
@@ -119,7 +121,7 @@ func (s *services16) register(
 func handle16(
 	store dispatch.Store,
 	decide func() decider.Decider,
-) session.HandleFunc {
+) session16.HandleFunc {
 	return func(
 		ctx context.Context,
 		chargePoint chargepoint.Identity,
@@ -138,7 +140,7 @@ func handle16(
 
 // engine16 is the OCPP 1.6 engine of the gateway link.
 type engine16 struct {
-	runner *session.Runner
+	runner *session16.Runner
 	store  store16
 	logger *slog.Logger
 }
@@ -170,7 +172,7 @@ func (e engine16) Frame(
 	frame link.Frame,
 ) error {
 	err := e.runner.Frame(ctx, connection16(conn), frame.Data, frame.ReceivedAt)
-	if errors.Is(err, session.ErrMalformed) {
+	if errors.Is(err, session16.ErrMalformed) {
 		warnFrame(ctx, e.logger, conn, "malformed frame dropped", err)
 
 		return nil
@@ -212,8 +214,8 @@ func (e engine16) saveEvent(
 }
 
 // connection16 returns the session connection of a link connection.
-func connection16(conn link.Conn) session.Connection {
-	return session.Connection{
+func connection16(conn link.Conn) session16.Connection {
+	return session16.Connection{
 		Identity:     conn.StationID,
 		ConnectionId: conn.ConnectionID,
 	}
@@ -224,16 +226,16 @@ type sender16 struct {
 	server *link.Server
 }
 
-// Send sends frame to the connection, or fails with session.ErrOffline
+// Send sends frame to the connection, or fails with session16.ErrOffline
 // when the connection is no longer the station's open one.
 func (s sender16) Send(
 	ctx context.Context,
-	conn session.Connection,
+	conn session16.Connection,
 	frame []byte,
 ) error {
 	err := sendFrame(ctx, s.server, conn.Identity, conn.ConnectionId, frame)
 	if errors.Is(err, link.ErrOffline) {
-		return fmt.Errorf(wrapRunner, session.ErrOffline, err)
+		return fmt.Errorf(wrapRunner, session16.ErrOffline, err)
 	}
 
 	return err
@@ -265,11 +267,11 @@ func (c caller16) Call(
 	)
 
 	switch {
-	case errors.Is(err, session.ErrOffline):
+	case errors.Is(err, session16.ErrOffline):
 		return nil, fmt.Errorf(wrapRunner, command.ErrNotConnected, err)
 	case errors.Is(err, credentials.ErrInvalidValue):
 		return nil, fmt.Errorf(wrapRunner, command.ErrInvalidCall, err)
-	case errors.Is(err, session.ErrNoAnswer):
+	case errors.Is(err, session16.ErrNoAnswer):
 		return nil, fmt.Errorf(wrapRunner, command.ErrNoAnswer, err)
 	case err != nil:
 		return nil, fmt.Errorf("command: %w", err)

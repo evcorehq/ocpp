@@ -3,9 +3,9 @@ package main
 import (
 	"context"
 
+	"github.com/evcorehq/ocpp/session16"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	"github.com/evcorehq/ocpp16/credentials"
-	"github.com/evcorehq/ocpp16/session"
 	"github.com/evcorehq/ocppsecurity"
 )
 
@@ -28,7 +28,7 @@ func (c credentials16) ProposeAuthorizationKey(
 ) error {
 	return proposal(
 		c.changes.proposeKey(ctx, string(identity), messageId, hash),
-		session.ErrOffline, credentials.ErrInvalidValue,
+		session16.ErrOffline, credentials.ErrInvalidValue,
 	)
 }
 
@@ -41,7 +41,7 @@ func (c credentials16) ProposeSecurityProfile(
 ) error {
 	return proposal(
 		c.changes.proposeProfile(ctx, string(identity), messageId, profile),
-		session.ErrOffline, credentials.ErrInvalidValue,
+		session16.ErrOffline, credentials.ErrInvalidValue,
 	)
 }
 

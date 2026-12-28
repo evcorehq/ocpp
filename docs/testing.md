@@ -221,6 +221,8 @@ CI runs the same commands. Run `make check` before pushing.
 - Unit tests: `settings`, `registry` (the in-memory store is the code under
   test, not a fake) and the settings refusals of `cmd/ocpp`.
 - Functional tests: `link` (the gateway contract on the in-memory queue),
+  `session16`, `session201` and `session21` (a station and the CSMS over an
+  in-memory connection),
   `migrations` (the embedded files are the released ones) and `cmd/ocpp`
   (the composed core without a database).
 - Integration tests, on PostgreSQL 19 from `testdb`:

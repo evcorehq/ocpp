@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 
+	"github.com/evcorehq/ocpp/session21"
 	"github.com/evcorehq/ocpp21/credentials"
-	"github.com/evcorehq/ocpp21/session"
 	"github.com/evcorehq/ocpp21j"
 	"github.com/evcorehq/ocppsecurity"
 )
@@ -28,7 +28,7 @@ func (c credentials21) ProposeBasicAuthPassword(
 ) error {
 	return proposal(
 		c.changes.proposeKey(ctx, identity.Value(), messageId, hash),
-		session.ErrOffline, credentials.ErrInvalidValue,
+		session21.ErrOffline, credentials.ErrInvalidValue,
 	)
 }
 
@@ -41,7 +41,7 @@ func (c credentials21) ProposeSecurityProfile(
 ) error {
 	return proposal(
 		c.changes.raiseProfile(ctx, identity.Value(), messageId, profile),
-		session.ErrOffline, credentials.ErrInvalidValue,
+		session21.ErrOffline, credentials.ErrInvalidValue,
 	)
 }
 

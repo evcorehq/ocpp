@@ -47,3 +47,4 @@ Each record holds one decision of the engine as a whole.
 | [0039](0039-unsigned-release-tags.md)                 | Release tags need no signature for now                          | Superseded by 0041 | 2026-12-26 |
 | [0040](0040-operators.md)                             | One engine can serve several operators                          | Accepted | 2026-12-26 |
 | [0041](0041-signed-release-tags.md)                   | Release tags are signed again                                   | Accepted | 2026-12-26 |
+| [0042](0042-spec-rules-in-ocppcore.md)                | The spec goes in ocppcore, everything else here                 | Accepted | 2026-12-28 |

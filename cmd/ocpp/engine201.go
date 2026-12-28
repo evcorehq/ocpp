@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/link"
+	"github.com/evcorehq/ocpp/session201"
 	"github.com/evcorehq/ocpp201/credentials"
 	"github.com/evcorehq/ocpp201/decider"
 	"github.com/evcorehq/ocpp201/dispatch"
@@ -15,7 +16,6 @@ import (
 	"github.com/evcorehq/ocpp201/grpc/command"
 	"github.com/evcorehq/ocpp201/grpc/data"
 	"github.com/evcorehq/ocpp201/grpc/events"
-	"github.com/evcorehq/ocpp201/session"
 	"github.com/evcorehq/ocpp201/store"
 	"github.com/evcorehq/ocpp201j"
 	commandpb "github.com/evcorehq/ocppapi/ocpp201/command"
@@ -53,7 +53,7 @@ type stores201 struct {
 type services201 struct {
 	record *messages
 	engine link.Engine
-	runner *session.Runner
+	runner *session201.Runner
 	stores stores201
 }
 
@@ -68,7 +68,7 @@ func newServices201(needed ports, server *link.Server) *services201 {
 
 	record := record201(needed)
 
-	runner := session.New(session.Config{
+	runner := session201.New(session201.Config{
 		Store:  needed.Sessions,
 		Sender: sender201{server: server},
 		Handle: record.received201(checkingSerialNumber(
@@ -77,12 +77,14 @@ func newServices201(needed ports, server *link.Server) *services201 {
 		// Sending asks no Decider.
 		Sending: bothSending(
 			dispatcher201(kept.Store, nil, nil).Sending,
-			credentials.Sending(changes),
+			session201.SendingFunc(credentials.Sending(changes)),
 		),
-		Answered: record.answered201(credentials.Answered(changes)),
-		Lock:     server.Lock,
-		Timeout:  ocppcore.ResponseTimeout,
-		Now:      nil,
+		Answered: record.answered201(
+			session201.AnsweredFunc(credentials.Answered(changes)),
+		),
+		Lock:    server.Lock,
+		Timeout: ocppcore.ResponseTimeout,
+		Now:     nil,
 	})
 
 	return &services201{
@@ -97,9 +99,9 @@ func newServices201(needed ports, server *link.Server) *services201 {
 
 // record201 returns the messages of OCPP 2.0.1.
 func record201(needed ports) *messages {
-	return newMessages(needed, session.Subprotocol, commandErrors{
-		offline:     session.ErrOffline,
-		noAnswer:    session.ErrNoAnswer,
+	return newMessages(needed, session201.Subprotocol, commandErrors{
+		offline:     session201.ErrOffline,
+		noAnswer:    session201.ErrNoAnswer,
 		invalid:     credentials.ErrInvalidValue,
 		notAccepted: dispatch.ErrNotAccepted,
 	})
@@ -124,7 +126,7 @@ func (s *services201) register(
 
 // bothSending shows a CALL to first, then to second. An error of first ends
 // it.
-func bothSending(first, second session.SendingFunc) session.SendingFunc {
+func bothSending(first, second session201.SendingFunc) session201.SendingFunc {
 	return func(
 		ctx context.Context,
 		station ocpp201j.ChargingStationIdentity,
@@ -154,7 +156,7 @@ func dispatcher201(
 func handle201(
 	kept store.Store,
 	decide func() decider.Decider,
-) session.HandleFunc {
+) session201.HandleFunc {
 	return func(
 		ctx context.Context,
 		station ocpp201j.ChargingStationIdentity,
@@ -169,7 +171,7 @@ func handle201(
 
 // engine201 is the OCPP 2.0.1 engine of the gateway link.
 type engine201 struct {
-	runner *session.Runner
+	runner *session201.Runner
 	store  store201
 	logger *slog.Logger
 }
@@ -212,7 +214,7 @@ func (e engine201) Frame(
 	}
 
 	err := e.runner.Frame(ctx, current, frame.Data, frame.ReceivedAt)
-	if errors.Is(err, session.ErrMalformed) {
+	if errors.Is(err, session201.ErrMalformed) {
 		warnFrame(ctx, e.logger, conn, "malformed frame dropped", err)
 
 		return nil
@@ -251,7 +253,7 @@ func (e engine201) Closed(
 func (e engine201) connection(
 	ctx context.Context,
 	conn link.Conn,
-) (session.Connection, bool) {
+) (session201.Connection, bool) {
 	identity, err := ocpp201j.NewChargingStationIdentity(conn.StationID)
 	if err != nil {
 		e.logger.WarnContext(ctx, "identity not allowed in OCPP 2.0.1",
@@ -259,12 +261,12 @@ func (e engine201) connection(
 			slog.Any(errorKey, err),
 		)
 
-		var none session.Connection
+		var none session201.Connection
 
 		return none, false
 	}
 
-	return session.Connection{
+	return session201.Connection{
 		Identity: identity, ConnectionId: conn.ConnectionID,
 	}, true
 }
@@ -273,7 +275,7 @@ func (e engine201) connection(
 // it carries the time of the core.
 func (e engine201) saveEvent(
 	ctx context.Context,
-	conn session.Connection,
+	conn session201.Connection,
 	event domain.Event,
 ) error {
 	//nolint:wrapcheck // the store names its faults.
@@ -287,18 +289,18 @@ type sender201 struct {
 	server *link.Server
 }
 
-// Send sends frame to the connection, or fails with session.ErrOffline
+// Send sends frame to the connection, or fails with session201.ErrOffline
 // when the connection is no longer the station's open one.
 func (s sender201) Send(
 	ctx context.Context,
-	conn session.Connection,
+	conn session201.Connection,
 	frame []byte,
 ) error {
 	err := sendFrame(
 		ctx, s.server, conn.Identity.Value(), conn.ConnectionId, frame,
 	)
 	if errors.Is(err, link.ErrOffline) {
-		return fmt.Errorf(wrapRunner, session.ErrOffline, err)
+		return fmt.Errorf(wrapRunner, session201.ErrOffline, err)
 	}
 
 	return err
@@ -308,7 +310,7 @@ func (s sender201) Send(
 // through the station's session.
 type caller201 struct {
 	record *messages
-	runner *session.Runner
+	runner *session201.Runner
 }
 
 // Call maps the errors of the session to the ones of the Command service: no
@@ -331,13 +333,13 @@ func (c caller201) Call(
 	)
 
 	switch {
-	case errors.Is(err, session.ErrOffline):
+	case errors.Is(err, session201.ErrOffline):
 		return nil, fmt.Errorf(wrapRunner, command.ErrNotConnected, err)
 	case errors.Is(err, credentials.ErrInvalidValue):
 		return nil, fmt.Errorf(wrapRunner, command.ErrInvalidCall, err)
 	case errors.Is(err, dispatch.ErrNotAccepted):
 		return nil, fmt.Errorf(wrapRunner, command.ErrNotAccepted, err)
-	case errors.Is(err, session.ErrNoAnswer):
+	case errors.Is(err, session201.ErrNoAnswer):
 		return nil, fmt.Errorf(wrapRunner, command.ErrNoAnswer, err)
 	case err != nil:
 		return nil, fmt.Errorf("command: %w", err)
