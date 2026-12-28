@@ -88,7 +88,7 @@ services:
   # id keeps its place on the queue when the container is made again (ADR
   # 0028).
   gateway:
-    build: "https://github.com/evcorehq/ocpp-gateway.git#c135def7af8b3f8436ae647046d6f4394b66ff91"
+    build: "https://github.com/evcorehq/ocpp-gateway.git#7ab28f3b8225cffc2d56e2278c1eb8e7cf647c92"
     environment:
       <<: *settings
       OCPP_GATEWAY_ID: gateway-1
