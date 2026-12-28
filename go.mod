@@ -3,6 +3,7 @@ module github.com/evcorehq/ocpp
 go 1.26.0
 
 require (
+	github.com/coder/websocket v1.8.17
 	github.com/evcorehq/ocpp-gateway v0.1.0
 	github.com/evcorehq/ocpp16 v0.1.0
 	github.com/evcorehq/ocpp16j v1.2.0
@@ -18,6 +19,7 @@ require (
 	github.com/evcorehq/ocpp21types v1.1.0
 	github.com/evcorehq/ocppapi v0.3.0
 	github.com/evcorehq/ocppcore v0.1.0
+	github.com/evcorehq/ocppj-ws v0.2.0
 	github.com/evcorehq/ocppsecurity v0.1.0
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
 	github.com/golang-migrate/migrate/v4 v4.20.1
@@ -87,8 +89,6 @@ require (
 
 require (
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
-	github.com/coder/websocket v1.8.17 // indirect
-	github.com/evcorehq/ocppj-ws v0.2.0 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/jackc/pgerrcode v0.0.0-20220416144525-469b46aa5efa // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect

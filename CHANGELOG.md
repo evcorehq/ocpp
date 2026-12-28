@@ -8,6 +8,11 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Features
+
+- `examples/csms16` and `examples/csms201`: a whole CSMS in one process, without
+  a database. They come from ocpp16 and ocpp201.
+
 ## [v0.3.0] - 2026-12-28
 
 ### Features
