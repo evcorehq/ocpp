@@ -111,9 +111,10 @@ nobody used for one hour.
 
 ### 4. How the Redis driver does it
 
-- Each key has a list of its own, and each destination has a list of the keys that
-  are ready. So a slow station holds no other station, and the order inside a key
-  is the order of its list.
+- The messages of a destination stand in one sorted set, by key and then by number.
+  A list has the keys that are ready for a receiver, and a key is in it once. So
+  the order of a station is the order of its numbers, and a slow station holds no
+  other station.
 - A receiver takes a key with its oldest message and gets a lease of 15 seconds,
   which it renews while it works. When the receiver dies, the lease ends and
   another one gets the same message.
