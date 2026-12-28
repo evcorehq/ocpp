@@ -402,10 +402,10 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Start the engine with the reference CSMS
+      - name: Start the engine with tcsms
         run: docker compose up --build --detach --wait
 
-      # The core and the reference CSMS answer, and the core still knows the
+      # The core and tcsms answer, and the core still knows the
       # station after a restart. The gateway refuses an unknown station,
       # and the core a request without the token.
       - name: Use each program

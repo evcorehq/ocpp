@@ -8,6 +8,12 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Build System
+
+- The demo (`compose.demo.yaml`) runs `tcsms`, which replaces `reference-csms`.
+  Its tables are in the schema `tcsms`: start the demo with an empty database,
+  or run `ALTER SCHEMA reference_csms RENAME TO tcsms;` first.
+
 ## [v0.4.0] - 2026-12-28
 
 ### ⚠ BREAKING CHANGES

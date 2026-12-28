@@ -60,7 +60,7 @@ with one job named in the spec's words.
 | OCPP 2.0.1 engine     | [evcorehq/ocpp201](https://github.com/evcorehq/ocpp201)                   | The same for OCPP 2.0.1                                                                                                                               | ocpp201types, ocpp201messages, ocpp201j            |
 | OCPP 2.1 engine       | [evcorehq/ocpp21](https://github.com/evcorehq/ocpp21)                     | The same for OCPP 2.1                                                                                                                                 | ocpp21types, ocpp21messages, ocpp21j               |
 | The core              | [evcorehq/ocpp](https://github.com/evcorehq/ocpp) (this repository)       | The binary, the settings, the sessions of the connections, the PostgreSQL stores, the gateway contract server, the Administration API server and the migrations | Every piece above, except ocppws and the gateway |
-| Reference CSMS        | [evcorehq/reference-csms](https://github.com/evcorehq/reference-csms)     | A small CSMS on top of the engine: Decider with a token table, token API, operator commands                                                           | ocppapi only                                       |
+| tcsms                 | [evcorehq/tcsms](https://github.com/evcorehq/tcsms)                       | A small CSMS on top of the engine: Decider with a token table, token API, operator commands                                                           | ocppapi only                                       |
 | Conformance kit       | [evcorehq/ocpp-conformance](https://github.com/evcorehq/ocpp-conformance) | The test rig, control adapters, recorded CitrineOS results, certification map, discrepancy log, draft PICS                                            | Octane, CitrineOS-Server                           |
 
 A part that shares the dependencies and the release rhythm of its repository
@@ -84,7 +84,7 @@ flowchart BT
   ocppcore --> core
   ocppjws["ocppws"] --> gateway["ocpp-gateway"]
   ocppapi --> gateway
-  ocppapi --> csms["reference-csms"]
+  ocppapi --> csms["tcsms"]
 ```
 
 Each version engine also imports the types, messages and OCPP-J library of its
@@ -262,7 +262,7 @@ sends.
 ## The Decider and its fallback
 
 The engine stores no idTags and has no built-in Decider. Business answers come
-from the CSMS through the Decider. The reference CSMS is one such CSMS, in its
+from the CSMS through the Decider. tcsms is one such CSMS, in its
 own repository.
 
 When the Decider does not answer in time, or no Decider address is set, the
@@ -481,8 +481,8 @@ content of every test ([ADR 0023](adr/0023-test-first-toward-certification.md)).
 - The certification map (test case ids only) and the discrepancy log live in
   evcorehq/ocpp-conformance.
 - Operator steps go through Octane's control contract. The control adapters live
-  in ocpp-conformance, outside every CSMS under test. The engine and the
-  reference CSMS carry no test-only code.
+  in ocpp-conformance, outside every CSMS under test. The engine and tcsms
+  carry no test-only code.
 - Every engine test names the spec section it checks.
 - Every repository follows the same testing policy, in its
   `docs/testing.md`: four test levels (unit, functional, integration on
