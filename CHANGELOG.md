@@ -10,8 +10,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Build System
 
-- `scripts/release.sh` stops when the Weekly workflow did not pass for the files
-  that it releases. The template for new repositories has the same check.
+- `scripts/release.sh` stops when the Full tests workflow did not pass for the
+  files that it releases. The template for new repositories has the same check.
+- The workflow Weekly is now Full tests, and Weekly Security is now Security. The
+  template for new repositories has the new names too.
 
 ## [v0.4.1] - 2026-12-28
 
