@@ -2,6 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-20
+- Changed by: [0043](0043-queue-drivers.md): the queue has
+  drivers, and PostgreSQL is not one of them
 
 ## Context
 
