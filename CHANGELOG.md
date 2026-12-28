@@ -16,6 +16,8 @@ with the section names of Conventional Changelog. The project follows
 - Package `postgres` tells how to open the stores and names those of OCPP 2.0.1
   and 2.1. Package `postgres/gen` has a package comment.
 
+## [v0.3.0] - 2026-12-28
+
 ### Features
 
 - Add the packages `session16`, `session201` and `session21`, which run the
