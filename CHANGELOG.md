@@ -27,6 +27,8 @@ settings do not change.
 
 ### Build System
 
+- `scripts/release.sh` stops when the Weekly workflow did not pass for the files
+  that it releases. The template for new repositories has the same check.
 - CI and the Weekly workflow run the tests on one Go version: the version in
   `go.mod`, which also builds the release. The template for new repositories
   uses the latest stable Go.
