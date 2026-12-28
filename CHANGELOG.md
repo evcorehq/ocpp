@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.3.0] - 2026-12-28
+
 ### Features
 
 - Add the packages `session16`, `session201` and `session21`, which run the
