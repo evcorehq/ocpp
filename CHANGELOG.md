@@ -8,6 +8,12 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Build System
+
+- CI and the release build use Go 1.26.12, the latest patch of Go 1.26. They used
+  1.26.0, without the fixes of the patches after it. The minimum version for
+  modules that depend on this one stays 1.26.0.
+
 ## [v0.4.0] - 2026-12-28
 
 ### ⚠ BREAKING CHANGES
