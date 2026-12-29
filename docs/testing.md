@@ -244,6 +244,10 @@ CI runs the same commands. Run `make check` before pushing.
     ocppcore, checked by its package `storetest`.
   - `cmd/ocpp/postgres_integration_test.go`: the core migrates a real
     database, reports ready and stops on cancel.
+  - `cmd/ocpp/rest_integration_test.go`: every operation of the OpenAPI
+    document of ocppapi, over REST, for a station of OCPP 1.6, 2.0.1 and 2.1.
+    Each answer must be the message that the document names. An operation that
+    the test does not call fails it.
 - `testmain_test.go` in `cmd/ocpp`, `migrations` and `postgres` builds the
   template with `migrations.Up`, the function the core runs on start.
 - Obligations registry:
