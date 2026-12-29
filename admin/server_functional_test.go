@@ -157,7 +157,7 @@ func TestCreateStation_plain(t *testing.T) {
 }
 
 // A station on profile 1 or 2 without a given password gets one from the
-// engine.
+// engine, in the form of OCPP 1.6 and in the one of OCPP 2.0.1 and 2.1.
 func TestCreateStation_makesKey(t *testing.T) {
 	t.Parallel()
 
@@ -167,8 +167,9 @@ func TestCreateStation_makesKey(t *testing.T) {
 		StationId: stationID, SecurityProfile: basicProfile,
 	})
 	if !got.GetStation().GetHasAuthorizationKey() ||
-		!admits(t, stations, got.GetAuthorizationKey()) {
-		t.Errorf("response = %v, want a key that works", got)
+		!admits(t, stations, got.GetAuthorizationKey()) ||
+		!admitsText(t, stations, got.GetBasicAuthPassword()) {
+		t.Errorf("response = %v, want a key and a password that work", got)
 	}
 }
 
@@ -433,6 +434,7 @@ func TestSetAuthorizationKey(t *testing.T) {
 	made, err := server.SetAuthorizationKey(t.Context(),
 		&pb.SetAuthorizationKeyRequest{StationId: stationID})
 	if err != nil || !admits(t, stations, made.GetAuthorizationKey()) ||
+		!admitsText(t, stations, made.GetBasicAuthPassword()) ||
 		admits(t, stations, first) {
 		t.Errorf("SetAuthorizationKey = %v, %v; want only the new key",
 			made, err)
@@ -464,7 +466,8 @@ func TestBasicAuthPassword(t *testing.T) {
 		SecurityProfile:   basicProfile,
 		BasicAuthPassword: &first,
 	})
-	if made.AuthorizationKey != nil || !admitsText(t, stations, first) {
+	if made.AuthorizationKey != nil || made.BasicAuthPassword != nil ||
+		!admitsText(t, stations, first) {
 		t.Errorf("CreateStation = %v, want the given password", made)
 	}
 

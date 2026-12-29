@@ -2,7 +2,9 @@ package admin
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -99,18 +101,16 @@ func (s *Server) CreateStation(
 		return nil, invalidArgument(err)
 	}
 
-	var made *string
+	var made newPassword
 
 	if req.AuthorizationKey != nil || req.BasicAuthPassword != nil ||
 		station.SecurityProfile.UsesAuthorizationKey() {
-		var hash ocppsecurity.KeyHash
-
-		hash, made, err = newKey(req.AuthorizationKey, req.BasicAuthPassword)
+		made, err = newKey(req.AuthorizationKey, req.BasicAuthPassword)
 		if err != nil {
 			return nil, err
 		}
 
-		station = station.SetKey(hash)
+		station = station.SetKey(made.hash)
 	}
 
 	err = s.stations.Create(ctx, station)
@@ -119,7 +119,9 @@ func (s *Server) CreateStation(
 	}
 
 	return &pb.CreateStationResponse{
-		Station: stationProto(station, false), AuthorizationKey: made,
+		Station:           stationProto(station, false),
+		AuthorizationKey:  made.key,
+		BasicAuthPassword: made.text,
 	}, nil
 }
 
@@ -244,21 +246,23 @@ func (s *Server) SetAuthorizationKey(
 	ctx context.Context,
 	req *pb.SetAuthorizationKeyRequest,
 ) (*pb.SetAuthorizationKeyResponse, error) {
-	hash, made, err := newKey(req.AuthorizationKey, req.BasicAuthPassword)
+	made, err := newKey(req.AuthorizationKey, req.BasicAuthPassword)
 	if err != nil {
 		return nil, err
 	}
 
 	err = s.stations.Update(ctx, req.GetStationId(),
 		func(station registry.Station) registry.Station {
-			return station.SetKey(hash)
+			return station.SetKey(made.hash)
 		},
 	)
 	if err != nil {
 		return nil, failed(err)
 	}
 
-	return &pb.SetAuthorizationKeyResponse{AuthorizationKey: made}, nil
+	return &pb.SetAuthorizationKeyResponse{
+		AuthorizationKey: made.key, BasicAuthPassword: made.text,
+	}, nil
 }
 
 // DeleteStation closes the connection of a station and deletes it. Its
@@ -435,33 +439,54 @@ const (
 	textField = "basic_auth_password"
 )
 
-// newKey returns the hash of the password in a request: key holds it in
-// hexadecimal digits (OCPP 1.6), password as text (OCPP 2.0.1). Without
-// either, newKey makes one for OCPP 1.6 and returns it too.
-func newKey(key, password *string) (ocppsecurity.KeyHash, *string, error) {
-	var none ocppsecurity.KeyHash
+// madeLength is the length of a password that the engine makes. Both OCPP 1.6
+// (16 to 20 bytes, Security Whitepaper, A00.FR.205) and OCPP 2.x (16 to 40
+// characters at least, Part 2, A00.FR.205) allow it.
+const madeLength = 20
+
+// newPassword is a password for a station.
+type newPassword struct {
+	// key and text are the password that the engine made: the same bytes in
+	// hexadecimal digits (OCPP 1.6), and as a text (OCPP 2.0.1 and 2.1). They
+	// are nil for a password that the request gave.
+	key, text *string
+	hash      ocppsecurity.KeyHash
+}
+
+// newKey returns the password in a request: key holds it in hexadecimal digits,
+// password as a text. Without either, newKey makes one for a station of any
+// version.
+func newKey(key, password *string) (newPassword, error) {
+	var none newPassword
 
 	switch {
 	case key != nil && password != nil:
-		return none, nil, invalidArgument(errTwoPasswords)
+		return none, invalidArgument(errTwoPasswords)
 	case password != nil:
 		hash, err := ocppsecurity.HashBasicAuthPassword(*password)
 
-		return hash, nil, passwordError(textField, err)
+		return newPassword{key: nil, text: nil, hash: hash},
+			passwordError(textField, err)
 	case key != nil:
 		parsed, err := ocppsecurity.ParseAuthorizationKey(*key)
 		if err != nil {
-			return none, nil, passwordError(keyField, err)
+			return none, passwordError(keyField, err)
 		}
 
 		hash, err := parsed.Hash()
 
-		return hash, nil, passwordError(keyField, err)
+		return newPassword{key: nil, text: nil, hash: hash},
+			passwordError(keyField, err)
 	default:
-		made := ocppsecurity.NewAuthorizationKey()
-		hash, err := made.Hash()
+		// The characters are A to Z and 2 to 7, 5 random bits each.
+		text := rand.Text()[:madeLength]
+		hash, err := ocppsecurity.HashBasicAuthPassword(text)
 
-		return hash, new(made.Hex()), passwordError(keyField, err)
+		return newPassword{
+			key:  new(strings.ToUpper(hex.EncodeToString([]byte(text)))),
+			text: &text,
+			hash: hash,
+		}, passwordError(textField, err)
 	}
 }
 

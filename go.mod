@@ -15,10 +15,10 @@ require (
 	github.com/evcorehq/ocpp201messages v1.1.0
 	github.com/evcorehq/ocpp201types v1.2.0
 	github.com/evcorehq/ocpp21 v0.3.0
-	github.com/evcorehq/ocpp21j v1.1.0
-	github.com/evcorehq/ocpp21messages v1.1.0
+	github.com/evcorehq/ocpp21j v1.1.2-0.20261229123532-8a3d61b9c9e2
+	github.com/evcorehq/ocpp21messages v1.1.2-0.20261229123509-13f19c38f6df
 	github.com/evcorehq/ocpp21types v1.1.0
-	github.com/evcorehq/ocppapi v0.6.1
+	github.com/evcorehq/ocppapi v0.6.2-0.20261229122854-f94d62b33cd7
 	github.com/evcorehq/ocppcore v0.2.1
 	github.com/evcorehq/ocppgateway v0.2.0
 	github.com/evcorehq/ocppqueue v0.1.0
