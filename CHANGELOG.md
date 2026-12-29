@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.8.0] - 2026-12-29
+
 ### ⚠ BREAKING CHANGES
 
 - SetSecurityProfile without `securityProfile` answers `INVALID_ARGUMENT` (HTTP
