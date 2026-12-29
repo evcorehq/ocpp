@@ -73,52 +73,44 @@ SELECT EXISTS (
     FROM event
     WHERE operator_id = $1
         AND event_id = $2
-        AND subprotocol = $3
 )
 `
 
 type HasEventParams struct {
-	OperatorID  string
-	EventID     int64
-	Subprotocol string
+	OperatorID string
+	EventID    int64
 }
 
 func (q *Queries) HasEvent(ctx context.Context, arg HasEventParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, hasEvent, arg.OperatorID, arg.EventID, arg.Subprotocol)
+	row := q.db.QueryRowContext(ctx, hasEvent, arg.OperatorID, arg.EventID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
 }
 
 const listEventsAfter = `-- name: ListEventsAfter :many
-SELECT event_id, payload
+SELECT event_id, subprotocol, payload
 FROM event
 WHERE operator_id = $1
-    AND subprotocol = $2
-    AND event_id > $3
+    AND event_id > $2
 ORDER BY event_id
-LIMIT $4
+LIMIT $3
 `
 
 type ListEventsAfterParams struct {
-	OperatorID  string
-	Subprotocol string
-	EventID     int64
-	MaxEvents   int32
+	OperatorID string
+	EventID    int64
+	MaxEvents  int32
 }
 
 type ListEventsAfterRow struct {
-	EventID int64
-	Payload []byte
+	EventID     int64
+	Subprotocol string
+	Payload     []byte
 }
 
 func (q *Queries) ListEventsAfter(ctx context.Context, arg ListEventsAfterParams) ([]ListEventsAfterRow, error) {
-	rows, err := q.db.QueryContext(ctx, listEventsAfter,
-		arg.OperatorID,
-		arg.Subprotocol,
-		arg.EventID,
-		arg.MaxEvents,
-	)
+	rows, err := q.db.QueryContext(ctx, listEventsAfter, arg.OperatorID, arg.EventID, arg.MaxEvents)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +118,7 @@ func (q *Queries) ListEventsAfter(ctx context.Context, arg ListEventsAfterParams
 	var items []ListEventsAfterRow
 	for rows.Next() {
 		var i ListEventsAfterRow
-		if err := rows.Scan(&i.EventID, &i.Payload); err != nil {
+		if err := rows.Scan(&i.EventID, &i.Subprotocol, &i.Payload); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

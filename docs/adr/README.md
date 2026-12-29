@@ -20,7 +20,7 @@ Each record holds one decision of the engine as a whole.
 | [0012](0012-stateless-core.md)                       | A stateless core                                                | Accepted | 2026-12-20 |
 | [0013](0013-duplicate-connection-newest-wins.md)     | Duplicate connection: the newest wins                           | Accepted | 2026-12-19 |
 | [0014](0014-apis-in-proto.md)                        | APIs defined in proto: gRPC and REST                            | Accepted | 2026-12-19 |
-| [0015](0015-command-api-per-version.md)              | A Command API per version                                       | Accepted | 2026-12-19 |
+| [0015](0015-command-api-per-version.md)              | A Command API per version                                       | Superseded by 0044 | 2026-12-19 |
 | [0016](0016-decider-is-a-csms-service.md)            | The Decider is a service the CSMS implements                    | Accepted | 2026-12-19 |
 | [0017](0017-decider-fallback-per-message.md)         | Decider fallback per message                                    | Accepted | 2026-12-20 |
 | [0018](0018-postgresql-and-in-memory-store.md)       | PostgreSQL 19 and an in-memory store                            | Accepted | 2026-12-20 |
@@ -49,3 +49,4 @@ Each record holds one decision of the engine as a whole.
 | [0041](0041-signed-release-tags.md)                   | Release tags are signed again                                   | Accepted | 2026-12-26 |
 | [0042](0042-spec-rules-in-ocppcore.md)                | The spec goes in ocppcore, everything else here                 | Accepted | 2026-12-28 |
 | [0043](0043-queue-drivers.md)                         | The queue is a small port with drivers                          | Accepted | 2026-12-28 |
+| [0044](0044-one-api-for-every-version.md)            | One API for every OCPP version                                  | Accepted | 2026-12-29 |

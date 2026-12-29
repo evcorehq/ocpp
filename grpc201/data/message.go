@@ -13,7 +13,8 @@ import (
 	types "github.com/evcorehq/ocpp201types"
 	pb "github.com/evcorehq/ocppapi/ocpp201/data"
 	"github.com/evcorehq/ocppapi/ocpp201/messages"
-	pbtypes "github.com/evcorehq/ocppapi/ocpp201/types"
+	reports21 "github.com/evcorehq/ocppapi/ocpp21/messages"
+	pbtypes "github.com/evcorehq/ocppapi/ocpp21/types"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -152,12 +153,17 @@ func newTransactionEvent(
 	return pbconv.FromRequest(event, new(messages.TransactionEventRequest))
 }
 
+// noReports is the length of an empty list.
+const noReports = 0
+
 // newVariables returns the reports as the reportData of a NotifyReportRequest,
-// because the JSON of the spec is defined for whole messages.
+// because the JSON of the spec is defined for whole messages. The Data API
+// gives them in the form of OCPP 2.1, which only adds the optional maxElements
+// (VariableCharacteristicsType).
 func newVariables(
 	reports []types.ReportDataType,
 ) ([]*pbtypes.ReportDataType, error) {
-	if len(reports) == noPageSize {
+	if len(reports) == noReports {
 		return nil, nil
 	}
 
@@ -175,7 +181,7 @@ func newVariables(
 
 	message, err := pbconv.FromRequest(
 		request,
-		new(messages.NotifyReportRequest),
+		new(reports21.NotifyReportRequest),
 	)
 	if err != nil {
 		return nil, err

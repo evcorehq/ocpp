@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/apiserver"
+	"github.com/evcorehq/ocpp/grpcapi/events"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/operator"
+	eventspb "github.com/evcorehq/ocppapi/events"
 	"github.com/evcorehq/ocppqueue"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
@@ -236,25 +238,19 @@ func (c *core) report(ctx context.Context, failure link.Failure) {
 // errStopping ends the event streams of a core that stops.
 var errStopping = errors.New("the core stops")
 
-// eventLog reads the events of one OCPP version. E is the Event message of
-// its Events API.
-type eventLog[E any] interface {
-	After(ctx context.Context, eventId string, limit int) ([]E, error)
-}
-
 // openLog is an event log that fails once stopped is closed. An event stream
 // has no end of its own, so the API server would wait for it on a stop.
-type openLog[E any] struct {
-	log     eventLog[E]
+type openLog struct {
+	log     events.Log
 	stopped <-chan struct{}
 }
 
-// After implements events.Log of each OCPP version.
-func (l openLog[E]) After(
+// After implements events.Log.
+func (l openLog) After(
 	ctx context.Context,
 	eventId string,
 	limit int,
-) ([]E, error) {
+) ([]*eventspb.Event, error) {
 	select {
 	case <-l.stopped:
 		return nil, errStopping

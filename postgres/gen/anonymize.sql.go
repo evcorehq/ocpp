@@ -148,34 +148,32 @@ func (q *Queries) ListSignedTransactionMeterValues(ctx context.Context, arg List
 }
 
 const listStationEvents = `-- name: ListStationEvents :many
-SELECT event_id, payload
+SELECT event_id, subprotocol, payload
 FROM event
 WHERE operator_id = $1
     AND identity_key = $2
-    AND subprotocol = $3
-    AND event_id > $4
+    AND event_id > $3
 ORDER BY event_id
-LIMIT $5
+LIMIT $4
 `
 
 type ListStationEventsParams struct {
 	OperatorID  string
 	IdentityKey string
-	Subprotocol string
 	AfterID     int64
 	MaxCount    int32
 }
 
 type ListStationEventsRow struct {
-	EventID int64
-	Payload []byte
+	EventID     int64
+	Subprotocol string
+	Payload     []byte
 }
 
 func (q *Queries) ListStationEvents(ctx context.Context, arg ListStationEventsParams) ([]ListStationEventsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listStationEvents,
 		arg.OperatorID,
 		arg.IdentityKey,
-		arg.Subprotocol,
 		arg.AfterID,
 		arg.MaxCount,
 	)
@@ -186,7 +184,7 @@ func (q *Queries) ListStationEvents(ctx context.Context, arg ListStationEventsPa
 	var items []ListStationEventsRow
 	for rows.Next() {
 		var i ListStationEventsRow
-		if err := rows.Scan(&i.EventID, &i.Payload); err != nil {
+		if err := rows.Scan(&i.EventID, &i.Subprotocol, &i.Payload); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

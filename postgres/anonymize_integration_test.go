@@ -11,6 +11,7 @@ import (
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
 	store16 "github.com/evcorehq/ocpp16/store"
+	shared "github.com/evcorehq/ocppapi/events"
 	pb "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/testkit/testdb"
@@ -88,13 +89,18 @@ func secrets() []string {
 func addEvent(t *testing.T, database *sql.DB, stationId, text string) {
 	t.Helper()
 
-	event := new(pb.Event)
-	check(t, prototext.Unmarshal([]byte(text), event))
+	body := new(pb.Event)
+	check(t, prototext.Unmarshal([]byte(text), body))
 
-	event.StationId = stationId
-
-	payload, err := proto.Marshal(event)
+	station, err := proto.Marshal(&shared.Event{
+		EventId: "", StationId: stationId, ReceivedAt: nil, Body: nil,
+	})
 	check(t, err)
+
+	own, err := proto.Marshal(body)
+	check(t, err)
+
+	payload := slices.Concat(station, own)
 
 	_, err = database.ExecContext(t.Context(),
 		`INSERT INTO event (subprotocol, payload, identity_key, operator_id)
@@ -318,14 +324,14 @@ func TestStations_DeleteKeepsTheReadings(t *testing.T) {
 	}
 
 	events := eventsAfter(t,
-		postgres.NewEventLog16(database, operator.DefaultID), "", allEvents,
+		postgres.NewEventLog(database, operator.DefaultID), "", allEvents,
 		len(personalEvents()))
 
 	tags := make([]string, noRows, len(events)+len(events))
 
 	for _, event := range events {
-		tags = append(tags, event.GetStartTransaction().GetIdTag(),
-			event.GetStopTransaction().GetIdTag())
+		tags = append(tags, event.GetOcpp16().GetStartTransaction().GetIdTag(),
+			event.GetOcpp16().GetStopTransaction().GetIdTag())
 	}
 
 	slices.Sort(tags)

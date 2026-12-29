@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -17,11 +16,11 @@ import (
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	"github.com/evcorehq/ocpp16/decider"
-	"github.com/evcorehq/ocpp16j"
 	"github.com/evcorehq/ocpp16messages/starttransaction"
 	types "github.com/evcorehq/ocpp16types"
+	eventspb "github.com/evcorehq/ocppapi/events"
 	"github.com/evcorehq/ocppapi/gateway"
-	eventspb "github.com/evcorehq/ocppapi/ocpp16/events"
+	"github.com/evcorehq/ocppapi/translate"
 	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/ocppqueue/memory"
 	"github.com/evcorehq/testkit/testdb"
@@ -94,8 +93,8 @@ func TestCore_RestartKeepsConnection(t *testing.T) {
 	waitCtx, cancel := context.WithTimeout(ctx, callWait)
 	defer cancel()
 
-	_, err = caller16{defaultCore(t, after).commands}.Call(
-		waitCtx, restartStation, resetCall(t),
+	_, err = defaultCore(t, after).commands.Call(
+		waitCtx, restartStation, translate.OCPP16, []byte(resetCall),
 	)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Call: %v, want a CALL that waits for its answer", err)
@@ -136,23 +135,8 @@ func prepare(t *testing.T, database *sql.DB) {
 	}
 }
 
-func resetCall(t *testing.T) ocpp16j.Call {
-	t.Helper()
-
-	uniqueId, err := ocpp16j.NewUniqueId("reset-1")
-	if err != nil {
-		t.Fatalf("NewUniqueId: %v", err)
-	}
-
-	call, err := ocpp16j.NewCall(
-		uniqueId, ocpp16j.ActionReset, json.RawMessage(`{"type":"Hard"}`),
-	)
-	if err != nil {
-		t.Fatalf("NewCall: %v", err)
-	}
-
-	return call
-}
+// resetCall is a CALL of the Command service.
+const resetCall = `[2,"reset-1","Reset",{"type":"Hard"}]`
 
 // handle passes a message of the station's open connection to composed.
 func handle(t *testing.T, composed *core, message *gateway.GatewayMessage) {
@@ -375,7 +359,7 @@ func TestCore_RestartKeepsEvents(t *testing.T) {
 	connect(t, before)
 
 	first := receive(t, stream)
-	if first.GetConnected().GetSubprotocol() != restartVersion ||
+	if first.GetOcpp16().GetConnected().GetSubprotocol() != restartVersion ||
 		first.GetStationId() != restartStation {
 		t.Errorf("first event = %v, want Connected", first)
 	}
@@ -402,12 +386,14 @@ func TestCore_RestartKeepsEvents(t *testing.T) {
 	stream, _ = subscribe(t, after, first.GetEventId())
 
 	second := receive(t, stream)
-	if second.GetStatusNotification().GetConnectorId() != connectorOne {
+
+	reported := second.GetOcpp16().GetStatusNotification()
+	if reported.GetConnectorId() != connectorOne {
 		t.Errorf("second event = %v, want StatusNotification", second)
 	}
 
 	third := receive(t, stream)
-	if third.GetDisconnected().GetCode() != goingAway {
+	if third.GetOcpp16().GetDisconnected().GetCode() != goingAway {
 		t.Errorf("third event = %v, want Disconnected", third)
 	}
 }

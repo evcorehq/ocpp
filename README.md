@@ -141,9 +141,9 @@ cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
 The core program reads its settings from environment variables. The required
 ones are the database URL, the queue URL and the API token. On start it runs
 its migrations. Then it takes the gateway contract from the queue, a Redis or
-Valkey server, runs the engines of OCPP 1.6, 2.0.1 and 2.1, and serves the Administration
-API, the Command, Data and Events services of each version and the gRPC health
-service on `:8080`. It opens no websocket: the gateway does.
+Valkey server, and runs the engines of OCPP 1.6, 2.0.1 and 2.1. On `:8080` it
+serves the Administration, Command, Data and Events APIs and the gRPC health
+service. It opens no websocket: the gateway does.
 
 ```sh
 go install github.com/evcorehq/ocpp/cmd/ocpp@latest
@@ -214,27 +214,32 @@ The same address serves the APIs in three forms:
   operate the engine. Each operation of the Administration, Command and Data
   APIs is one tool.
 
+One API serves the stations of every OCPP version. A command has the form of OCPP
+2.1. The engine knows the version of the station from its connection, and sends
+the message of that version:
+
+```sh
+curl -X POST localhost:8080/v1/stations/CP001/commands/Reset \
+    -H "Authorization: Bearer $token" -d '{"type":"OnIdle"}'
+```
+
+The answer holds the CALL and the CALLRESULT as they went over the wire. The
+engine refuses a command, a field or a value that the version of the station does
+not have. For example, OCPP 1.6 has no `OnIdle`: use `Soft` or `Hard` there.
+[ADR 0044](docs/adr/0044-one-api-for-every-version.md) has the rules.
+
 Every request needs the token of `OCPP_API_TOKEN`, except the gRPC health check:
 
 ```sh
 auth="Authorization: Bearer $OCPP_API_TOKEN"
 curl -H "$auth" -X POST localhost:8080/v1/stations -d '{"stationId":"CP001"}'
-curl -H "$auth" localhost:8080/v1/stations/CP001/ocpp16
-curl -H "$auth" -X POST localhost:8080/v1/stations/CP001/ocpp16/Reset \
-    -d '{"type":"RESET_TYPE_SOFT"}'
+curl -H "$auth" localhost:8080/v1/stations/CP001/state
+curl -H "$auth" -X POST localhost:8080/v1/stations/CP001/commands/Reset \
+    -d '{"type":"Soft"}'
 ```
 
 The engine starts with one operator, `default`, and a self-hosted engine needs no
 other. [Several operators](#several-operators) can also share one engine.
-
-A station of OCPP 2.0.1 has the same paths under `ocpp201`, and one of OCPP
-2.1 under `ocpp21`:
-
-```sh
-curl -H "$auth" localhost:8080/v1/stations/CS001/ocpp201
-curl -H "$auth" -X POST localhost:8080/v1/stations/CS001/ocpp201/Reset \
-    -d '{"type":"RESET_ENUM_TYPE_ON_IDLE"}'
-```
 
 The station offers its versions as websocket subprotocols, and the core takes
 the first one that it serves. An OCPP 2.0.1 or 2.1 identity has at most 48
@@ -306,7 +311,8 @@ to the Decider has no TLS: keep it on a private network.
 | [`migrations`](migrations) | The SQL migrations of the shared data model of every OCPP version, and `Up`, which applies them |
 | [`postgres`](postgres) | The store ports of the core on PostgreSQL: the operators, the station registry, the connections, the OCPP-J sessions, and the state and events of OCPP 1.6, 2.0.1 and 2.1 |
 | [`session`](session) | Runs the OCPP-J sessions of the stations, for every OCPP version, with the rules of [ocppcore](https://github.com/evcorehq/ocppcore): loads and saves the session, orders the work of each station and gives each answer to its caller. It imports no database ([ADR 0042](docs/adr/0042-spec-rules-in-ocppcore.md)) |
-| `command`, `data`, `events` and `decider`, under [`grpc16`](grpc16), [`grpc201`](grpc201) and [`grpc21`](grpc21) | The gRPC side of each OCPP version: the servers of the Command, Data and Events APIs, and the client of the Decider of the CSMS. They import no database ([ADR 0042](docs/adr/0042-spec-rules-in-ocppcore.md)) |
+| [`grpcapi/command`](grpcapi/command), [`grpcapi/events`](grpcapi/events) and [`grpcapi/data`](grpcapi/data) | The servers of the Command, Events and Data APIs, for the stations of every OCPP version ([ADR 0044](docs/adr/0044-one-api-for-every-version.md)) |
+| `data`, `events` and `decider`, under [`grpc16`](grpc16), [`grpc201`](grpc201) and [`grpc21`](grpc21) | The gRPC side of each OCPP version: the proto form of its read models and events, and the client of the Decider of the CSMS. They import no database ([ADR 0042](docs/adr/0042-spec-rules-in-ocppcore.md)) |
 | [`link`](link) | The core side of the gateway contract: answers Connect after the check of the registry, picks the version engine by subprotocol, passes frames to the operator of the station, lets the newest connection win, ends the connections of a gone gateway node |
 
 ## Examples without a database
@@ -334,7 +340,7 @@ modules:
 | [github.com/jackc/pgx/v5](https://github.com/jackc/pgx) | The PostgreSQL driver, used only through `database/sql` (ADR 0020). Only `cmd/ocpp` and tests import it. |
 | [github.com/golang-migrate/migrate/v4](https://github.com/golang-migrate/migrate) | Runs the SQL migrations on start ([ADR 0031](docs/adr/0031-golang-migrate.md)). The standard library has no migration tool; this one replaced 400 lines of our own, and its command line tool repairs a failed migration. It adds one more module, `jackc/pgerrcode`. Only `internal/migrate` imports it. |
 | [github.com/evcorehq/ocppapi](https://github.com/evcorehq/ocppapi) | The gateway contract and the API protos, with their generated Go code (ADR 0011, ADR 0014). It brings in [google.golang.org/protobuf](https://pkg.go.dev/google.golang.org/protobuf). |
-| [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: its message handling, state, credentials and store ports, with [ocpp16j](https://github.com/evcorehq/ocpp16j) for the CALL type of the Command API. Only `cmd/ocpp`, `grpc16`, `postgres` and `examples` import them. |
+| [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: its message handling, state, credentials and store ports, with [ocpp16j](https://github.com/evcorehq/ocpp16j) for the CALL type of the Command API. Only `cmd/ocpp`, `grpc16`, `grpcapi/command`, `postgres` and `examples` import them. |
 | [github.com/evcorehq/ocpp201](https://github.com/evcorehq/ocpp201) | The OCPP 2.0.1 engine: the same packages as `ocpp16` for OCPP 2.0.1, with [ocpp201j](https://github.com/evcorehq/ocpp201j) for the CALL type and the identity of the station. |
 | [github.com/evcorehq/ocpp21](https://github.com/evcorehq/ocpp21) | The OCPP 2.1 engine: the same packages for OCPP 2.1, with [ocpp21j](https://github.com/evcorehq/ocpp21j) for the CALL type and the identity of the station. |
 | [github.com/evcorehq/ocppcore](https://github.com/evcorehq/ocppcore) | The OCPP rules of every version (`engine`), the station registry and the store ports, which `postgres` implements. Its package `storetest` checks the stores. |

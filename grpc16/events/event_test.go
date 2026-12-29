@@ -4,6 +4,7 @@ package events_test
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -24,6 +25,7 @@ import (
 	"github.com/evcorehq/ocpp16messages/starttransaction"
 	"github.com/evcorehq/ocpp16messages/statusnotification"
 	"github.com/evcorehq/ocpp16messages/stoptransaction"
+	shared "github.com/evcorehq/ocppapi/events"
 	pb "github.com/evcorehq/ocppapi/ocpp16/events"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -370,15 +372,18 @@ func checkEvent(t *testing.T, test eventCase) {
 		t.Fatal(err)
 	}
 
-	want := new(pb.Event)
+	body := new(pb.Event)
 
-	err = protojson.Unmarshal([]byte(test.want), want)
+	err = protojson.Unmarshal([]byte(test.want), body)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	want.StationId = identity
-	want.ReceivedAt = timestamppb.New(receivedAt(t))
+	want := &shared.Event{
+		EventId: "", StationId: identity,
+		ReceivedAt: timestamppb.New(receivedAt(t)),
+		Body:       &shared.Event_Ocpp16{Ocpp16: body},
+	}
 
 	if !proto.Equal(got, want) {
 		t.Errorf("NewEvent = %v, want %v", got, want)
@@ -398,5 +403,19 @@ func TestNewEvent(t *testing.T) {
 			t.Parallel()
 			checkEvent(t, test)
 		})
+	}
+}
+
+// otherEvent is an event that the Events API has no message for.
+type otherEvent struct{ chargepoint.Connected }
+
+func TestNewEvent_unknown(t *testing.T) {
+	t.Parallel()
+
+	_, err := events.NewEvent(domain.Record{
+		Event: new(otherEvent), ReceivedAt: receivedAt(t),
+	})
+	if !errors.Is(err, events.ErrUnknownEvent) {
+		t.Errorf("NewEvent = %v, want ErrUnknownEvent", err)
 	}
 }

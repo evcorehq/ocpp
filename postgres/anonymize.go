@@ -9,12 +9,7 @@ import (
 	"strings"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
-	events16 "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppapi/ocpp16/types"
-	events201 "github.com/evcorehq/ocppapi/ocpp201/events"
-	events21 "github.com/evcorehq/ocppapi/ocpp21/events"
-	"github.com/evcorehq/ocppcore/engine"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
@@ -71,7 +66,7 @@ func anonymize(
 	for _, step := range []func(context.Context) error{
 		work.boot, work.statuses, work.connectorValues,
 		work.transactions, work.transactionValues, work.transactionEvents,
-		work.events16, work.events201, work.events21,
+		work.events,
 	} {
 		err := step(ctx)
 		if err != nil {
@@ -343,35 +338,12 @@ type eventPayload struct {
 	Id      int64  `json:"id"`
 }
 
-func (a anonymizer) events16(ctx context.Context) error {
-	return a.events(ctx, engine.OCPP16, func() proto.Message {
-		return new(events16.Event)
-	})
-}
-
-func (a anonymizer) events201(ctx context.Context) error {
-	return a.events(ctx, engine.OCPP201, func() proto.Message {
-		return new(events201.Event)
-	})
-}
-
-func (a anonymizer) events21(ctx context.Context) error {
-	return a.events(ctx, engine.OCPP21, func() proto.Message {
-		return new(events21.Event)
-	})
-}
-
-// events cleans the events of one OCPP version. newEvent returns an empty
-// Event message of its Events API.
-func (a anonymizer) events(
-	ctx context.Context,
-	subprotocol string,
-	newEvent func() proto.Message,
-) error {
+// events cleans the events of every OCPP version.
+func (a anonymizer) events(ctx context.Context) error {
 	next := gen.ListStationEventsParams{
 		OperatorID:  a.queries.operatorID,
-		IdentityKey: a.station, Subprotocol: subprotocol,
-		AfterID: oldestEvent, MaxCount: anonymizeBatch,
+		IdentityKey: a.station,
+		AfterID:     oldestEvent, MaxCount: anonymizeBatch,
 	}
 
 	for {
@@ -384,7 +356,7 @@ func (a anonymizer) events(
 			return nil
 		}
 
-		err = a.eventBatch(ctx, rows, newEvent, &next)
+		err = a.eventBatch(ctx, rows, &next)
 		if err != nil {
 			return err
 		}
@@ -395,13 +367,12 @@ func (a anonymizer) events(
 func (a anonymizer) eventBatch(
 	ctx context.Context,
 	rows []gen.ListStationEventsRow,
-	newEvent func() proto.Message,
 	next *gen.ListStationEventsParams,
 ) error {
 	changed := make([]eventPayload, len(rows))
 
 	for index, row := range rows {
-		payload, err := a.event(row.Payload, newEvent())
+		payload, err := a.event(row.Subprotocol, row.Payload)
 		if err != nil {
 			return err
 		}
@@ -511,28 +482,16 @@ func (a anonymizer) cleanToken(
 }
 
 // event returns the stored form of an event without its personal data.
-func (a anonymizer) event(
-	payload []byte,
-	event proto.Message,
-) ([]byte, error) {
-	err := proto.Unmarshal(payload, event)
+func (a anonymizer) event(subprotocol string, payload []byte) ([]byte, error) {
+	event, body, err := decodeEvent(subprotocol, payload)
 	if err != nil {
 		return nil, fmt.Errorf("decode event: %w", err)
 	}
 
-	message := event.ProtoReflect()
-	a.cleanProto(message)
-	message.Set(
-		message.Descriptor().Fields().ByName("station_id"),
-		protoreflect.ValueOfString(a.station),
-	)
+	event.StationId = a.station
+	a.cleanProto(body.ProtoReflect())
 
-	changed, err := proto.Marshal(event)
-	if err != nil {
-		return nil, fmt.Errorf("encode event: %w", err)
-	}
-
-	return changed, nil
+	return encodeEvent(event, body)
 }
 
 // cleanProto takes the personal data out of an event. A text stays only when

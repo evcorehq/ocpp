@@ -13,11 +13,11 @@ import (
 	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/operator"
 	adminpb "github.com/evcorehq/ocppapi/admin"
+	commandpb "github.com/evcorehq/ocppapi/command"
+	datapb "github.com/evcorehq/ocppapi/data"
+	eventspb "github.com/evcorehq/ocppapi/events"
 	"github.com/evcorehq/ocppapi/gateway"
-	commandpb "github.com/evcorehq/ocppapi/ocpp16/command"
-	datapb "github.com/evcorehq/ocppapi/ocpp16/data"
 	deciderpb "github.com/evcorehq/ocppapi/ocpp16/decider"
-	eventspb "github.com/evcorehq/ocppapi/ocpp16/events"
 	typespb "github.com/evcorehq/ocppapi/ocpp16/types"
 	"github.com/evcorehq/ocppqueue/memory"
 	"github.com/evcorehq/testkit/testdb"
@@ -218,10 +218,10 @@ func (o tenant) admin() adminpb.AdministrationServiceClient {
 func (o tenant) wantVendor(t *testing.T, vendor string) {
 	t.Helper()
 
-	found, err := datapb.NewDataServiceClient(o.conn).GetChargePoint(
-		t.Context(), &datapb.GetChargePointRequest{StationId: restartStation},
+	found, err := datapb.NewDataServiceClient(o.conn).GetState(
+		t.Context(), &datapb.GetStateRequest{StationId: restartStation},
 	)
-	boot := found.GetChargePoint().GetBootNotification()
+	boot := found.GetOcpp16().GetBootNotification()
 
 	if got := boot.GetChargePointVendor(); err != nil || got != vendor {
 		t.Errorf("%s: vendor %q, %v; want %q", o.slug, got, err, vendor)
@@ -238,11 +238,11 @@ func (o tenant) wantVendor(t *testing.T, vendor string) {
 	}
 
 	// The two events of the station are the first two that the operator gets.
-	if event := receive(t, stream); event.GetConnected() == nil {
+	if event := receive(t, stream); event.GetOcpp16().GetConnected() == nil {
 		t.Errorf("%s: first event %v, want Connected", o.slug, event)
 	}
 
-	event := receive(t, stream).GetBootNotification()
+	event := receive(t, stream).GetOcpp16().GetBootNotification()
 	if got := event.GetChargePointVendor(); got != vendor {
 		t.Errorf("%s: event %v, want a boot of %s", o.slug, event, vendor)
 	}
@@ -254,7 +254,7 @@ func (o tenant) reset(t *testing.T) {
 
 	request := new(commandpb.ResetRequest)
 	request.StationId = restartStation
-	request.Type = commandpb.ResetType_RESET_TYPE_SOFT
+	request.Type = commandpb.ResetEnumType_RESET_ENUM_TYPE_SOFT
 
 	done := make(chan error, oneResult)
 

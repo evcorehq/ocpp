@@ -10,11 +10,11 @@ import (
 	"strings"
 
 	tools "github.com/evcorehq/ocppapi/mcp"
+	"github.com/evcorehq/ocppapi/specjson"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
@@ -130,7 +130,8 @@ func (m method) handle(
 	return result(answer)
 }
 
-// invoke calls the method with the JSON form of its request.
+// invoke calls the method with the JSON form of its request, as the spec has
+// it.
 //
 //nolint:ireturn // the message type depends on the method.
 func (m method) invoke(
@@ -140,7 +141,7 @@ func (m method) invoke(
 	request := m.input.New().Interface()
 
 	if arguments != nil {
-		err := protojson.Unmarshal(arguments, request)
+		err := specjson.Unmarshal(arguments, request)
 		if err != nil {
 			//nolint:wrapcheck // the status is the error of the tool.
 			return nil, status.Error(codes.InvalidArgument, err.Error())
@@ -155,7 +156,7 @@ func (m method) invoke(
 
 // result returns the tool result that holds message as JSON.
 func result(message proto.Message) (*mcp.CallToolResult, error) {
-	encoded, err := protojson.Marshal(message)
+	encoded, err := specjson.Marshal(message)
 	if err != nil {
 		return nil, fmt.Errorf("apiserver: MCP result: %w", err)
 	}

@@ -10,10 +10,10 @@
 //   - [Nodes] is the [link.Nodes] store on the table gateway_node.
 //   - [Store16], [Store201] and [Store21] are the store ports of the engines
 //     of OCPP 1.6, 2.0.1 and 2.1: what the stations reported, the transactions
-//     and their events. The Data API of the version reads the same tables
-//     through its store.
-//   - [EventLog16], [EventLog201] and [EventLog21] are the logs of the Events
-//     APIs on the table event.
+//     and their events. The Data API reads the same tables through these
+//     stores.
+//   - [EventLog] is the log of the Events API on the table event. It has the
+//     events of every OCPP version.
 //
 // Every store but Operators and Nodes works for one operator, whose id its
 // constructor takes. It reads and writes only the rows of that operator, so two

@@ -85,7 +85,7 @@ write no OCPP:
 1. Serve the Decider of [ocppapi](https://github.com/evcorehq/ocppapi), and
    set its address. The core asks it, for example, whether an idTag may charge.
 2. Create the stations with the Administration API.
-3. Send commands, such as RemoteStartTransaction, with the Command API.
+3. Send commands, such as RequestStartTransaction, with the Command API.
 4. Follow what happens with the Events API, and read the last known state with
    the Data API.
 

@@ -20,9 +20,12 @@ What belongs here:
 - The package `session`, which runs the connection of a station with the rules
   of ocppcore. It imports no database. A rule of the spec goes in ocppcore
   (ADR 0042).
+- The servers of the Command, Events and Data APIs, under `grpcapi`. They serve
+  every OCPP version (ADR 0044). The translation of a command is in the package
+  `translate` of ocppapi, not here.
 - The gRPC adapters of each OCPP version, under `grpc16`, `grpc201` and
-  `grpc21`: the servers of the Command, Data and Events APIs, and the client of
-  the Decider. They import no database.
+  `grpc21`: the proto form of its events and of its read models, and the client
+  of the Decider. They import no database.
 - The gateway contract server and the Administration API server.
 - The files of a release: `.goreleaser.yaml`, and the Linux package under
   `packaging/` (ADR 0035). A new setting also goes in `packaging/ocpp.env`
