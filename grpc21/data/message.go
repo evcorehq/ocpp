@@ -152,12 +152,15 @@ func newTransactionEvent(
 	return pbconv.FromRequest(event, new(messages.TransactionEventRequest))
 }
 
+// noReports is the length of an empty list.
+const noReports = 0
+
 // newVariables returns the reports as the reportData of a NotifyReportRequest,
 // because the JSON of the spec is defined for whole messages.
 func newVariables(
 	reports []types.ReportDataType,
 ) ([]*pbtypes.ReportDataType, error) {
-	if len(reports) == noPageSize {
+	if len(reports) == noReports {
 		return nil, nil
 	}
 

@@ -14,9 +14,8 @@ import (
 	domain "github.com/evcorehq/ocpp21/events"
 	"github.com/evcorehq/ocpp21/memstore"
 	"github.com/evcorehq/ocpp21j"
-	commandpb "github.com/evcorehq/ocppapi/ocpp21/command"
-	datapb "github.com/evcorehq/ocppapi/ocpp21/data"
-	eventspb "github.com/evcorehq/ocppapi/ocpp21/events"
+	commandpb "github.com/evcorehq/ocppapi/command"
+	datapb "github.com/evcorehq/ocppapi/data"
 	"github.com/evcorehq/ocppapi/ocpp21/types"
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"google.golang.org/grpc/codes"
@@ -51,17 +50,8 @@ func (memoryStore21) SaveConnectionEvent(
 	return nil
 }
 
-// After gives no event: the tests of package postgres cover the log.
-func (memoryStore21) After(
-	context.Context, string, int,
-) ([]*eventspb.Event, error) {
-	return nil, nil
-}
-
 func memoryStores21() stores21 {
-	kept := memoryStore21{Store: memstore.New()}
-
-	return stores21{Store: kept, Events: kept}
+	return stores21{Store: memoryStore21{Store: memstore.New()}}
 }
 
 // newFixture21 plays a station that offers both versions, OCPP 2.1 first.
@@ -90,16 +80,16 @@ func TestCore21_AnswersBootNotification(t *testing.T) {
 		t.Errorf("sent %s, want Pending for boot-1", got)
 	}
 
-	answer, err := datapb.NewDataServiceClient(fix.conn).GetChargingStation(
-		t.Context(), &datapb.GetChargingStationRequest{StationId: stationID},
+	answer, err := datapb.NewDataServiceClient(fix.conn).GetState(
+		t.Context(), &datapb.GetStateRequest{StationId: stationID},
 	)
 	if err != nil {
-		t.Fatalf("GetChargingStation: %v", err)
+		t.Fatalf("GetState: %v", err)
 	}
 
 	const want = "VendorX"
 
-	boot := answer.GetChargingStation().GetBootNotification()
+	boot := answer.GetOcpp21().GetBootNotification()
 	if got := boot.GetChargingStation().GetVendorName(); got != want {
 		t.Errorf("vendorName = %q, want %q", got, want)
 	}
@@ -127,7 +117,7 @@ func TestCore21_TriggerOpensPendingStation(t *testing.T) {
 		_, err := commandpb.NewCommandServiceClient(fix.conn).TriggerMessage(
 			context.Background(), &commandpb.TriggerMessageRequest{
 				StationId: stationID,
-				RequestedMessage: types.
+				RequestedMessage: commandpb.
 					MessageTriggerEnumType_MESSAGE_TRIGGER_ENUM_TYPE_HEARTBEAT,
 				CustomTrigger: nil,
 				Evse:          nil,

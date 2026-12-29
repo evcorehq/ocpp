@@ -37,25 +37,6 @@ func SpecValue[S ~string, P protoNumber](field string, value P, all []S) (
 	return all[index], nil
 }
 
-// OptionalSpecValue returns nil for UNSPECIFIED, and the spec value
-// otherwise.
-func OptionalSpecValue[S ~string, P protoNumber](
-	field string,
-	value P,
-	all []S,
-) (*S, error) {
-	if value == unspecified {
-		return nil, nil //nolint:nilnil // nil means not sent.
-	}
-
-	spec, err := SpecValue(field, value, all)
-	if err != nil {
-		return nil, err
-	}
-
-	return &spec, nil
-}
-
 // ProtoValue returns the proto enum number of a spec value, or UNSPECIFIED
 // when the value is not in the list.
 //

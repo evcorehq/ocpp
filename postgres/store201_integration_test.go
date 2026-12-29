@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/grpc201/data"
-	"github.com/evcorehq/ocpp/grpc201/events"
+	"github.com/evcorehq/ocpp/grpcapi/events"
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp201/chargingstation"
@@ -245,14 +245,13 @@ func connected201(t *testing.T) domain.Record {
 	}
 }
 
-// Every save writes its events. The events of the two versions have their own
-// logs.
+// Every save writes its events.
 func TestEventLog201(t *testing.T) {
 	t.Parallel()
 
 	ctx, database := t.Context(), testdb.Pool(t)
 	kept := postgres.NewStore201(database, operator.DefaultID)
-	log := postgres.NewEventLog201(database, operator.DefaultID)
+	log := postgres.NewEventLog(database, operator.DefaultID)
 	station, given := station201(t), connected201(t)
 
 	check(t, kept.SaveConnectionEvent(ctx, connectionOne, given))
@@ -271,18 +270,12 @@ func TestEventLog201(t *testing.T) {
 	check(t, err)
 
 	if len(found) != saves || found[noRows].GetStationId() != identity ||
-		found[noRows].GetConnected() == nil {
+		found[noRows].GetOcpp201().GetConnected() == nil {
 		t.Errorf("After = %v, want %d connections", found, saves)
 	}
 
 	_, err = log.After(ctx, "99", all)
 	wantError(t, err, events.ErrInvalidEventId)
-
-	old, err := postgres.NewEventLog16(database, operator.DefaultID).
-		After(ctx, "", all)
-	if err != nil || len(old) != noRows {
-		t.Errorf("the log of OCPP 1.6 has %v, %v", old, err)
-	}
 }
 
 // Every method names the fault of the database.

@@ -209,11 +209,6 @@ func TestIdTagInfo_invalid(t *testing.T) {
 	}
 }
 
-// time0 is the test time.
-func time0() time.Time {
-	return time.Unix(seconds, noNanos).UTC()
-}
-
 // broken returns a timestamp with negative nanoseconds, which proto
 // rejects.
 func broken() *timestamppb.Timestamp {

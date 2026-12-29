@@ -12,6 +12,7 @@ import (
 	"github.com/evcorehq/ocpp/grpc21/internal/testutil"
 	domain "github.com/evcorehq/ocpp21/events"
 	"github.com/evcorehq/ocpp21j"
+	shared "github.com/evcorehq/ocppapi/events"
 	pb "github.com/evcorehq/ocppapi/ocpp21/events"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -30,7 +31,7 @@ func receivedAt() time.Time {
 	return time.UnixMilli(now)
 }
 
-func newEvent(t *testing.T, fact domain.Event) (*pb.Event, error) {
+func newEvent(t *testing.T, fact domain.Event) (*shared.Event, error) {
 	t.Helper()
 
 	//nolint:wrapcheck // the test checks the error itself
@@ -44,10 +45,10 @@ func newEvent(t *testing.T, fact domain.Event) (*pb.Event, error) {
 // bodyOf returns the message in the body of the event.
 //
 //nolint:ireturn // protoreflect gives a message as an interface.
-func bodyOf(t *testing.T, event *pb.Event) protoreflect.Message {
+func bodyOf(t *testing.T, event *shared.Event) protoreflect.Message {
 	t.Helper()
 
-	message := event.ProtoReflect()
+	message := event.GetOcpp21().ProtoReflect()
 
 	field := message.WhichOneof(message.Descriptor().Oneofs().ByName("body"))
 	if field == nil {
@@ -173,8 +174,9 @@ func TestNewEvent_connection(t *testing.T) {
 		t,
 		domain.Disconnected{Code: goingAway, Reason: "gone"},
 	)
-	if err != nil || event.GetDisconnected().GetCode() != goingAway ||
-		event.GetDisconnected().GetReason() != "gone" {
+
+	got := event.GetOcpp21().GetDisconnected()
+	if err != nil || got.GetCode() != goingAway || got.GetReason() != "gone" {
 		t.Errorf("got %v, %v", event, err)
 	}
 }
@@ -198,7 +200,7 @@ func TestNewEvent_callRefused(t *testing.T) {
 		Action: "Heartbeat", MessageId: "m1", ErrorCode: "ProtocolError",
 		ErrorDescription: "a: not allowed", Payload: payload,
 	}
-	if got := event.GetCallRefused(); !proto.Equal(got, want) {
+	if got := event.GetOcpp21().GetCallRefused(); !proto.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }

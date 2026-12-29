@@ -2,22 +2,14 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
-	"github.com/evcorehq/ocpp/grpc21/command"
 	"github.com/evcorehq/ocpp/grpc21/data"
-	"github.com/evcorehq/ocpp/grpc21/events"
 	"github.com/evcorehq/ocpp/link"
 	domain "github.com/evcorehq/ocpp21/events"
 	"github.com/evcorehq/ocpp21/store"
 	"github.com/evcorehq/ocpp21j"
-	commandpb "github.com/evcorehq/ocppapi/ocpp21/command"
-	datapb "github.com/evcorehq/ocppapi/ocpp21/data"
-	eventspb "github.com/evcorehq/ocppapi/ocpp21/events"
-	"github.com/evcorehq/ocppcore/engine"
-	"google.golang.org/grpc"
 )
 
 // store21 is the store of the OCPP 2.1 engine, of the Data API and of the
@@ -40,24 +32,6 @@ type stores21 struct {
 	// Store keeps the Charging Stations, transactions, device models and
 	// events.
 	Store store21
-	// Events reads the events that Store keeps.
-	Events events.Log
-}
-
-// register adds the API services of OCPP 2.1 to target, which send their
-// commands with sent. The event streams end when stopped is closed.
-func (s stores21) register(
-	target grpc.ServiceRegistrar,
-	sent commands,
-	stopped <-chan struct{},
-) {
-	commandpb.RegisterCommandServiceServer(
-		target, command.NewServer(caller21{sent}),
-	)
-	datapb.RegisterDataServiceServer(target, data.NewServer(s.Store))
-	eventspb.RegisterEventsServiceServer(target, events.NewServer(
-		openLog[*eventspb.Event]{log: s.Events, stopped: stopped},
-	))
 }
 
 // opened implements connectionEvents.
@@ -92,47 +66,4 @@ func (s stores21) save(
 	return s.Store.SaveConnectionEvent(ctx, conn.ConnectionID, domain.Record{
 		Identity: identity, Event: event, ReceivedAt: time.Now(),
 	})
-}
-
-// caller21 is the Caller of the Command service of OCPP 2.1.
-type caller21 struct {
-	commands
-}
-
-// Call implements command.Caller.
-//
-//nolint:ireturn // The answer is a CallResult or a CallError.
-func (c caller21) Call(
-	ctx context.Context,
-	station ocpp21j.ChargingStationIdentity,
-	call ocpp21j.Call,
-) (ocpp21j.Message, error) {
-	frame, err := json.Marshal(call)
-	if err != nil {
-		return nil, fmt.Errorf(wrapCommand, err)
-	}
-
-	answer, err := c.send(
-		ctx,
-		engine.OCPP21,
-		station.Value(),
-		frame,
-		commandErrors{
-			notConnected: command.ErrNotConnected,
-			noAnswer:     command.ErrNoAnswer,
-			invalid:      command.ErrInvalidCall,
-			notAccepted:  command.ErrNotAccepted,
-		},
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	message, err := ocpp21j.Parse(answer)
-	if err != nil {
-		// Unreachable: the engine parsed the same frame.
-		return nil, fmt.Errorf(wrapCommand, err)
-	}
-
-	return message, nil
 }

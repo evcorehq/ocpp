@@ -11,13 +11,12 @@ import (
 	domain "github.com/evcorehq/ocpp201/events"
 	"github.com/evcorehq/ocpp201/memstore"
 	"github.com/evcorehq/ocpp201j"
-	commandpb "github.com/evcorehq/ocppapi/ocpp201/command"
-	datapb "github.com/evcorehq/ocppapi/ocpp201/data"
-	eventspb "github.com/evcorehq/ocppapi/ocpp201/events"
-	"github.com/evcorehq/ocppapi/ocpp201/types"
+	commandpb "github.com/evcorehq/ocppapi/command"
+	datapb "github.com/evcorehq/ocppapi/data"
+	"github.com/evcorehq/ocppapi/ocpp21/types"
+	"github.com/evcorehq/ocppapi/specjson"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 const ocpp201 = "ocpp2.0.1"
@@ -55,17 +54,10 @@ func (memoryStore201) SaveConnectionEvent(
 	return nil
 }
 
-// After gives no event: the tests of package postgres cover the log.
-func (memoryStore201) After(
-	context.Context, string, int,
-) ([]*eventspb.Event, error) {
-	return nil, nil
-}
-
 func memoryStores201() stores201 {
 	store := memoryStore201{Store: memstore.New()}
 
-	return stores201{Store: store, Events: store}
+	return stores201{Store: store}
 }
 
 // newFixture201 plays a station that offers both versions, OCPP 2.0.1 first.
@@ -94,16 +86,16 @@ func TestCore201_AnswersBootNotification(t *testing.T) {
 		t.Errorf("sent %s, want Pending for boot-1", got)
 	}
 
-	answer, err := datapb.NewDataServiceClient(fix.conn).GetChargingStation(
-		t.Context(), &datapb.GetChargingStationRequest{StationId: stationID},
+	answer, err := datapb.NewDataServiceClient(fix.conn).GetState(
+		t.Context(), &datapb.GetStateRequest{StationId: stationID},
 	)
 	if err != nil {
-		t.Fatalf("GetChargingStation: %v", err)
+		t.Fatalf("GetState: %v", err)
 	}
 
 	const want = "VendorX"
 
-	boot := answer.GetChargingStation().GetBootNotification()
+	boot := answer.GetOcpp201().GetBootNotification()
 	if got := boot.GetChargingStation().GetVendorName(); got != want {
 		t.Errorf("vendorName = %q, want %q", got, want)
 	}
@@ -131,10 +123,11 @@ func TestCore201_TriggerOpensPendingStation(t *testing.T) {
 		_, err := commandpb.NewCommandServiceClient(fix.conn).TriggerMessage(
 			context.Background(), &commandpb.TriggerMessageRequest{
 				StationId: stationID,
-				RequestedMessage: types.
+				RequestedMessage: commandpb.
 					MessageTriggerEnumType_MESSAGE_TRIGGER_ENUM_TYPE_HEARTBEAT,
-				Evse:       nil,
-				CustomData: nil,
+				CustomTrigger: nil,
+				Evse:          nil,
+				CustomData:    nil,
 			},
 		)
 		answers <- err
@@ -170,7 +163,7 @@ func TestCore201_NoTransactionWhilePending(t *testing.T) {
 	request.RemoteStartId = remoteStart
 	request.IdToken = &types.IdTokenType{ //nolint:exhaustruct_v5 // optional
 		IdToken: "04A1B2C3",
-		Type:    types.IdTokenEnumType_ID_TOKEN_ENUM_TYPE_ISO14443,
+		Type:    "ISO14443",
 	}
 
 	_, err := commandpb.NewCommandServiceClient(fix.conn).
@@ -195,14 +188,13 @@ func TestCore201_SmartCharging(t *testing.T) {
 
 	request := new(commandpb.SetChargingProfileRequest)
 
-	err := protojson.Unmarshal([]byte(`{"stationId":"`+stationID+`",`+
+	err := specjson.Unmarshal([]byte(`{"stationId":"`+stationID+`",`+
 		`"evseId":1,"chargingProfile":{"id":1,"stackLevel":0,`+
-		`"chargingProfilePurpose":`+
-		`"CHARGING_PROFILE_PURPOSE_ENUM_TYPE_TX_DEFAULT_PROFILE",`+
-		`"chargingProfileKind":"CHARGING_PROFILE_KIND_ENUM_TYPE_RELATIVE",`+
+		`"chargingProfilePurpose":"TxDefaultProfile",`+
+		`"chargingProfileKind":"Relative",`+
 		`"chargingSchedule":[{"id":1,`+
-		`"chargingRateUnit":"CHARGING_RATE_UNIT_ENUM_TYPE_A",`+
-		`"chargingSchedulePeriod":[{"startPeriod":0,"limit":"6.0"}]}]}}`),
+		`"chargingRateUnit":"A",`+
+		`"chargingSchedulePeriod":[{"startPeriod":0,"limit":6.0}]}]}}`),
 		request)
 	if err != nil {
 		t.Fatalf("Unmarshal: %v", err)

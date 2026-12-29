@@ -24,10 +24,9 @@ VALUES (
 ON CONFLICT (operator_id, source) DO NOTHING;
 
 -- name: ListEventsAfter :many
-SELECT event_id, payload
+SELECT event_id, subprotocol, payload
 FROM event
 WHERE operator_id = sqlc.arg(operator_id)
-    AND subprotocol = sqlc.arg(subprotocol)
     AND event_id > sqlc.arg(event_id)
 ORDER BY event_id
 LIMIT sqlc.arg(max_events);
@@ -38,5 +37,4 @@ SELECT EXISTS (
     FROM event
     WHERE operator_id = sqlc.arg(operator_id)
         AND event_id = sqlc.arg(event_id)
-        AND subprotocol = sqlc.arg(subprotocol)
 );

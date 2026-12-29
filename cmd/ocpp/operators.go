@@ -11,10 +11,20 @@ import (
 
 	"github.com/evcorehq/ocpp/admin"
 	"github.com/evcorehq/ocpp/apiserver"
+	data16 "github.com/evcorehq/ocpp/grpc16/data"
+	data201 "github.com/evcorehq/ocpp/grpc201/data"
+	data21 "github.com/evcorehq/ocpp/grpc21/data"
+	"github.com/evcorehq/ocpp/grpcapi/command"
+	"github.com/evcorehq/ocpp/grpcapi/data"
+	"github.com/evcorehq/ocpp/grpcapi/events"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/session"
 	adminpb "github.com/evcorehq/ocppapi/admin"
+	commandpb "github.com/evcorehq/ocppapi/command"
+	datapb "github.com/evcorehq/ocppapi/data"
+	eventspb "github.com/evcorehq/ocppapi/events"
+	"github.com/evcorehq/ocppapi/translate"
 	"github.com/evcorehq/ocppcore"
 	"github.com/evcorehq/ocppcore/engine"
 	"github.com/evcorehq/ocppcore/registry"
@@ -33,6 +43,8 @@ type stores struct {
 	Routes link.Routes
 	// Sessions keeps the OCPP-J session of each connected station.
 	Sessions ocppcore.SessionStore
+	// Events reads the events that the stores of the OCPP versions keep.
+	Events events.Log
 	// OCPP16 holds the stores of the OCPP 1.6 engine.
 	OCPP16 stores16
 	// OCPP201 holds the stores of the OCPP 2.0.1 engine.
@@ -108,7 +120,8 @@ func newOperatorCore(
 		Routes: kept.Routes, server: server,
 	})
 	composed.commands = commands{
-		record: record, runner: runner, rules: composed.rules,
+		server: server, record: record, runner: runner,
+		rules: composed.rules,
 	}
 
 	server.Engines = composed.engines(record.logger)
@@ -124,7 +137,7 @@ func newOperatorCore(
 func (c *operatorCore) engines(logger *slog.Logger) map[string]link.Engine {
 	engines := map[string]link.Engine{}
 
-	for subprotocol, events := range map[string]connectionEvents{
+	for subprotocol, saved := range map[string]connectionEvents{
 		engine.OCPP16:  c.stores.OCPP16,
 		engine.OCPP201: c.stores.OCPP201,
 		engine.OCPP21:  c.stores.OCPP21,
@@ -132,7 +145,7 @@ func (c *operatorCore) engines(logger *slog.Logger) map[string]link.Engine {
 		engines[subprotocol] = namedEngine{versionEngine{
 			runner:      c.commands.runner,
 			rules:       c.rules,
-			events:      events,
+			events:      saved,
 			logger:      logger,
 			subprotocol: subprotocol,
 		}}
@@ -168,17 +181,27 @@ func workOf(
 	}
 }
 
-// register adds the API services of the operator to target: the
-// Administration service, and the Command, Data and Events services of each
-// OCPP version.
+// register adds the API services of the operator to target. The event streams
+// end when stopped is closed.
 func (c *operatorCore) register(
 	target grpc.ServiceRegistrar,
 	stopped <-chan struct{},
 ) {
 	adminpb.RegisterAdministrationServiceServer(target, c.admin)
-	c.stores.OCPP16.register(target, c.commands, stopped)
-	c.stores.OCPP201.register(target, c.commands, stopped)
-	c.stores.OCPP21.register(target, c.commands, stopped)
+	commandpb.RegisterCommandServiceServer(
+		target, command.NewServer(c.commands),
+	)
+	eventspb.RegisterEventsServiceServer(target, events.NewServer(
+		openLog{log: c.stores.Events, stopped: stopped},
+	))
+	datapb.RegisterDataServiceServer(target, data.NewServer(
+		lastVersions{routes: c.stores.Routes},
+		map[translate.Version]data.Source{
+			translate.OCPP16:  data16.NewSource(c.stores.OCPP16.Store),
+			translate.OCPP201: data201.NewSource(c.stores.OCPP201.Store),
+			translate.OCPP21:  data21.NewSource(c.stores.OCPP21.Store),
+		},
+	))
 }
 
 // rules returns the rules of the OCPP versions, which ask the Decider that the

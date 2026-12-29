@@ -4,21 +4,15 @@
 import "github.com/evcorehq/ocpp/grpc21/events"
 ```
 
-Package events is the Events API of OCPP 2.1: [Server] sends what the Charging
-Stations reported to the CSMS, as the EventsService defined in
-[github.com/evcorehq/ocppapi/ocpp21/events] ([ADR
+Package events turns the domain events of OCPP 2.1 into events of the Events
+API: [NewEvent] gives the message of [github.com/evcorehq/ocppapi/events] with
+what a Charging Station reported, in the form of OCPP 2.1 ([ADR
 0014](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0014-apis-in-proto.md)
 and [ADR
-0015](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0015-command-api-per-version.md)).
+0044](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0044-one-api-for-every-version.md)).
 
-The store saves each domain event with the state change it describes, in its
-outbox. The Server reads that outbox through the [Log] port, so it holds no
-state: any instance can serve any subscriber. The subscriber keeps the id of the
-last event it handled. When it comes back, it sends that id in after_event_id to
-go on from there. An empty id starts with the oldest event.
-
-[NewEvent] turns a domain event into its proto form. A store that keeps the
-proto form uses it when it saves the event.
+A store that keeps the proto form uses it when it saves the event. The server in
+[github.com/evcorehq/ocpp/grpcapi/events] sends the events to the CSMS.
 
 ## Example
 
@@ -45,7 +39,8 @@ if err != nil {
 
 event.EventId = "1"
 
-fmt.Println(event.GetStationId(), event.GetConnected().GetSubprotocol())
+happened := event.GetOcpp21()
+fmt.Println(event.GetStationId(), happened.GetConnected().GetSubprotocol())
 ```
 
 Output:
@@ -59,10 +54,6 @@ CS001 ocpp2.1
 | Name | What it is |
 | --- | --- |
 | [`NewEvent`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/events#NewEvent) | NewEvent returns the record as an event of the API, without an event id: the log gives it. |
-| [`Log`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/events#Log) | Log reads the events that the store saved, in the order it saved them. |
-| [`Server`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/events#Server) | Server is the EventsService of OCPP 2.1. |
-| [`NewServer`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/events#NewServer) | NewServer returns a Server that sends the events of log. |
-| [`ErrInvalidEventId`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/events#ErrInvalidEventId) | ErrInvalidEventId is the error a Log returns when an event id is not one that it gave. |
 
 The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/events).
 This package is part of [`ocpp`](../../README.md).
@@ -70,7 +61,6 @@ This package is part of [`ocpp`](../../README.md).
 _This file comes from the Go source: change the package comment or the example,
 then run `make readmes`._
 
-[Log]: https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/events#Log
 [NewEvent]: https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/events#NewEvent
-[Server]: https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/events#Server
-[github.com/evcorehq/ocppapi/ocpp21/events]: https://pkg.go.dev/github.com/evcorehq/ocppapi/ocpp21/events
+[github.com/evcorehq/ocpp/grpcapi/events]: https://pkg.go.dev/github.com/evcorehq/ocpp/grpcapi/events
+[github.com/evcorehq/ocppapi/events]: https://pkg.go.dev/github.com/evcorehq/ocppapi/events

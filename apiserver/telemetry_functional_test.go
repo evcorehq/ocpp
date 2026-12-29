@@ -15,7 +15,7 @@ import (
 
 	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocppapi/admin"
-	"github.com/evcorehq/ocppapi/ocpp16/events"
+	"github.com/evcorehq/ocppapi/events"
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -226,7 +226,7 @@ func TestTelemetry_stream(t *testing.T) {
 	_, err = follow.Recv()
 	check(t, err)
 
-	server.span(t, "ocppapi.ocpp16.events.v1.EventsService/Subscribe")
+	server.span(t, "ocppapi.events.v1.EventsService/Subscribe")
 }
 
 // A health check gives a metric and no span. The metrics name no station.

@@ -25,10 +25,12 @@ import (
 	"github.com/evcorehq/ocpp16/memstore"
 	"github.com/evcorehq/ocpp16j"
 	adminpb "github.com/evcorehq/ocppapi/admin"
+	commandpb "github.com/evcorehq/ocppapi/command"
+	datapb "github.com/evcorehq/ocppapi/data"
+	eventspb "github.com/evcorehq/ocppapi/events"
 	"github.com/evcorehq/ocppapi/gateway"
-	commandpb "github.com/evcorehq/ocppapi/ocpp16/command"
-	datapb "github.com/evcorehq/ocppapi/ocpp16/data"
-	eventspb "github.com/evcorehq/ocppapi/ocpp16/events"
+	"github.com/evcorehq/ocppapi/ocpp21/types"
+	"github.com/evcorehq/ocppapi/specjson"
 	"github.com/evcorehq/ocppcore"
 	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/ocppqueue"
@@ -38,7 +40,6 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 const (
@@ -93,8 +94,11 @@ func (memoryStore16) SaveConnectionEvent(
 	return nil
 }
 
-// After gives no event: the tests of package postgres cover the log.
-func (memoryStore16) After(
+// memoryEvents is an event log without an event: the tests of package postgres
+// cover the log.
+type memoryEvents struct{}
+
+func (memoryEvents) After(
 	context.Context, string, int,
 ) ([]*eventspb.Event, error) {
 	return nil, nil
@@ -130,7 +134,8 @@ func memoryStores(string) stores {
 		Stations: new(registry.Memory),
 		Routes:   new(link.MemoryRoutes),
 		Sessions: new(ocppcore.MemoryStore),
-		OCPP16:   stores16{Store: store, Events: store},
+		Events:   memoryEvents{},
+		OCPP16:   stores16{Store: store},
 		OCPP201:  memoryStores201(),
 		OCPP21:   memoryStores21(),
 	}
@@ -349,16 +354,16 @@ func TestCore_ServesData(t *testing.T) {
 	fix.frame(t, bootCall)
 	fix.sent(t)
 
-	answer, err := fix.data.GetChargePoint(
-		t.Context(), &datapb.GetChargePointRequest{StationId: stationID},
+	answer, err := fix.data.GetState(
+		t.Context(), &datapb.GetStateRequest{StationId: stationID},
 	)
 	if err != nil {
-		t.Fatalf("GetChargePoint: %v", err)
+		t.Fatalf("GetState: %v", err)
 	}
 
 	const want = "VendorX"
 
-	boot := answer.GetChargePoint().GetBootNotification()
+	boot := answer.GetOcpp16().GetBootNotification()
 	if got := boot.GetChargePointVendor(); got != want {
 		t.Errorf("chargePointVendor = %q, want %q", got, want)
 	}
@@ -400,7 +405,8 @@ func TestCore_CommandReachesStation(t *testing.T) {
 			context.Background(),
 			&commandpb.ResetRequest{
 				StationId: stationID,
-				Type:      commandpb.ResetType_RESET_TYPE_HARD,
+				Type:      commandpb.ResetEnumType_RESET_ENUM_TYPE_HARD,
+				EvseId:    nil, CustomData: nil,
 			},
 		)
 		results <- result{answer: answer, err: err}
@@ -432,28 +438,32 @@ func TestCore_CommandReachesStation(t *testing.T) {
 
 	got := <-results
 	if got.err != nil ||
-		got.answer.GetStatus() != commandpb.ResetStatus_RESET_STATUS_ACCEPTED {
+		got.answer.GetStatus() !=
+			types.ResetStatusEnumType_RESET_STATUS_ENUM_TYPE_ACCEPTED {
 		t.Errorf("Reset: %v, %v; want Accepted", got.answer, got.err)
 	}
 }
 
 // The Command service refuses a charging profile that breaks a rule of the
 // Central System: a TxProfile needs a transaction on a connector (OCPP 1.6
-// section 5.16). It answers before it looks for the station.
+// section 5.16). The engine makes the message of OCPP 1.6 from the request, and
+// checks it.
 func TestCore_RefusesChargingProfile(t *testing.T) {
 	t.Parallel()
 
 	fix := newFixture(t)
 
-	const profile = `{"stationId":"CP001","csChargingProfiles":{` +
-		`"chargingProfilePurpose":"CHARGING_PROFILE_PURPOSE_TYPE_TX_PROFILE",` +
-		`"chargingProfileKind":"CHARGING_PROFILE_KIND_TYPE_RELATIVE",` +
-		`"chargingSchedule":{"chargingRateUnit":"CHARGING_RATE_UNIT_TYPE_A",` +
-		`"chargingSchedulePeriod":[{"limit":"16"}]}}}`
+	fix.connect(t)
+
+	const profile = `{"stationId":"CP001","evseId":0,"chargingProfile":{` +
+		`"id":1,"stackLevel":0,"chargingProfilePurpose":"TxProfile",` +
+		`"chargingProfileKind":"Relative",` +
+		`"chargingSchedule":[{"id":1,"chargingRateUnit":"A",` +
+		`"chargingSchedulePeriod":[{"startPeriod":0,"limit":16}]}]}}`
 
 	request := new(commandpb.SetChargingProfileRequest)
 
-	err := protojson.Unmarshal([]byte(profile), request)
+	err := specjson.Unmarshal([]byte(profile), request)
 	if err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
@@ -479,7 +489,8 @@ func TestCore_CommandToOfflineStation(t *testing.T) {
 
 	_, err := fix.command.Reset(ctx, &commandpb.ResetRequest{
 		StationId: stationID,
-		Type:      commandpb.ResetType_RESET_TYPE_SOFT,
+		Type:      commandpb.ResetEnumType_RESET_ENUM_TYPE_SOFT,
+		EvseId:    nil, CustomData: nil,
 	})
 	if status.Code(err) != codes.Unavailable {
 		t.Errorf("Reset: %v, want Unavailable", err)

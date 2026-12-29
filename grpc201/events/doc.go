@@ -1,17 +1,11 @@
-// Package events is the Events API of OCPP 2.0.1: [Server] sends what the
-// Charging Stations reported to the CSMS, as the EventsService defined in
-// [github.com/evcorehq/ocppapi/ocpp201/events] ([ADR 0014] and [ADR 0015]).
+// Package events turns the domain events of OCPP 2.0.1 into events of the
+// Events API: [NewEvent] gives the message of
+// [github.com/evcorehq/ocppapi/events] with what a Charging Station reported,
+// in the form of OCPP 2.0.1 ([ADR 0014] and [ADR 0044]).
 //
-// The store saves each domain event with the state change it describes, in
-// its outbox. The Server reads that outbox through the [Log] port, so it
-// holds no state: any instance can serve any subscriber. The subscriber keeps
-// the id of the last event it handled. When it comes back, it sends that id
-// in after_event_id to go on from there. An empty id starts with the oldest
-// event.
-//
-// [NewEvent] turns a domain event into its proto form. A store that keeps the
-// proto form uses it when it saves the event.
+// A store that keeps the proto form uses it when it saves the event. The server
+// in [github.com/evcorehq/ocpp/grpcapi/events] sends the events to the CSMS.
 //
 // [ADR 0014]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0014-apis-in-proto.md
-// [ADR 0015]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0015-command-api-per-version.md
+// [ADR 0044]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0044-one-api-for-every-version.md
 package events

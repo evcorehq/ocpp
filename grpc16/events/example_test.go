@@ -27,7 +27,8 @@ func ExampleNewEvent() {
 
 	event.EventId = "1"
 
-	fmt.Println(event.GetStationId(), event.GetConnected().GetSubprotocol())
+	happened := event.GetOcpp16()
+	fmt.Println(event.GetStationId(), happened.GetConnected().GetSubprotocol())
 	// Output:
 	// CP001 ocpp1.6
 }

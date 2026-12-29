@@ -227,9 +227,10 @@ CI runs the same commands. Run `make check` before pushing.
 - Functional tests: `link` (the gateway contract on the in-memory queue),
   `session` (the frames of a station and the CALLs of the CSMS, with the
   store in memory), `examples/csms16` and `examples/csms201` (a station
-  connects to the example over a WebSocket), the packages under `grpc16`,
-  `grpc201` and `grpc21` (each server and the Decider client over gRPC in
-  memory, and every field of every OCPP 2.x message through the APIs),
+  connects to the example over a WebSocket), the packages under `grpcapi`
+  (each server over gRPC in memory, for a station of each version), the ones
+  under `grpc16`, `grpc201` and `grpc21` (the read models, the events, the
+  Decider client over gRPC in memory, and every field of every OCPP 2.x event),
   `migrations` (the embedded files are the released ones) and `cmd/ocpp`
   (the composed core without a database).
 - Integration tests, on PostgreSQL 19 from `testdb`:

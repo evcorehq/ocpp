@@ -1,0 +1,231 @@
+package command
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+
+	pb "github.com/evcorehq/ocppapi/command"
+	"github.com/evcorehq/ocppapi/translate"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
+)
+
+var (
+	// ErrNotConnected is the error a [Caller] returns when the station has no
+	// open connection. The server answers Unavailable at once: a command to an
+	// offline station fails, and nothing is kept for later.
+	ErrNotConnected = errors.New("command: station not connected")
+	// ErrNoAnswer is the error a [Caller] returns when the station sent no
+	// answer in time (OCPP-J section 4.1.1). The server answers
+	// DeadlineExceeded: the station may have run the command.
+	ErrNoAnswer = errors.New("command: no answer from the station")
+	// ErrInvalidCall is the error a [Caller] returns when it refuses to send
+	// the CALL, because a value in it breaks the spec. The server answers
+	// InvalidArgument.
+	ErrInvalidCall = errors.New("command: invalid value in the CALL")
+	// ErrNotAccepted is the error a [Caller] returns when it refuses to send
+	// the CALL, because the CSMS has not accepted the station (OCPP 2.0.1 and
+	// 2.1, B02.FR.05 and B03.FR.03). The server answers FailedPrecondition.
+	ErrNotAccepted = errors.New("command: station not accepted")
+)
+
+// Caller sends a CALL to a connected station and waits for its answer. The core
+// implements it on the session of the station: one CALL in flight at a time,
+// and the timeout of the session (OCPP-J section 4.1.1).
+type Caller interface {
+	// Version returns the OCPP version that the station speaks: the one of
+	// its open WebSocket connection. The error wraps [ErrNotConnected] when
+	// the station has none.
+	Version(
+		ctx context.Context, stationID string,
+	) (translate.Version, error)
+	// Call sends frame, a CALL of the OCPP version, to the station. It
+	// returns the frame that answers it: a CALLRESULT or a CALLERROR with
+	// the same message ID.
+	//
+	// The error must be, or wrap, one of these:
+	//   - ErrNotConnected: the station has no open connection with the
+	//     version, and nothing was sent.
+	//   - ErrInvalidCall: a value in the CALL breaks the spec, and nothing
+	//     was sent.
+	//   - ErrNotAccepted: the CSMS has not accepted the station, and nothing
+	//     was sent.
+	//   - ErrNoAnswer: the station sent no answer in time.
+	//   - ctx.Err(): ctx ended first.
+	//
+	// The server answers Internal to any other error.
+	Call(
+		ctx context.Context,
+		stationID string,
+		version translate.Version,
+		frame []byte,
+	) ([]byte, error)
+}
+
+// Server is the CommandService: one method for each command, for the stations
+// of every OCPP version.
+//
+// A Server is safe for concurrent use when its Caller is.
+type Server struct {
+	pb.UnimplementedCommandServiceServer
+
+	sender sender
+}
+
+// NewServer returns a Server that sends each command through caller. Register
+// it with pb.RegisterCommandServiceServer.
+func NewServer(caller Caller) *Server {
+	return &Server{
+		UnimplementedCommandServiceServer: pb.
+			UnimplementedCommandServiceServer{},
+		sender: sender{caller: caller, dialects: dialects()},
+	}
+}
+
+// sender sends the commands of a Server.
+type sender struct {
+	caller   Caller
+	dialects map[translate.Version]dialect
+}
+
+// command is a request of the Command API.
+type command interface {
+	proto.Message
+	// GetStationId returns the identity of the station.
+	GetStationId() string
+}
+
+// send sends the command to the station and returns response, set from the
+// answer of the station, or a gRPC status error.
+//
+//nolint:ireturn // R is a type parameter, not an interface.
+func send[R proto.Message](
+	ctx context.Context,
+	sender sender,
+	request command,
+	response R,
+) (R, error) {
+	err := sender.send(ctx, request, response)
+	if err != nil {
+		var none R
+
+		return none, err
+	}
+
+	return response, nil
+}
+
+// send sends the command in the OCPP version of the station, and sets response
+// from its answer.
+func (s sender) send(
+	ctx context.Context,
+	request command,
+	response proto.Message,
+) error {
+	stationID := request.GetStationId()
+	if stationID == "" {
+		return status.Error(codes.InvalidArgument, "stationId: empty")
+	}
+
+	version, err := s.caller.Version(ctx, stationID)
+	if err != nil {
+		return callFailed(err)
+	}
+
+	spoken, known := s.dialects[version]
+	if !known {
+		return callFailed(fmt.Errorf("%w: %q", errVersion, version))
+	}
+
+	call, err := translate.New(version, request)
+	if err != nil {
+		return refused(err)
+	}
+
+	// A test sends every message that translate knows, so messages has it.
+	frame, err := spoken.messages[call.Action].frame(rand.Text(), call.Payload)
+	if err != nil {
+		return refused(err)
+	}
+
+	frame, err = s.caller.Call(ctx, stationID, version, frame)
+	if err != nil {
+		return callFailed(err)
+	}
+
+	return spoken.read(frame, call, response)
+}
+
+// read sets response from the answer of the station to call.
+func (d dialect) read(
+	frame []byte,
+	call *translate.Call,
+	response proto.Message,
+) error {
+	payload, callError, err := d.answer(frame)
+	if callError != nil {
+		return aborted(callError)
+	}
+
+	if err == nil {
+		err = d.messages[call.Action].check(payload)
+	}
+
+	if err == nil {
+		err = call.Response(payload, response)
+	}
+
+	if err != nil {
+		return status.Errorf(codes.Internal,
+			"the station's answer to %s: %v", call.Action, err)
+	}
+
+	return nil
+}
+
+// refused returns the status of a command that the OCPP version of the station
+// cannot express. Nothing was sent.
+func refused(err error) error {
+	if errors.Is(err, translate.ErrAction) {
+		return status.Error(codes.FailedPrecondition, err.Error())
+	}
+
+	return status.Error(codes.InvalidArgument, err.Error())
+}
+
+// aborted returns the status of a CALLERROR (OCPP-J section 4.2.3), with the
+// CALLERROR as its detail.
+func aborted(callError *pb.CallError) error {
+	failed := status.New(codes.Aborted,
+		"the station answered CALLERROR "+callError.GetErrorCode())
+
+	withDetail, err := failed.WithDetails(callError)
+	if err != nil {
+		// Unreachable: the detail is a valid message.
+		return failed.Err()
+	}
+
+	return withDetail.Err()
+}
+
+// callFailed returns the status of a Caller that failed.
+func callFailed(err error) error {
+	switch {
+	case errors.Is(err, ErrInvalidCall):
+		return status.Error(codes.InvalidArgument, err.Error())
+	case errors.Is(err, ErrNotAccepted):
+		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, ErrNotConnected):
+		return status.Error(codes.Unavailable, err.Error())
+	case errors.Is(err, ErrNoAnswer):
+		return status.Error(codes.DeadlineExceeded, err.Error())
+	case errors.Is(err, context.DeadlineExceeded),
+		errors.Is(err, context.Canceled):
+		return status.FromContextError(err).Err()
+	default:
+		return status.Errorf(codes.Internal, "call: %v", err)
+	}
+}

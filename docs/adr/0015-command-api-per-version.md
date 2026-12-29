@@ -1,6 +1,6 @@
 # 0015. A Command API per version
 
-- Status: Accepted
+- Status: Superseded by [ADR 0044](0044-one-api-for-every-version.md)
 - Date: 2026-12-19
 
 ## Context

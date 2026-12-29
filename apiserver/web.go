@@ -8,15 +8,9 @@ import (
 	"strings"
 
 	"github.com/evcorehq/ocppapi/admin"
-	command16 "github.com/evcorehq/ocppapi/ocpp16/command"
-	data16 "github.com/evcorehq/ocppapi/ocpp16/data"
-	events16 "github.com/evcorehq/ocppapi/ocpp16/events"
-	command201 "github.com/evcorehq/ocppapi/ocpp201/command"
-	data201 "github.com/evcorehq/ocppapi/ocpp201/data"
-	events201 "github.com/evcorehq/ocppapi/ocpp201/events"
-	command21 "github.com/evcorehq/ocppapi/ocpp21/command"
-	data21 "github.com/evcorehq/ocppapi/ocpp21/data"
-	events21 "github.com/evcorehq/ocppapi/ocpp21/events"
+	"github.com/evcorehq/ocppapi/command"
+	"github.com/evcorehq/ocppapi/data"
+	"github.com/evcorehq/ocppapi/events"
 	"github.com/evcorehq/ocppapi/openapi"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc"
@@ -25,6 +19,9 @@ import (
 
 // maxBody is the largest request body, the limit of a gRPC message.
 const maxBody = 4 << 20
+
+// jsonType is the media type of JSON.
+const jsonType = "application/json"
 
 // The paths of the HTTP server.
 const (
@@ -78,26 +75,25 @@ func newREST(
 	ctx context.Context,
 	conn *grpc.ClientConn,
 ) (http.Handler, error) {
-	mux := runtime.NewServeMux(runtime.WithMetadata(
-		func(_ context.Context, request *http.Request) metadata.MD {
-			return traceMetadata(request.Header)
-		},
-	))
+	mux := runtime.NewServeMux(
+		runtime.WithMetadata(
+			func(_ context.Context, request *http.Request) metadata.MD {
+				return traceMetadata(request.Header)
+			},
+		),
+		runtime.WithMarshalerOption(
+			runtime.MIMEWildcard, new(specMarshaler),
+		),
+	)
 
 	for _, register := range []func(
 		context.Context, *runtime.ServeMux, *grpc.ClientConn,
 	) error{
 		admin.RegisterAdministrationServiceHandler,
 		admin.RegisterOperatorServiceHandler,
-		command16.RegisterCommandServiceHandler,
-		data16.RegisterDataServiceHandler,
-		events16.RegisterEventsServiceHandler,
-		command201.RegisterCommandServiceHandler,
-		data201.RegisterDataServiceHandler,
-		events201.RegisterEventsServiceHandler,
-		command21.RegisterCommandServiceHandler,
-		data21.RegisterDataServiceHandler,
-		events21.RegisterEventsServiceHandler,
+		command.RegisterCommandServiceHandler,
+		data.RegisterDataServiceHandler,
+		events.RegisterEventsServiceHandler,
 	} {
 		err := register(ctx, mux, conn)
 		if err != nil {
@@ -110,7 +106,7 @@ func newREST(
 
 // serveOpenAPI answers with the OpenAPI document of the REST API.
 func serveOpenAPI(writer http.ResponseWriter, _ *http.Request) {
-	writer.Header().Set("Content-Type", "application/json")
+	writer.Header().Set("Content-Type", jsonType)
 
 	_, _ = writer.Write(openapi.Document())
 }

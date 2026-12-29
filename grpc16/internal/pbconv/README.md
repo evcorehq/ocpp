@@ -24,10 +24,6 @@ enum number n is the spec value at index n-1 of the spec's list.
 | --- | --- |
 | [`ChargePointErrorCode`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#ChargePointErrorCode) | ChargePointErrorCode returns the proto value of a ChargePointErrorCode (section 7.6). |
 | [`ChargePointStatus`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#ChargePointStatus) | ChargePointStatus returns the proto value of a ChargePointStatus (section 7.7). |
-| [`ChargingProfile`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#ChargingProfile) | ChargingProfile returns the ChargingProfile of an optional proto ChargingProfile (section 7.8), checked by ocpp16types, or nil when it is not sent. |
-| [`ChargingProfilePurpose`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#ChargingProfilePurpose) | ChargingProfilePurpose returns the ChargingProfilePurposeType of an optional proto value (section 7.10), or nil when it is UNSPECIFIED. |
-| [`ChargingRateUnit`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#ChargingRateUnit) | ChargingRateUnit returns the ChargingRateUnitType of an optional proto value (section 7.12), or nil when it is UNSPECIFIED. |
-| [`ChargingScheduleProto`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#ChargingScheduleProto) | ChargingScheduleProto returns the proto form of an optional ChargingSchedule (section 7.13), or nil. |
 | [`DataTransferStatus`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#DataTransferStatus) | DataTransferStatus returns the DataTransferStatus of a proto value (section 7.23). |
 | [`DataTransferStatusProto`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#DataTransferStatusProto) | DataTransferStatusProto returns the proto value of a DataTransferStatus (section 7.23). |
 | [`DateTime`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#DateTime) | DateTime returns the dateTime of a proto timestamp, checked by ocpp16types.NewDateTime. |
@@ -42,9 +38,7 @@ enum number n is the spec value at index n-1 of the spec's list.
 | [`OptionalIdTag`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalIdTag) | OptionalIdTag returns the text of an optional IdToken (section 7.28), or nil. |
 | [`OptionalIdToken`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalIdToken) | OptionalIdToken returns nil for an unset idTag, and the checked IdToken otherwise. |
 | [`OptionalInt32`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalInt32) | OptionalInt32 returns the number of an optional integer, or nil. |
-| [`OptionalInteger`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalInteger) | OptionalInteger returns nil for an unset proto int32, and the checked Integer otherwise. |
 | [`OptionalProtoValue`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalProtoValue) | OptionalProtoValue returns UNSPECIFIED for nil, and the proto enum number otherwise. |
-| [`OptionalSpecValue`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalSpecValue) | OptionalSpecValue returns nil for UNSPECIFIED, and the spec value otherwise. |
 | [`OptionalText`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalText) | OptionalText returns the text of an optional CiString, or nil. |
 | [`OptionalTimestamp`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalTimestamp) | OptionalTimestamp returns the proto form of an optional dateTime, or nil. |
 | [`ProtoValue`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#ProtoValue) | ProtoValue returns the proto enum number of a spec value, or UNSPECIFIED when the value is not in the list. |

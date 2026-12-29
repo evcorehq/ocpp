@@ -54,7 +54,7 @@ with one job named in the spec's words.
 | OCPP-J session        | [evcorehq/ocppcore](https://github.com/evcorehq/ocppcore)                 | The OCPP rules of every version, without a database: the session of OCPP-J, the credentials, the station registry and the store ports                  | The three version engines, ocppsecurity            |
 | OCPP-J over WebSocket | [evcorehq/ocppws](https://github.com/evcorehq/ocppws)                 | Only the transport layer: serves the WebSocket, reads the station identity, moves text frames                                                         | A websocket library                                |
 | OCPP security         | evcorehq/ocppsecurity (M2)                                                | Security profiles 1 to 3: TLS policies, basic authentication, certificate identity                                                                    | The standard library                               |
-| API contracts         | [evcorehq/ocppapi](https://github.com/evcorehq/ocppapi)                   | Protos and generated Go: Administration API; Command, Events, Data and Decider APIs of each version; gateway contract                                 | gRPC and protobuf                                  |
+| API contracts         | [evcorehq/ocppapi](https://github.com/evcorehq/ocppapi)                   | Protos and generated Go: Administration, Command, Events and Data APIs; Decider API of each version; gateway contract                               | gRPC and protobuf                                  |
 | OCPP-J gateway        | [evcorehq/ocppgateway](https://github.com/evcorehq/ocppgateway)         | The program that holds the station sockets and moves raw text                                                                                         | ocppws, ocppapi; ocppsecurity from M2            |
 | OCPP 1.6 engine       | [evcorehq/ocpp16](https://github.com/evcorehq/ocpp16)                     | The CSMS side of OCPP 1.6 as an embeddable library                                                                                                    | ocpp16types, ocpp16messages, ocpp16j               |
 | OCPP 2.0.1 engine     | [evcorehq/ocpp201](https://github.com/evcorehq/ocpp201)                   | The same for OCPP 2.0.1                                                                                                                               | ocpp201types, ocpp201messages, ocpp201j            |
@@ -235,10 +235,17 @@ through grpc-gateway ([ADR 0014](adr/0014-apis-in-proto.md)).
 | API            | Direction      | Scope                                                                                                                                |
 | -------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Administration | CSMS to engine | Stations, their credentials and security profile, and the operators. Shared by all versions.                                          |
-| Command        | CSMS to engine | Ask a station to do something. One API per version, with the spec's message names ([ADR 0015](adr/0015-command-api-per-version.md)). |
-| Events         | Engine to CSMS | What the stations reported, and each CALL that the engine refused, at least once, through the outbox. One per version.               |
-| Data           | CSMS to engine | Read models of the stored protocol state. One per version.                                                                           |
+| Command        | CSMS to engine | Ask a station to do something. One API for every version ([ADR 0044](adr/0044-one-api-for-every-version.md)). |
+| Events         | Engine to CSMS | What the stations reported, and each CALL that the engine refused, at least once, through the outbox. One stream for every version.               |
+| Data           | CSMS to engine | Read models of the stored protocol state. One API for every version.                                                                           |
 | Decider        | Engine to CSMS | Business answers: the CSMS implements it as a gRPC service ([ADR 0016](adr/0016-decider-is-a-csms-service.md)). One per version.     |
+
+A command has the form of OCPP 2.1. The open connection of the station gives its
+version, and the engine makes the message of that version. It refuses what the
+version cannot express. An event and a read model keep the form of the version in
+which the station sent them.
+
+REST and MCP use the names and the values of the spec, for example `"OnIdle"`.
 
 An MCP server exposes the Command, Data and Administration APIs as tools,
 generated from the same protos ([ADR 0024](adr/0024-ai-first.md)).

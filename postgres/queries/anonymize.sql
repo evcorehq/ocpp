@@ -102,11 +102,10 @@ WHERE transaction_position = sqlc.arg(transaction_position)
     AND seq_no = sqlc.arg(seq_no);
 
 -- name: ListStationEvents :many
-SELECT event_id, payload
+SELECT event_id, subprotocol, payload
 FROM event
 WHERE operator_id = sqlc.arg(operator_id)
     AND identity_key = sqlc.arg(identity_key)
-    AND subprotocol = sqlc.arg(subprotocol)
     AND event_id > sqlc.arg(after_id)
 ORDER BY event_id
 LIMIT sqlc.arg(max_count);

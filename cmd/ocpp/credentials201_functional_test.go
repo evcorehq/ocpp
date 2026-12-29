@@ -11,8 +11,8 @@ import (
 
 	"github.com/evcorehq/ocpp201j"
 	adminpb "github.com/evcorehq/ocppapi/admin"
-	commandpb "github.com/evcorehq/ocppapi/ocpp201/command"
-	"github.com/evcorehq/ocppapi/ocpp201/types"
+	commandpb "github.com/evcorehq/ocppapi/command"
+	"github.com/evcorehq/ocppapi/ocpp21/types"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -90,7 +90,7 @@ func setProfile(profile int32) *commandpb.SetNetworkProfileRequest {
 		StationId:         stationID,
 		ConfigurationSlot: networkSlot,
 		ConnectionData: &types.NetworkConnectionProfileType{
-			Apn: nil,
+			Apn: nil, Identity: nil, BasicAuthPassword: nil,
 			OcppVersion: types.
 				OCPPVersionEnumType_OCPP_VERSION_ENUM_TYPE_OCPP20,
 			OcppTransport: types.

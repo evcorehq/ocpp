@@ -7,6 +7,7 @@ import (
 
 	"github.com/evcorehq/ocpp/grpc21/internal/pbconv"
 	domain "github.com/evcorehq/ocpp21/events"
+	"github.com/evcorehq/ocppapi/events"
 	pb "github.com/evcorehq/ocppapi/ocpp21/events"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -25,15 +26,25 @@ var errUnknownEvent = errors.New("events: unknown event")
 
 // NewEvent returns the record as an event of the API, without an event id:
 // the log gives it.
-func NewEvent(record domain.Record) (*pb.Event, error) {
-	event := &pb.Event{
+func NewEvent(record domain.Record) (*events.Event, error) {
+	body, err := newBody(record.Event)
+	if err != nil {
+		return nil, err
+	}
+
+	return &events.Event{
 		EventId:    "",
 		StationId:  record.Identity.Value(),
 		ReceivedAt: timestamppb.New(record.ReceivedAt),
-		Body:       nil,
-	}
+		Body:       &events.Event_Ocpp21{Ocpp21: body},
+	}, nil
+}
 
-	switch fact := record.Event.(type) {
+// newBody returns what happened, in the form of the OCPP version.
+func newBody(happened domain.Event) (*pb.Event, error) {
+	event := new(pb.Event)
+
+	switch fact := happened.(type) {
 	case domain.Connected:
 		event.Body = &pb.Event_Connected{Connected: &pb.Connected{
 			Subprotocol: fact.Subprotocol,
@@ -53,7 +64,7 @@ func NewEvent(record domain.Record) (*pb.Event, error) {
 	case domain.MessageReceived:
 		return event, setMessage(event, fact)
 	default:
-		return nil, fmt.Errorf("%w: %T", errUnknownEvent, record.Event)
+		return nil, fmt.Errorf("%w: %T", errUnknownEvent, happened)
 	}
 
 	return event, nil

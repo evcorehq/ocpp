@@ -2,10 +2,18 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strconv"
 
+	"github.com/evcorehq/ocpp/grpcapi/events"
 	"github.com/evcorehq/ocpp/postgres/gen"
+	pb "github.com/evcorehq/ocppapi/events"
+	events16 "github.com/evcorehq/ocppapi/ocpp16/events"
+	events201 "github.com/evcorehq/ocppapi/ocpp201/events"
+	events21 "github.com/evcorehq/ocppapi/ocpp21/events"
+	"github.com/evcorehq/ocppcore/engine"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -22,40 +30,42 @@ const (
 	bits64  = 64
 )
 
-// eventLog reads the events of one OCPP version from the table event. E is
-// the Event message of its Events API.
+// EventLog is the [github.com/evcorehq/ocpp/grpcapi/events.Log] of the Events
+// API on the table event, which [Store16], [Store201] and [Store21] write. It
+// has the events of every OCPP version, in the order the stores saved them.
+// Build it with [NewEventLog]. It is safe for concurrent use.
 //
 // The engine keeps every event for ever. The events of a deleted station stay
 // too, without its personal data (docs/adr/0033).
-type eventLog[E proto.Message] struct {
+type EventLog struct {
 	scope
-
-	// errInvalidId is the error of the Events API for an id that the log
-	// never gave.
-	errInvalidId error
-	// newEvent returns an empty event with the id.
-	newEvent    func(eventId string) E
-	subprotocol string
 }
 
-// After returns the first events after the event with the given id, and no
-// more than limit. An empty id starts with the oldest event.
-func (l *eventLog[E]) After(
+var _ events.Log = (*EventLog)(nil)
+
+// NewEventLog returns the event log on database for the operator with the id.
+func NewEventLog(database *sql.DB, operatorID string) *EventLog {
+	return &EventLog{
+		scope: scope{database: database, operatorID: operatorID},
+	}
+}
+
+// After implements [github.com/evcorehq/ocpp/grpcapi/events.Log].
+func (l *EventLog) After(
 	ctx context.Context,
 	eventId string,
 	limit int,
-) ([]E, error) {
-	last, err := l.parseId(eventId)
+) ([]*pb.Event, error) {
+	last, err := parseEventId(eventId)
 	if err != nil {
 		return nil, err
 	}
 
 	rows, err := l.queries().ListEventsAfter(
 		ctx, gen.ListEventsAfterParams{
-			OperatorID:  l.operatorID,
-			EventID:     last,
-			Subprotocol: l.subprotocol,
-			MaxEvents:   int32(limit), //nolint:gosec // a batch size
+			OperatorID: l.operatorID,
+			EventID:    last,
+			MaxEvents:  int32(limit), //nolint:gosec // a batch size
 		},
 	)
 	if err != nil {
@@ -66,35 +76,36 @@ func (l *eventLog[E]) After(
 		return nil, l.checkId(ctx, last)
 	}
 
-	return l.fromRows(rows)
+	return fromEventRows(rows)
 }
 
 // checkId returns an error when the log never gave eventId. A CSMS that kept
 // the id of another database would wait for ever otherwise.
-func (l *eventLog[E]) checkId(ctx context.Context, eventId int64) error {
+func (l *EventLog) checkId(ctx context.Context, eventId int64) error {
 	if eventId == oldestEvent {
 		return nil
 	}
 
 	given, err := l.queries().HasEvent(ctx, gen.HasEventParams{
-		OperatorID:  l.operatorID,
-		EventID:     eventId,
-		Subprotocol: l.subprotocol,
+		OperatorID: l.operatorID,
+		EventID:    eventId,
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: find event: %w", err)
 	}
 
 	if !given {
-		return fmt.Errorf("postgres: event %d: %w", eventId, l.errInvalidId)
+		return fmt.Errorf(
+			"postgres: event %d: %w", eventId, events.ErrInvalidEventId,
+		)
 	}
 
 	return nil
 }
 
-// parseId returns the event_id of an event id of the Events API. An empty one
-// is before the oldest event.
-func (l *eventLog[E]) parseId(eventId string) (int64, error) {
+// parseEventId returns the event_id of an event id of the Events API. An empty
+// one is before the oldest event.
+func parseEventId(eventId string) (int64, error) {
 	if eventId == "" {
 		return oldestEvent, nil
 	}
@@ -102,35 +113,119 @@ func (l *eventLog[E]) parseId(eventId string) (int64, error) {
 	parsed, err := strconv.ParseInt(eventId, decimal, bits64)
 	if err != nil || parsed <= oldestEvent {
 		return oldestEvent, fmt.Errorf(
-			"postgres: event %q: %w", eventId, l.errInvalidId,
+			"postgres: event %q: %w", eventId, events.ErrInvalidEventId,
 		)
 	}
 
 	return parsed, nil
 }
 
-func (l *eventLog[E]) fromRows(rows []gen.ListEventsAfterRow) ([]E, error) {
-	found := make([]E, len(rows))
+func fromEventRows(rows []gen.ListEventsAfterRow) ([]*pb.Event, error) {
+	found := make([]*pb.Event, len(rows))
 
 	for index, row := range rows {
-		event := l.newEvent(strconv.FormatInt(row.EventID, decimal))
-
-		// The stored form has no id, so the merge keeps the one of event.
-		var options proto.UnmarshalOptions
-
-		options.Merge = true
-
-		err := options.Unmarshal(row.Payload, event)
+		event, _, err := decodeEvent(row.Subprotocol, row.Payload)
 		if err != nil {
 			return nil, fmt.Errorf(
 				"postgres: decode event %d: %w", row.EventID, err,
 			)
 		}
 
+		event.EventId = strconv.FormatInt(row.EventID, decimal)
 		found[index] = event
 	}
 
 	return found, nil
+}
+
+// errSubprotocol reports an event of an OCPP version that the Events API does
+// not have.
+var errSubprotocol = errors.New("no event of a known OCPP version")
+
+// The stored form of an event is one message with the fields of two: the
+// station and the time of the shared Event, and the body of the Event of the
+// OCPP version. The two never use the same field number. This is the form in
+// which each version had its own Events API, so the events of that time stay
+// valid. The row holds the id.
+
+// decodeEvent returns the event in payload, without its id, and the part of it
+// that has the form of the OCPP version.
+//
+//nolint:ireturn // each version has its own message
+func decodeEvent(
+	subprotocol string,
+	payload []byte,
+) (*pb.Event, proto.Message, error) {
+	event := new(pb.Event)
+
+	// Each of the two messages leaves out the fields of the other one.
+	var options proto.UnmarshalOptions
+
+	options.DiscardUnknown = true
+
+	err := options.Unmarshal(payload, event)
+	if err != nil {
+		return nil, nil, err //nolint:wrapcheck // the caller names the event
+	}
+
+	body, err := newEventBody(subprotocol, event)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	err = options.Unmarshal(payload, body)
+
+	return event, body, err //nolint:wrapcheck // the caller names the event
+}
+
+// newEventBody gives event an empty body of the OCPP version, and returns it.
+//
+//nolint:ireturn // each version has its own message
+func newEventBody(
+	subprotocol string,
+	event *pb.Event,
+) (proto.Message, error) {
+	switch subprotocol {
+	case engine.OCPP16:
+		body := new(events16.Event)
+		event.Body = &pb.Event_Ocpp16{Ocpp16: body}
+
+		return body, nil
+	case engine.OCPP201:
+		body := new(events201.Event)
+		event.Body = &pb.Event_Ocpp201{Ocpp201: body}
+
+		return body, nil
+	case engine.OCPP21:
+		body := new(events21.Event)
+		event.Body = &pb.Event_Ocpp21{Ocpp21: body}
+
+		return body, nil
+	default:
+		return nil, fmt.Errorf("%w: %q", errSubprotocol, subprotocol)
+	}
+}
+
+// encodeEvent returns the stored form of an event whose body is body.
+func encodeEvent(event *pb.Event, body proto.Message) ([]byte, error) {
+	payload, err := proto.Marshal(&pb.Event{
+		EventId:    "",
+		StationId:  event.GetStationId(),
+		ReceivedAt: event.GetReceivedAt(),
+		Body:       nil,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("postgres: encode event: %w", err)
+	}
+
+	var options proto.MarshalOptions
+
+	payload, err = options.MarshalAppend(payload, body)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: encode event: %w", err)
+	}
+
+	return payload, nil
 }
 
 // storedEvent is a row of the table event before it has an id.
@@ -221,12 +316,33 @@ func lockEvents(ctx context.Context, queries scopedQueries) error {
 	return nil
 }
 
-// encodeEvent returns the stored form of an event of an Events API.
-func encodeEvent(event proto.Message) ([]byte, error) {
-	payload, err := proto.Marshal(event)
-	if err != nil {
-		return nil, fmt.Errorf("postgres: encode event: %w", err)
+// newStoredEvent returns the row of an event with the name of its domain event.
+func newStoredEvent(name string, event *pb.Event) (storedEvent, error) {
+	var (
+		subprotocol string
+		body        proto.Message
+	)
+
+	switch own := event.GetBody().(type) {
+	case *pb.Event_Ocpp16:
+		subprotocol, body = engine.OCPP16, own.Ocpp16
+	case *pb.Event_Ocpp201:
+		subprotocol, body = engine.OCPP201, own.Ocpp201
+	case *pb.Event_Ocpp21:
+		subprotocol, body = engine.OCPP21, own.Ocpp21
+	default:
+		return storedEvent{}, errSubprotocol
 	}
 
-	return payload, nil
+	payload, err := encodeEvent(event, body)
+	if err != nil {
+		return storedEvent{}, err
+	}
+
+	return storedEvent{
+		identity:    event.GetStationId(),
+		subprotocol: subprotocol,
+		name:        name,
+		payload:     payload,
+	}, nil
 }

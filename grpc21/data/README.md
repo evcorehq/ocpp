@@ -4,22 +4,22 @@
 import "github.com/evcorehq/ocpp/grpc21/data"
 ```
 
-Package data serves the Data API of OCPP 2.1 over gRPC: the DataService of
-[github.com/evcorehq/ocppapi/ocpp21/data].
+Package data is the part of the Data API for OCPP 2.1: [Source] is the
+[github.com/evcorehq/ocpp/grpcapi/data.DeviceModel] of the version.
 
-[Server] reads the state that the engine stored through the [Reader] port, and
-changes nothing. GetChargingStation gives the last boot, the status of each
-connector and the newest meter values of each EVSE. GetTransaction gives one
-transaction with its events, ListTransactions the transactions of a Charging
-Station, the newest first, and ListVariables its device model.
+It reads the state that the engine stored through the [Reader] port, and changes
+nothing. State gives the last boot, the status of each connector and the newest
+meter values of each EVSE. Transaction gives one transaction with its events,
+Transactions the transactions of a Charging Station, the newest first, and
+Variables its device model.
 
 Package memstore of ocpp21 implements the port in memory, and package postgres
 of this module on PostgreSQL.
 
 ## Example
 
-The server answers from the store. A program registers it on its gRPC server
-with RegisterDataServiceServer.
+The source answers from the store. The server of the Data API has one for each
+OCPP version.
 
 ```go
 ctx := context.Background()
@@ -39,16 +39,14 @@ if err != nil {
     return
 }
 
-response, err := data.NewServer(memory).GetChargingStation(
-    ctx, &pb.GetChargingStationRequest{StationId: "CS001"},
-)
+response, err := data.NewSource(memory).State(ctx, "CS001")
 if err != nil {
     fmt.Println(err)
 
     return
 }
 
-fmt.Println(response.GetChargingStation().GetStationId())
+fmt.Println(response.GetOcpp21().GetStationId())
 ```
 
 Output:
@@ -62,8 +60,8 @@ CS001
 | Name | What it is |
 | --- | --- |
 | [`Reader`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/data#Reader) | Reader reads the state that the engine stored. |
-| [`Server`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/data#Server) | Server is the DataService of OCPP 2.1. |
-| [`NewServer`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/data#NewServer) | NewServer returns a Server that answers from reader. |
+| [`Source`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/data#Source) | Source is the data.DeviceModel of OCPP 2.1. |
+| [`NewSource`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/data#NewSource) | NewSource returns a Source that answers from reader. |
 
 The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/data).
 This package is part of [`ocpp`](../../README.md).
@@ -72,5 +70,5 @@ _This file comes from the Go source: change the package comment or the example,
 then run `make readmes`._
 
 [Reader]: https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/data#Reader
-[Server]: https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/data#Server
-[github.com/evcorehq/ocppapi/ocpp21/data]: https://pkg.go.dev/github.com/evcorehq/ocppapi/ocpp21/data
+[Source]: https://pkg.go.dev/github.com/evcorehq/ocpp/grpc21/data#Source
+[github.com/evcorehq/ocpp/grpcapi/data.DeviceModel]: https://pkg.go.dev/github.com/evcorehq/ocpp/grpcapi/data#DeviceModel

@@ -4,13 +4,10 @@ package pbconv_test
 
 import (
 	"encoding/json"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/evcorehq/ocpp/grpc201/internal/pbconv"
 	"github.com/evcorehq/ocpp/grpc201/internal/testutil"
-	"github.com/evcorehq/ocppapi/ocpp201/command"
 	"github.com/evcorehq/ocppapi/ocpp201/messages"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -20,34 +17,18 @@ import (
 // root is the path to the root of the module.
 const root = "../.."
 
-// newMessage returns a new message of the APIs with the name.
+// newMessage returns a new message of the APIs.
 //
 //nolint:ireturn // The registry gives a message as an interface.
-func newMessage(t *testing.T, name string) proto.Message {
+func newMessage(t *testing.T, name protoreflect.FullName) proto.Message {
 	t.Helper()
 
-	for _, file := range []protoreflect.FileDescriptor{
-		messages.File_ocppapi_ocpp201_messages_v1_messages_proto,
-		command.File_ocppapi_ocpp201_command_v1_command_proto,
-	} {
-		found := file.Messages().ByName(protoreflect.Name(name))
-		if found == nil {
-			continue
-		}
-
-		message, err := protoregistry.GlobalTypes.FindMessageByName(
-			found.FullName(),
-		)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-
-		return message.New().Interface()
+	message, err := protoregistry.GlobalTypes.FindMessageByName(name)
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
 	}
 
-	t.Fatalf("no message %s", name)
-
-	return nil
+	return message.New().Interface()
 }
 
 // Every message of the APIs keeps every field of the spec, in both
@@ -55,23 +36,26 @@ func newMessage(t *testing.T, name string) proto.Message {
 func TestFromJSON_ToJSON(t *testing.T) {
 	t.Parallel()
 
-	files, err := os.ReadDir(root + "/testdata/payloads")
-	testutil.NoError(t, err)
+	known := messages.File_ocppapi_ocpp201_messages_v1_messages_proto.Messages()
 
-	for _, file := range files {
-		name := strings.TrimSuffix(file.Name(), ".json")
+	for index := range known.Len() {
+		name := known.Get(index).FullName()
 
-		t.Run(name, func(t *testing.T) {
+		t.Run(string(name.Name()), func(t *testing.T) {
 			t.Parallel()
 
-			sample := testutil.Payload(t, root, name)
+			sample := testutil.Payload(t, root, string(name.Name()))
 			roundTrip(t, name, sample.Full)
 			roundTrip(t, name, sample.Minimal)
 		})
 	}
 }
 
-func roundTrip(t *testing.T, name string, want json.RawMessage) {
+func roundTrip(
+	t *testing.T,
+	name protoreflect.FullName,
+	want json.RawMessage,
+) {
 	t.Helper()
 
 	message := newMessage(t, name)

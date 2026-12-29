@@ -17,9 +17,7 @@ import (
 	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/session"
-	command16 "github.com/evcorehq/ocppapi/ocpp16/command"
-	command201 "github.com/evcorehq/ocppapi/ocpp201/command"
-	command21 "github.com/evcorehq/ocppapi/ocpp21/command"
+	commandpb "github.com/evcorehq/ocppapi/command"
 	"github.com/evcorehq/ocppcore/engine"
 	"github.com/evcorehq/ocppcore/registry"
 	"go.opentelemetry.io/otel/attribute"
@@ -217,8 +215,10 @@ func recordedVersions() []recordedVersion {
 		{
 			version: ocpp16, boot: bootCall,
 			clear: func(ctx context.Context, conn *grpc.ClientConn) error {
-				_, err := command16.NewCommandServiceClient(conn).ClearCache(
-					ctx, &command16.ClearCacheRequest{StationId: stationID},
+				_, err := commandpb.NewCommandServiceClient(conn).ClearCache(
+					ctx, &commandpb.ClearCacheRequest{
+						StationId: stationID, CustomData: nil,
+					},
 				)
 
 				return err //nolint:wrapcheck // The test shows it.
@@ -227,8 +227,8 @@ func recordedVersions() []recordedVersion {
 		{
 			version: ocpp201, boot: bootCall201,
 			clear: func(ctx context.Context, conn *grpc.ClientConn) error {
-				_, err := command201.NewCommandServiceClient(conn).ClearCache(
-					ctx, &command201.ClearCacheRequest{
+				_, err := commandpb.NewCommandServiceClient(conn).ClearCache(
+					ctx, &commandpb.ClearCacheRequest{
 						StationId: stationID, CustomData: nil,
 					},
 				)
@@ -239,8 +239,8 @@ func recordedVersions() []recordedVersion {
 		{
 			version: ocpp21, boot: bootCall21,
 			clear: func(ctx context.Context, conn *grpc.ClientConn) error {
-				_, err := command21.NewCommandServiceClient(conn).ClearCache(
-					ctx, &command21.ClearCacheRequest{
+				_, err := commandpb.NewCommandServiceClient(conn).ClearCache(
+					ctx, &commandpb.ClearCacheRequest{
 						StationId: stationID, CustomData: nil,
 					},
 				)

@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/evcorehq/ocpp/grpcapi/command"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/session"
+	"github.com/evcorehq/ocppapi/translate"
 	"github.com/evcorehq/ocppcore/engine"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -162,30 +164,46 @@ func (s sender) Send(
 	return err //nolint:wrapcheck // the link names its faults.
 }
 
-// commands sends the commands of the API through the sessions of the
-// stations.
+// commands is the Caller of the Command service: it sends the commands of the
+// API through the sessions of the stations.
 type commands struct {
+	server *link.Server
 	record *messages
 	runner *session.Runner
 	// rules returns the rules of the OCPP versions.
 	rules func() *engine.Engine
 }
 
-// commandErrors are the errors with which the Command service of an OCPP
-// version tells why a command has no answer.
-type commandErrors struct {
-	notConnected, noAnswer, invalid, notAccepted error
+var _ command.Caller = (*commands)(nil)
+
+// Version implements command.Caller: the open connection of the station gives
+// its OCPP version.
+func (c commands) Version(
+	ctx context.Context,
+	stationID string,
+) (translate.Version, error) {
+	conn, err := c.server.Route(ctx, stationID)
+	if errors.Is(err, link.ErrOffline) {
+		return "", fmt.Errorf(wrapRunner, command.ErrNotConnected, err)
+	}
+
+	if err != nil {
+		return "", err //nolint:wrapcheck // the link names its faults.
+	}
+
+	return versionOf(conn.Subprotocol)
 }
 
-// send sends frame, a CALL of the OCPP version of subprotocol, to the station
-// and returns the frame that answers it. It gives the errors of the session as
-// the ones in failures. The error of ctx passes as it is.
-func (c commands) send(
+// Call implements command.Caller. It gives the errors of the session as the
+// ones of the Command service. The error of ctx passes as it is.
+func (c commands) Call(
 	ctx context.Context,
-	subprotocol, stationID string,
+	stationID string,
+	version translate.Version,
 	frame []byte,
-	failures commandErrors,
 ) ([]byte, error) {
+	subprotocol := subprotocols()[version]
+
 	call, err := c.rules().Read(subprotocol, frame)
 	if err != nil {
 		return nil, fmt.Errorf(wrapCommand, err)
@@ -195,26 +213,26 @@ func (c commands) send(
 		StationID: stationID, Subprotocol: subprotocol, Call: call,
 	}, c.runner.Call)
 	if err != nil {
-		return nil, failures.of(err)
+		return nil, commandError(err)
 	}
 
 	return answer.Frame, nil
 }
 
-// of returns err as an error of the Command service.
-func (f commandErrors) of(err error) error {
+// commandError returns err as an error of the Command service.
+func commandError(err error) error {
 	//nolint:exhaustive // The other outcomes have no error of the service.
 	switch outcomeOf(err) {
 	case offline:
-		return fmt.Errorf(wrapRunner, f.notConnected, err)
+		return fmt.Errorf(wrapRunner, command.ErrNotConnected, err)
 	case noAnswer:
-		return fmt.Errorf(wrapRunner, f.noAnswer, err)
+		return fmt.Errorf(wrapRunner, command.ErrNoAnswer, err)
 	case notAllowed:
 		if errors.Is(err, engine.ErrNotAccepted) {
-			return fmt.Errorf(wrapRunner, f.notAccepted, err)
+			return fmt.Errorf(wrapRunner, command.ErrNotAccepted, err)
 		}
 
-		return fmt.Errorf(wrapRunner, f.invalid, err)
+		return fmt.Errorf(wrapRunner, command.ErrInvalidCall, err)
 	default:
 		return fmt.Errorf(wrapCommand, err)
 	}

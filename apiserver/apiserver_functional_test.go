@@ -21,7 +21,7 @@ import (
 
 	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocppapi/admin"
-	"github.com/evcorehq/ocppapi/ocpp16/events"
+	"github.com/evcorehq/ocppapi/events"
 	"github.com/evcorehq/ocppapi/openapi"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/grpc"
@@ -417,7 +417,7 @@ func TestServer_StreamsEvents(t *testing.T) {
 
 	sent, err := http.NewRequestWithContext(
 		t.Context(), http.MethodGet,
-		scheme+start(t)+"/v1/ocpp16/events", http.NoBody,
+		scheme+start(t)+"/v1/events", http.NoBody,
 	)
 	check(t, err)
 
@@ -535,12 +535,9 @@ func TestServer_ListsTools(t *testing.T) {
 	}
 
 	for name, want := range map[string]bool{
-		"GetStation":                 true,
-		"ocpp16_Reset":               false,
-		"ocpp201_Reset":              false,
-		"ocpp201_GetChargingStation": true,
-		"ocpp21_Reset":               false,
-		"ocpp21_GetChargingStation":  true,
+		"GetStation": true,
+		"Reset":      false,
+		"GetState":   true,
 	} {
 		got, listed := readOnly[name]
 		if !listed || got != want {

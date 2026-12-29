@@ -13,17 +13,13 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/apiserver"
-	command16 "github.com/evcorehq/ocpp/grpc16/command"
-	command201 "github.com/evcorehq/ocpp/grpc201/command"
-	command21 "github.com/evcorehq/ocpp/grpc21/command"
+	"github.com/evcorehq/ocpp/grpcapi/command"
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/session"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	memstore16 "github.com/evcorehq/ocpp16/memstore"
-	"github.com/evcorehq/ocpp16j"
 	memstore201 "github.com/evcorehq/ocpp201/memstore"
-	"github.com/evcorehq/ocpp201j"
 	"github.com/evcorehq/ocpp21/chargingstation"
 	memstore21 "github.com/evcorehq/ocpp21/memstore"
 	store21port "github.com/evcorehq/ocpp21/store"
@@ -90,7 +86,9 @@ func newBench(
 			runner: runner, rules: rules, events: memoryStores21(),
 			logger: messages.logger, subprotocol: version,
 		},
-		commands: commands{record: messages, runner: runner, rules: rules},
+		commands: commands{
+			server: nil, record: messages, runner: runner, rules: rules,
+		},
 		conn: link.Conn{
 			StationID: stationID, ConnectionID: connID, GatewayID: gatewayID,
 			BootID: nodeBoot, Subprotocol: version,
@@ -292,114 +290,45 @@ func TestVersionEngine_Send(t *testing.T) {
 	checkSends(t, record)
 }
 
-// clearCache16 sends ClearCache with the Caller of OCPP 1.6.
-func clearCache16(t *testing.T, sent commands) error {
-	t.Helper()
-
-	parsed, err := ocpp16j.Parse([]byte(clearCacheCall))
-
-	call, ok := parsed.(ocpp16j.Call)
-	if !ok {
-		t.Fatalf(parseFailed, err)
-	}
-
-	_, err = caller16{sent}.Call(t.Context(), stationID, call)
-
-	return err
-}
-
-// clearCache201 sends ClearCache with the Caller of OCPP 2.0.1.
-func clearCache201(t *testing.T, sent commands) error {
-	t.Helper()
-
-	station, wrongID := ocpp201j.NewChargingStationIdentity(stationID)
-	parsed, err := ocpp201j.Parse([]byte(clearCacheCall))
-
-	call, ok := parsed.(ocpp201j.Call)
-	if !ok {
-		t.Fatalf(parseFailed, errors.Join(wrongID, err))
-	}
-
-	_, err = caller201{sent}.Call(t.Context(), station, call)
-
-	return err
-}
-
-// clearCache21 sends ClearCache with the Caller of OCPP 2.1.
-func clearCache21(t *testing.T, sent commands) error {
-	t.Helper()
-
-	station, wrongID := ocpp21j.NewChargingStationIdentity(stationID)
-	parsed, err := ocpp21j.Parse([]byte(clearCacheCall))
-
-	call, ok := parsed.(ocpp21j.Call)
-	if !ok {
-		t.Fatalf(parseFailed, errors.Join(wrongID, err))
-	}
-
-	_, err = caller21{sent}.Call(t.Context(), station, call)
-
-	return err
-}
-
-// The Caller of each Command service gives the errors of the session as the
-// ones of the service.
-func TestCallers_Errors(t *testing.T) {
+// The Caller of the Command service gives the errors of the session as the ones
+// of the service.
+func TestCommands_Errors(t *testing.T) {
 	t.Parallel()
 
-	for version, want := range map[string]struct {
-		call              func(*testing.T, commands) error
-		offline, noAnswer error
-	}{
-		ocpp16: {
-			clearCache16, command16.ErrNotConnected, command16.ErrNoAnswer,
-		},
-		ocpp201: {
-			clearCache201, command201.ErrNotConnected, command201.ErrNoAnswer,
-		},
-		ocpp21: {
-			clearCache21, command21.ErrNotConnected, command21.ErrNoAnswer,
-		},
-	} {
-		t.Run(version, func(t *testing.T) {
-			t.Parallel()
+	for version, subprotocol := range subprotocols() {
+		test := newBench(t, subprotocol, noRecord(), quiet(), keepStores)
 
-			test := newBench(t, version, noRecord(), quiet(), keepStores)
-			offlineErr := want.call(t, test.commands)
-			openErr := test.runner.Open(t.Context(), sessionOf(test.conn))
-			silentErr := want.call(t, test.commands)
+		_, offline := test.commands.Call(
+			t.Context(), stationID, version, []byte(clearCacheCall),
+		)
+		opened := test.runner.Open(t.Context(), sessionOf(test.conn))
+		_, silent := test.commands.Call(
+			t.Context(), stationID, version, []byte(clearCacheCall),
+		)
 
-			if !errors.Is(offlineErr, want.offline) || openErr != nil ||
-				!errors.Is(silentErr, want.noAnswer) {
-				t.Errorf("offline: %v, Open: %v, no answer: %v",
-					offlineErr, openErr, silentErr)
-			}
-		})
+		if !errors.Is(offline, command.ErrNotConnected) || opened != nil ||
+			!errors.Is(silent, command.ErrNoAnswer) {
+			t.Errorf("%s: offline: %v, Open: %v, no answer: %v",
+				subprotocol, offline, opened, silent)
+		}
 	}
 }
 
 // A rule of the spec that stops a command has its own error, and an error that
 // the service does not name stays as it is.
-func TestCommandErrors(t *testing.T) {
+func TestCommandError(t *testing.T) {
 	t.Parallel()
 
-	failures := commandErrors{
-		notConnected: command21.ErrNotConnected,
-		noAnswer:     command21.ErrNoAnswer,
-		invalid:      command21.ErrInvalidCall,
-		notAccepted:  command21.ErrNotAccepted,
-	}
-
 	for from, want := range map[error]error{
-		engine.ErrInvalidCall:      command21.ErrInvalidCall,
-		engine.ErrNotAccepted:      command21.ErrNotAccepted,
-		registry.ErrUnknownStation: command21.ErrNotConnected,
+		engine.ErrInvalidCall:      command.ErrInvalidCall,
+		engine.ErrNotAccepted:      command.ErrNotAccepted,
+		registry.ErrUnknownStation: command.ErrNotConnected,
 		context.Canceled:           context.Canceled,
 		errStoreFault:              errStoreFault,
 	} {
-		got := failures.of(from)
+		got := commandError(from)
 		if !errors.Is(got, want) || !errors.Is(got, from) {
-			t.Errorf("of(%v) = %v, want %v", from, got, want)
+			t.Errorf("commandError(%v) = %v, want %v", from, got, want)
 		}
 	}
 }

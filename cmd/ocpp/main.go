@@ -246,18 +246,10 @@ func databaseStores(database *sql.DB, operatorID string) stores {
 		Stations: postgres.NewStations(database, operatorID),
 		Routes:   postgres.NewConnections(database, operatorID),
 		Sessions: postgres.NewSessions(database, operatorID),
-		OCPP16: stores16{
-			Store:  postgres.NewStore16(database, operatorID),
-			Events: postgres.NewEventLog16(database, operatorID),
-		},
-		OCPP201: stores201{
-			Store:  postgres.NewStore201(database, operatorID),
-			Events: postgres.NewEventLog201(database, operatorID),
-		},
-		OCPP21: stores21{
-			Store:  postgres.NewStore21(database, operatorID),
-			Events: postgres.NewEventLog21(database, operatorID),
-		},
+		Events:   postgres.NewEventLog(database, operatorID),
+		OCPP16:   stores16{Store: postgres.NewStore16(database, operatorID)},
+		OCPP201:  stores201{Store: postgres.NewStore201(database, operatorID)},
+		OCPP21:   stores21{Store: postgres.NewStore21(database, operatorID)},
 	}
 }
 

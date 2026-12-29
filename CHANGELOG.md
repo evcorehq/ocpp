@@ -8,6 +8,40 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### ⚠ BREAKING CHANGES
+
+- One Command, Events and Data API serves the stations of every OCPP version
+  ([ADR 0044](docs/adr/0044-one-api-for-every-version.md)). It replaces the three
+  APIs of OCPP 1.6, 2.0.1 and 2.1, and their paths and gRPC services are gone:
+
+  | Before | Now |
+  | --- | --- |
+  | `/v1/stations/{id}/ocpp16/{Action}`, `…/ocpp201/{Action}`, `…/ocpp21/{Action}` | `/v1/stations/{id}/commands/{Action}` |
+  | `/v1/ocpp16/events` and its two siblings | `/v1/events` |
+  | `GetChargePoint`, `GetChargingStation`: `/v1/stations/{id}/ocpp16` and its siblings | `GetState`: `/v1/stations/{id}/state` |
+  | The MCP tools `ocpp16_Reset`, `ocpp201_Reset`, `ocpp21_Reset` | `Reset` |
+
+  A command has the form of OCPP 2.1. The connection of the station gives its
+  version, so the caller does not send it.
+- REST and MCP use the values of the spec: `"OnIdle"`, not
+  `"RESET_ENUM_TYPE_ON_IDLE"`. A decimal is a number, not a text. A request with
+  an unknown field or value gets an error. Before, REST ignored it.
+- One event stream has the events of every station. An `after_event_id` of an
+  older version still works. A page token of `ListTransactions` does not.
+- A command that the version of the station does not have gives
+  `FAILED_PRECONDITION`. Before, it gave `UNAVAILABLE`.
+
+### Features
+
+- The engine translates each command to the version of the station. It refuses a
+  field or a value that the version does not have, and never sends a message that
+  means something else. On OCPP 1.6, the reset type `Immediate` is an alias of
+  `Soft`.
+- The answer of a command has the CALL and the CALLRESULT as they went over the
+  wire, and the names of the fields that the translation left out.
+- Migration 0013 adds an index for the one event stream. The stored events do not
+  change.
+
 ## [v0.5.0] - 2026-12-28
 
 ### ⚠ BREAKING CHANGES

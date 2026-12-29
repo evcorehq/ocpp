@@ -9,12 +9,11 @@ import (
 	"github.com/evcorehq/ocpp/grpc16/data"
 	"github.com/evcorehq/ocpp16/chargepoint"
 	"github.com/evcorehq/ocpp16/memstore"
-	pb "github.com/evcorehq/ocppapi/ocpp16/data"
 )
 
-// The server answers from the store. A program registers it on its gRPC
-// server with RegisterDataServiceServer.
-func ExampleNewServer() {
+// The source answers from the store. The server of the Data API has one for
+// each OCPP version.
+func ExampleNewSource() {
 	ctx := context.Background()
 	memory := memstore.New()
 
@@ -25,16 +24,14 @@ func ExampleNewServer() {
 		return
 	}
 
-	response, err := data.NewServer(memory).GetChargePoint(
-		ctx, &pb.GetChargePointRequest{StationId: "CP001"},
-	)
+	response, err := data.NewSource(memory).State(ctx, "CP001")
 	if err != nil {
 		fmt.Println(err)
 
 		return
 	}
 
-	fmt.Println(response.GetChargePoint().GetStationId())
+	fmt.Println(response.GetOcpp16().GetStationId())
 	// Output:
 	// CP001
 }

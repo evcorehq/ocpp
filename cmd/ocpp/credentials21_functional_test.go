@@ -10,7 +10,7 @@ import (
 
 	"github.com/evcorehq/ocpp21j"
 	adminpb "github.com/evcorehq/ocppapi/admin"
-	commandpb "github.com/evcorehq/ocppapi/ocpp21/command"
+	commandpb "github.com/evcorehq/ocppapi/command"
 	"github.com/evcorehq/ocppapi/ocpp21/types"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

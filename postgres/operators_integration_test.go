@@ -84,13 +84,13 @@ func TestOperators_Delete(t *testing.T) {
 	wantError(t, operators.Delete(ctx, gone), operator.ErrHasStations)
 
 	check(t, postgres.NewStations(database, gone).Delete(ctx, identity))
-	eventsAfter(t, postgres.NewEventLog16(database, gone),
+	eventsAfter(t, postgres.NewEventLog(database, gone),
 		"", allEvents, oneEvent)
 	check(t, operators.Delete(ctx, gone))
 
-	eventsAfter(t, postgres.NewEventLog16(database, gone),
+	eventsAfter(t, postgres.NewEventLog(database, gone),
 		"", allEvents, noEvents)
-	eventsAfter(t, postgres.NewEventLog16(database, kept),
+	eventsAfter(t, postgres.NewEventLog(database, kept),
 		"", allEvents, oneEvent)
 
 	_, err := postgres.NewStations(database, kept).Station(ctx, identity)
@@ -271,7 +271,7 @@ func wantNoState(
 	)
 	wantError(t, err, engine21.ErrNotFound)
 
-	eventsAfter(t, postgres.NewEventLog16(database, operatorID),
+	eventsAfter(t, postgres.NewEventLog(database, operatorID),
 		"", allEvents, noEvents)
 }
 
