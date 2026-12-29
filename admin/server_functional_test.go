@@ -347,6 +347,12 @@ func TestSetSecurityProfile(t *testing.T) {
 	server, _ := newServer()
 	create(t, server, &pb.CreateStationRequest{StationId: stationID})
 
+	_, err := server.SetAuthorizationKey(t.Context(),
+		&pb.SetAuthorizationKeyRequest{StationId: stationID})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	got, err := server.SetSecurityProfile(t.Context(),
 		&pb.SetSecurityProfileRequest{
 			StationId: stationID, SecurityProfile: new(int32(secureProfile)),
@@ -383,6 +389,43 @@ func TestSetSecurityProfile_missing(t *testing.T) {
 	)
 	if err != nil || got.GetStation().GetSecurityProfile() != secureProfile {
 		t.Errorf("GetStation = %v, %v; want profile 2", got, err)
+	}
+}
+
+// Security profiles 1 and 2 need a password (OCPP 1.6 Security Whitepaper,
+// A00.FR.203 and A00.FR.302). A station that came with profile 3 has none.
+func TestSetSecurityProfile_noPassword(t *testing.T) {
+	t.Parallel()
+
+	const basicProfile = 1
+
+	server, _ := newServer()
+	create(t, server, &pb.CreateStationRequest{
+		StationId:          stationID,
+		SecurityProfile:    certificateProfile,
+		CertificateSubject: certificateSubject(),
+	})
+
+	for _, profile := range []int32{basicProfile, secureProfile} {
+		_, err := server.SetSecurityProfile(t.Context(),
+			&pb.SetSecurityProfileRequest{
+				StationId: stationID, SecurityProfile: &profile,
+			})
+		wantCode(t, err, codes.FailedPrecondition)
+	}
+
+	_, err := server.SetAuthorizationKey(t.Context(),
+		&pb.SetAuthorizationKeyRequest{StationId: stationID})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = server.SetSecurityProfile(t.Context(),
+		&pb.SetSecurityProfileRequest{
+			StationId: stationID, SecurityProfile: new(int32(secureProfile)),
+		})
+	if err != nil {
+		t.Errorf("SetSecurityProfile with a password: %v", err)
 	}
 }
 

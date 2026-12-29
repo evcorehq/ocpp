@@ -45,6 +45,9 @@ var (
 	errNoCertificateSubject = errors.New(
 		"certificate_subject: security profile 3 needs it",
 	)
+	errNoPassword = errors.New(
+		"authorization_key: security profiles 1 and 2 need a password",
+	)
 	errTwoPasswords = errors.New(
 		keyField + " and " + textField + ": a station has one password, " +
 			"so give one of them",
@@ -171,8 +174,8 @@ func (s *Server) ListStations(
 }
 
 // SetSecurityProfile gives a station another security profile, from its next
-// connection on. It ends a change of the profile that is still open. Profile
-// 3 needs a certificate subject first.
+// connection on. It ends a change of the profile that is still open. Profiles 1
+// and 2 need a password first, and profile 3 needs a certificate subject.
 func (s *Server) SetSecurityProfile(
 	ctx context.Context,
 	req *pb.SetSecurityProfileRequest,
@@ -186,14 +189,14 @@ func (s *Server) SetSecurityProfile(
 		return nil, invalidArgument(err)
 	}
 
-	var refused bool
+	var refused error
 
 	err = s.stations.Update(ctx, req.GetStationId(),
 		func(station registry.Station) registry.Station {
 			changed := station.SetProfile(profile)
 
-			refused = !canConnect(changed)
-			if refused {
+			refused = missing(changed)
+			if refused != nil {
 				return station
 			}
 
@@ -204,8 +207,8 @@ func (s *Server) SetSecurityProfile(
 		return nil, failed(err)
 	}
 
-	if refused {
-		return nil, failedPrecondition(errNoCertificateSubject)
+	if refused != nil {
+		return nil, failedPrecondition(refused)
 	}
 
 	station, err := s.station(ctx, req.GetStationId())
@@ -393,7 +396,7 @@ func newStation(req *pb.CreateStationRequest) (registry.Station, error) {
 		station = station.SetCertificateSubject(subject)
 	}
 
-	if !canConnect(station) {
+	if !fitsCertificate(station) {
 		return station, errNoCertificateSubject
 	}
 
@@ -412,9 +415,25 @@ func subjectProto(station registry.Station) *pb.CertificateSubject {
 	}
 }
 
-// canConnect reports whether the station has what its security profile
-// needs. Without a certificate subject, no certificate fits profile 3.
-func canConnect(station registry.Station) bool {
+// missing returns an error for a station that does not have what its security
+// profile needs, and so could never connect.
+func missing(station registry.Station) error {
+	needsPassword := station.SecurityProfile == ocppsecurity.ProfileBasic ||
+		station.SecurityProfile == ocppsecurity.ProfileTLSBasic
+
+	switch {
+	case !fitsCertificate(station):
+		return errNoCertificateSubject
+	case needsPassword && !station.HasKey():
+		return errNoPassword
+	default:
+		return nil
+	}
+}
+
+// fitsCertificate reports whether a certificate can fit the station. Security
+// profile 3 needs a certificate subject for that.
+func fitsCertificate(station registry.Station) bool {
 	return station.HasCertificateSubject() ||
 		station.SecurityProfile != ocppsecurity.ProfileTLSClientCertificate
 }

@@ -14,6 +14,20 @@ with the section names of Conventional Changelog. The project follows
   `DEADLINE_EXCEEDED` (HTTP 504), because the station may have run it. It
   answered `UNAVAILABLE`, which says that nothing was sent. In Go,
   `session.Runner.Call` returns `session.ErrNoAnswer`.
+- The Command API refuses each request that breaks a rule of the use cases of
+  OCPP 2.0.1 and 2.1 for the CSMS, with `INVALID_ARGUMENT`. An example is a
+  TxProfile without a transactionId (K01.FR.03). The documentation of the
+  packages `dispatch` of ocpp201 and ocpp21 lists the rules.
+- The Command API refuses a command for a station of OCPP 1.6 that the status of
+  the station does not allow (section 4.2), with `FAILED_PRECONDITION`: every
+  command in status Rejected, and the start and stop of a transaction in status
+  Pending.
+- An answer of the Decider that breaks a rule of the spec counts as no answer,
+  for example an evseId with status NotAtThisLocation (C01.FR.22).
+- SetOperatorDecider without `decider_address` answers `INVALID_ARGUMENT`. It
+  removed the Decider. An empty text still removes it.
+- SetSecurityProfile answers `FAILED_PRECONDITION` for profile 1 or 2 of a station
+  without a password. The station got HTTP 401 at each connection.
 
 ### Bug Fixes
 
@@ -29,6 +43,16 @@ with the section names of Conventional Changelog. The project follows
   Text after the message is refused too.
 - A message of a station that the engine applies again, because it could not
   save the session, does not add the same event a second time.
+- A StatusNotification of OCPP 1.6 that is older than the stored status gives an
+  event. The engine answered it and dropped it. The state keeps the newer one.
+- A time of the Decider with more than 3 decimals is cut to 3 for a station of
+  OCPP 2.0.1 or 2.1 (Part 2, section 2.1.4). It made the whole answer invalid.
+- The log has the error of a Decider that gave no valid answer, also when the
+  station gets the fallback answer.
+- A command whose answer has a JSON name twice gives that answer. It gave
+  `INTERNAL`, although the station had run the command.
+- A Pending station of OCPP 2.1 may send the SignCertificateRequest that the CSMS
+  asked for with the trigger `SignV2G20Certificate`.
 - Subscribe refuses each `afterEventId` that the engine never gave with
   `INVALID_ARGUMENT`. Before, it did so only when no later event existed, and a
   client could miss events after a restore of the database.

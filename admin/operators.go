@@ -33,6 +33,9 @@ var (
 	errDeciderAddress = errors.New(
 		"decider_address: must be host:port, or empty",
 	)
+	errNoDeciderAddress = errors.New(
+		"decider_address: required, and empty to remove the Decider",
+	)
 	errDefaultOperator = errors.New(
 		"operator_id: the default operator cannot be deleted, and its token " +
 			"and its Decider are settings of the engine",
@@ -163,11 +166,15 @@ func (s *OperatorServer) RenameOperator(
 }
 
 // SetOperatorDecider changes the Decider address of an operator, from the next
-// message of a station on.
+// message of a station on. An empty address removes the Decider.
 func (s *OperatorServer) SetOperatorDecider(
 	ctx context.Context,
 	req *pb.SetOperatorDeciderRequest,
 ) (*pb.SetOperatorDeciderResponse, error) {
+	if req.DeciderAddress == nil {
+		return nil, invalidArgument(errNoDeciderAddress)
+	}
+
 	err := checkDeciderAddress(req.GetDeciderAddress())
 	if err != nil {
 		return nil, invalidArgument(err)
