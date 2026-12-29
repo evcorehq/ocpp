@@ -40,7 +40,8 @@ with the section names of Conventional Changelog. The project follows
 ### Build System
 
 - On macOS too, `make test-coverage` fails when a test fails, and
-  `make test-bench` when a benchmark fails.
+  `make test-bench` when a benchmark fails. The Makefile of
+  `tools/template` has the same fix.
 
 ## [v0.7.0] - 2026-12-29
 
