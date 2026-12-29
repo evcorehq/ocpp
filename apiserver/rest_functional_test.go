@@ -37,9 +37,9 @@ func (subjects) SetCertificateSubject(
 
 // startAdmin serves given, and returns the address.
 func startAdmin(
-	t *testing.T, given admin.AdministrationServiceServer,
+	tb testing.TB, given admin.AdministrationServiceServer,
 ) string {
-	t.Helper()
+	tb.Helper()
 
 	all := new(apiserver.Services)
 	admin.RegisterAdministrationServiceServer(all, given)
@@ -50,10 +50,10 @@ func startAdmin(
 		all, new(command.UnimplementedCommandServiceServer),
 	)
 
-	source, err := new(net.ListenConfig).Listen(t.Context(), network, loopback)
-	check(t, err)
+	source, err := new(net.ListenConfig).Listen(tb.Context(), network, loopback)
+	check(tb, err)
 
-	return serveOn(t, source, all, apiserver.OneToken(token, all))
+	return serveOn(tb, source, all, apiserver.OneToken(token, all))
 }
 
 // The body of SetCertificateSubject is one field of the request.
@@ -184,4 +184,50 @@ func TestREST_refusalIsJSON(t *testing.T) {
 			t.Errorf("%s: %d %+v, %v", name, answer.StatusCode, got, err)
 		}
 	}
+}
+
+// subjectOf sends text as the certificate subject of a station. It returns the
+// HTTP status, and the subject in the answer.
+func subjectOf(t *testing.T, address, text string) (int, string) {
+	t.Helper()
+
+	code, body := request(t, http.MethodPut, address, text, nil)
+
+	var answer struct {
+		Station map[string]json.RawMessage `json:"station"`
+	}
+
+	check(t, json.Unmarshal([]byte(body), &answer))
+
+	return code, string(answer.Station["certificateSubject"])
+}
+
+// The server answers any body, of a message or of one field, and never fails.
+// A subject that it accepts comes back the same.
+func FuzzREST_body(f *testing.F) {
+	f.Add(`{"serialNumber":"SN-1","organizationName":"ACME"}`)
+	f.Add(`{"type":"OnIdle"}`)
+	f.Add(``)
+	f.Add(`null`)
+	f.Add(`{"serialNumber":`)
+
+	address := scheme + startAdmin(f, new(subjects)) + subjectPath
+	resets := startSpec(f)
+
+	f.Fuzz(func(t *testing.T, text string) {
+		code, first := subjectOf(t, address, text)
+		if code != http.StatusOK && code != http.StatusBadRequest {
+			t.Fatalf("PUT %q: %d", text, code)
+		}
+
+		_, second := subjectOf(t, address, first)
+		if second != first {
+			t.Errorf("PUT %q gave %s, and then %s", text, first, second)
+		}
+
+		code, body := post(t, resets, text)
+		if code >= http.StatusInternalServerError {
+			t.Errorf("POST %q: %d %s", text, code, body)
+		}
+	})
 }
