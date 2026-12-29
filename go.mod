@@ -22,7 +22,7 @@ require (
 	github.com/evcorehq/ocppcore v0.2.3-0.20261229124300-8bad4c4087ea
 	github.com/evcorehq/ocppgateway v0.2.0
 	github.com/evcorehq/ocppqueue v0.1.0
-	github.com/evcorehq/ocppsecurity v0.1.0
+	github.com/evcorehq/ocppsecurity v0.1.2-0.20261229124432-6acfda255b3b
 	github.com/evcorehq/ocppws v0.3.0
 	github.com/evcorehq/testkit v0.0.0-20261221015352-8edd5be22f46
 	github.com/golang-migrate/migrate/v4 v4.20.1
