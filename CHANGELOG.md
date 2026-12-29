@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.6.0] - 2026-12-29
+
 ### ⚠ BREAKING CHANGES
 
 - One Command, Events and Data API serves the stations of every OCPP version
