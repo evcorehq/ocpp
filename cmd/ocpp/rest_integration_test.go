@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -52,9 +53,10 @@ const (
 	get         = "GET "
 	// requestSuffix ends the name of each request message.
 	requestSuffix = "Request"
-	// typePart and idPart are places in the array of an OCPP-J message.
-	typePart = 0
-	idPart   = 1
+	// typePart, idPart and actionPart are places in the array of a CALL.
+	typePart   = 0
+	idPart     = 1
+	actionPart = 2
 	// connections is how many times the station connects.
 	connections = 1
 	// deciderSetting is the setting of the address of the CSMS.
@@ -190,6 +192,9 @@ type speaker struct {
 	transaction, transactionID string
 	// hasVariables is false for OCPP 1.6, which has no device model.
 	hasVariables bool
+	// renamed has the name in the version of each command that OCPP 2.x
+	// renamed.
+	renamed map[string]string
 }
 
 // restRig is a running core with one station, and a client of its REST API.
@@ -200,6 +205,8 @@ type restRig struct {
 	// called holds each operation that the test called, as "METHOD path".
 	called  map[string]bool
 	answers map[string]string
+	// schemas are the schemas of the OpenAPI document.
+	schemas map[string]schema
 	address string
 }
 
@@ -226,26 +233,42 @@ type media struct {
 type schema struct {
 	reference
 
+	Required []string `json:"required"`
+
 	// Properties has the schema of a line of a stream, as result.
 	Properties map[string]reference `json:"properties"`
+}
+
+// document is the part of the OpenAPI document that the test reads.
+type document struct {
+	Paths      map[string]map[string]operation `json:"paths"`
+	Components components                      `json:"components"`
+}
+
+type components struct {
+	Schemas map[string]schema `json:"schemas"`
+}
+
+func readDocument(t *testing.T) document {
+	t.Helper()
+
+	var found document
+
+	err := json.Unmarshal(openapi.Document(), &found)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return found
 }
 
 // operations returns the operations of the OpenAPI document, by "METHOD path".
 func operations(t *testing.T) map[string]operation {
 	t.Helper()
 
-	var document struct {
-		Paths map[string]map[string]operation `json:"paths"`
-	}
-
-	err := json.Unmarshal(openapi.Document(), &document)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	found := make(map[string]operation)
 
-	for path, methods := range document.Paths {
+	for path, methods := range readDocument(t).Paths {
 		for method, given := range methods {
 			found[strings.ToUpper(method)+" "+path] = given
 		}
@@ -343,6 +366,7 @@ func station2(t *testing.T, folder, subprotocol, transaction string) speaker {
 		transaction:   transaction,
 		transactionID: `"transactionId":"` + transaction + quote,
 		hasVariables:  true,
+		renamed:       nil,
 	}
 }
 
@@ -396,8 +420,9 @@ func (r restRig) connect(t *testing.T) {
 	}
 }
 
-// answerCall answers the next CALL of the core with payload.
-func (r restRig) answerCall(t *testing.T, payload string) {
+// answerCall answers the next CALL of the core, which must be action, with
+// payload.
+func (r restRig) answerCall(t *testing.T, action, payload string) {
 	t.Helper()
 
 	var parts []json.RawMessage
@@ -407,6 +432,10 @@ func (r restRig) answerCall(t *testing.T, payload string) {
 	err := json.Unmarshal(text, &parts)
 	if err != nil || string(parts[typePart]) != "2" {
 		t.Fatalf("sent %s, want a CALL: %v", text, err)
+	}
+
+	if sent := string(parts[actionPart]); sent != quote+action+quote {
+		t.Errorf("sent %s, want %s", sent, action)
 	}
 
 	r.frame(t, `[3,`+string(parts[idPart])+`,`+payload+`]`)
@@ -495,6 +524,35 @@ func (r restRig) checkAnswer(t *testing.T, name string, text []byte) {
 	if err != nil {
 		t.Errorf("%s: %s is no %s: %v", name, text, schema, err)
 	}
+
+	missing := missingFields(t, text, r.schemas[schema].Required)
+	if missing != "" {
+		t.Errorf("%s: %s has no %s", name, text, missing)
+	}
+}
+
+// missingFields returns the names of required that the object text does not
+// have.
+func missingFields(t *testing.T, text []byte, required []string) string {
+	t.Helper()
+
+	var fields map[string]json.RawMessage
+
+	err := json.Unmarshal(text, &fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	missing := slices.DeleteFunc(
+		slices.Clone(required),
+		func(name string) bool {
+			_, has := fields[name]
+
+			return has
+		},
+	)
+
+	return strings.Join(missing, ", ")
 }
 
 // refused sends a request that the OCPP version of the station does not have.
@@ -532,7 +590,7 @@ func (r restRig) command(t *testing.T, name, action string) {
 		r.want(t, name, given.request, idParameter, restartStation)
 	}()
 
-	r.answerCall(t, given.answer)
+	r.answerCall(t, cmp.Or(r.renamed[action], action), given.answer)
 	<-done
 }
 
@@ -565,6 +623,7 @@ func newRestRig(t *testing.T, given speaker) restRig {
 		node:    testNode{queue: broker.Open(), id: restNode},
 		called:  make(map[string]bool),
 		answers: make(map[string]string),
+		schemas: readDocument(t).Components.Schemas,
 		address: address,
 	}
 
@@ -699,6 +758,23 @@ func (r restRig) commandsOf(t *testing.T, known map[string]operation) {
 	for _, name := range slices.Sorted(maps.Keys(known)) {
 		if strings.Contains(name, commandPath) {
 			r.command(t, name, known[name].ID)
+		}
+	}
+}
+
+// The test of the operations refuses an answer without a required field.
+// specjson does not see it.
+func TestMissingFields(t *testing.T) {
+	t.Parallel()
+
+	const field = "status"
+
+	for text, want := range map[string]string{
+		emptyBody: field, acceptedConf: "",
+	} {
+		got := missingFields(t, []byte(text), []string{field})
+		if got != want {
+			t.Errorf("missingFields(%s) = %q, want %q", text, got, want)
 		}
 	}
 }

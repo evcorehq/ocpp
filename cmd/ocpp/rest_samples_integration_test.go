@@ -3,6 +3,7 @@
 package main
 
 const (
+	requestStart = "RequestStartTransaction"
 	acceptedConf = `{"status":"Accepted"}`
 	hash16       = `{"hashAlgorithm":"SHA256","issuerNameHash":"aa",` +
 		`"issuerKeyHash":"bb","serialNumber":"c"}`
@@ -25,6 +26,10 @@ func station16() speaker {
 		subprotocol: restartVersion,
 		transaction: "1", transactionID: `"transactionId":1`,
 		hasVariables: false,
+		renamed: map[string]string{
+			requestStart:             "RemoteStartTransaction",
+			"RequestStopTransaction": "RemoteStopTransaction",
+		},
 	}
 }
 
@@ -76,7 +81,7 @@ func commands16() map[string]restCommand {
 				`"certificate":"PEM"}`,
 			acceptedConf,
 		},
-		"RequestStartTransaction": {
+		requestStart: {
 			`{"evseId":1,"remoteStartId":9,"idToken":` + tag16 + `}`,
 			acceptedConf,
 		},
@@ -125,7 +130,7 @@ func legal2() map[string]string {
 		"CustomerInformation": `{"requestId":1,"report":true,"clear":false,` +
 			`"customerIdentifier":"C1"}`,
 		// No transactionId in the profile (F01.FR.11).
-		"RequestStartTransaction": `{"evseId":1,"remoteStartId":9,` +
+		requestStart: `{"evseId":1,"remoteStartId":9,` +
 			`"idToken":{"idToken":"TAG1","type":"Central"},` +
 			`"chargingProfile":{"id":1,"stackLevel":0,` +
 			`"chargingProfilePurpose":"TxProfile",` +
