@@ -49,6 +49,12 @@ const (
 	idParameter = "{stationId}"
 	putStation  = "PUT " + stationPath
 	quote       = `"`
+	get         = "GET "
+	// requestSuffix ends the name of each request message.
+	requestSuffix = "Request"
+	// typePart and idPart are places in the array of an OCPP-J message.
+	typePart = 0
+	idPart   = 1
 	// connections is how many times the station connects.
 	connections = 1
 	// deciderSetting is the setting of the address of the CSMS.
@@ -260,7 +266,7 @@ func samples(t *testing.T, folder string) map[string]restCommand {
 			continue
 		}
 
-		request, known := sample(t, folder, given.ID+"Request")
+		request, known := sample(t, folder, given.ID+requestSuffix)
 		if !known {
 			continue
 		}
@@ -325,7 +331,7 @@ func station2(t *testing.T, folder, subprotocol, transaction string) speaker {
 	reports := make([]string, noMessages, len(actions))
 
 	for _, action := range actions {
-		payload, _ := sample(t, folder, action+"Request")
+		payload, _ := sample(t, folder, action+requestSuffix)
 		reports = append(reports,
 			`[2,"`+action+`","`+action+`",`+payload+`]`)
 	}
@@ -399,11 +405,11 @@ func (r restRig) answerCall(t *testing.T, payload string) {
 	text := r.node.receive(t).GetSend().GetData()
 
 	err := json.Unmarshal(text, &parts)
-	if err != nil || string(parts[0]) != "2" {
+	if err != nil || string(parts[typePart]) != "2" {
 		t.Fatalf("sent %s, want a CALL: %v", text, err)
 	}
 
-	r.frame(t, `[3,`+string(parts[1])+`,`+payload+`]`)
+	r.frame(t, `[3,`+string(parts[idPart])+`,`+payload+`]`)
 }
 
 // open sends a REST request. values are the values of the path parameters.
@@ -538,7 +544,7 @@ func anyRequest(t *testing.T, action string) string {
 		return given.request
 	}
 
-	text, _ := sample(t, "grpc21", action+"Request")
+	text, _ := sample(t, "grpc21", action+requestSuffix)
 
 	return text
 }
@@ -585,14 +591,14 @@ func (r restRig) read(t *testing.T) {
 		"/transactions":                 r.transactionID,
 		"/transactions/{transactionId}": r.transactionID,
 	} {
-		text := r.want(t, "GET "+stationPath+path, noBody,
+		text := r.want(t, get+stationPath+path, noBody,
 			idParameter, restartStation, "{transactionId}", r.transaction)
 		if !strings.Contains(string(text), want) {
 			t.Errorf("GET %s: %s, want %s in it", path, text, want)
 		}
 	}
 
-	name := "GET " + stationPath + "/variables"
+	name := get + stationPath + "/variables"
 	if r.hasVariables {
 		text := r.want(t, name, noBody, idParameter, restartStation)
 		if !strings.Contains(string(text), `"component"`) {
@@ -612,7 +618,7 @@ func (r restRig) events(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), startTimeout)
 	defer cancel()
 
-	answer := r.open(ctx, t, "GET "+eventsPath, noBody)
+	answer := r.open(ctx, t, get+eventsPath, noBody)
 	defer answer.Body.Close() //nolint:errcheck // cancel ends the stream
 
 	lines := bufio.NewReader(answer.Body)
@@ -632,7 +638,7 @@ func (r restRig) events(t *testing.T) {
 			t.Fatalf("GET %s: %s, want an event: %v", eventsPath, line, err)
 		}
 
-		r.checkAnswer(t, "GET "+eventsPath, next.Result)
+		r.checkAnswer(t, get+eventsPath, next.Result)
 	}
 }
 
@@ -658,7 +664,7 @@ func (r restRig) operators(t *testing.T) {
 	operatorID := created.Operator["operatorId"]
 
 	for _, step := range []struct{ name, body string }{
-		{"GET " + path, noBody},
+		{get + path, noBody},
 		{"PUT " + path + "/name", `{"name":"Other"}`},
 		{"PUT " + path + "/decider", `{"deciderAddress":"csms:9000"}`},
 		{"POST " + path + "/token", emptyBody},
