@@ -45,7 +45,7 @@ version.
 | The station is not accepted yet | `FAILED_PRECONDITION` |
 | The station is not connected | `UNAVAILABLE` |
 | The station answers with a CALLERROR | `ABORTED`, with a `CallError` in the details |
-| The command went out, and no answer came in time or before the connection closed | `DEADLINE_EXCEEDED` |
+| No answer came in time, or the connection closed after the command went out | `DEADLINE_EXCEEDED` |
 
 ### 2. Events and data
 
