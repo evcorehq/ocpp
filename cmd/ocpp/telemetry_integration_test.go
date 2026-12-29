@@ -300,9 +300,9 @@ func TestRun_Telemetry(t *testing.T) {
 	defer server.Close()
 
 	_, stop := startRun(t, database, broker, map[string]string{
-		"OCPP_DECIDER_ADDRESS": startCSMS(t, csms),
-		endpointSetting:        server.URL,
-		"OCPP_LOG_LEVEL":       "debug",
+		deciderSetting:   startCSMS(t, csms),
+		endpointSetting:  server.URL,
+		"OCPP_LOG_LEVEL": "debug",
 	})
 
 	bootAndAuthorize(t, database, broker)

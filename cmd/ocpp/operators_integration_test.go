@@ -288,7 +288,7 @@ func twoOperators(
 
 	broker := memory.NewBroker()
 	address, stop := startRun(t, database, broker, map[string]string{
-		"OCPP_DECIDER_ADDRESS": serveCSMS(
+		deciderSetting: serveCSMS(
 			t, typespb.AuthorizationStatus_AUTHORIZATION_STATUS_ACCEPTED,
 		),
 	})
