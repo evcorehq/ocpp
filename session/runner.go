@@ -32,11 +32,12 @@ const (
 
 var (
 	// ErrOffline reports that the station has no open connection with the
-	// OCPP version, or that the connection closed before it answered.
+	// OCPP version. The CALL did not go out.
 	ErrOffline = errors.New("station offline")
 	// ErrNoAnswer reports that the station did not answer a CALL in time
-	// (OCPP-J section 4.1.1).
-	ErrNoAnswer = errors.New("station did not answer in time")
+	// (OCPP-J section 4.1.1), or that the connection closed before it
+	// answered. The station may have run the CALL.
+	ErrNoAnswer = errors.New("station did not answer")
 	// ErrHandled reports a fault of a frame that is fully handled: the
 	// station got its answer, and the same frame again changes nothing. It
 	// wraps the fault, for example an [*engine.MalformedError] or
@@ -151,7 +152,8 @@ func (r *Runner) Open(ctx context.Context, conn Connection) error {
 }
 
 // Closed ends the session of a connection. Every caller of [Runner.Call] that
-// waits for an answer from the station gets ErrOffline.
+// waits for an answer from the station gets ErrNoAnswer, or ErrOffline when the
+// CALL did not go out.
 func (r *Runner) Closed(ctx context.Context, conn Connection) error {
 	release := r.stations.hold(conn.StationID)
 	defer release()
@@ -452,8 +454,9 @@ func key(stationID string) string {
 // noErrors is the length of a list of errors at its start.
 const noErrors = 0
 
-// failCalls tells the callers of a session that ends that the station went
-// offline.
+// failCalls tells the callers of a session that ends that their CALL gets no
+// answer. The station may have run a CALL that went out, so its caller gets
+// ErrNoAnswer. A CALL in the outbox never went out: ErrOffline.
 func (r *Runner) failCalls(
 	ctx context.Context,
 	ended ocppcore.Session,
@@ -462,8 +465,13 @@ func (r *Runner) failCalls(
 	errs := make([]error, noErrors, len(waiting))
 
 	for _, call := range waiting {
+		fault := ErrOffline
+		if !call.SentAt.IsZero() {
+			fault = fmt.Errorf("the connection closed: %w", ErrNoAnswer)
+		}
+
 		errs = append(errs, r.reply(ctx, call.Caller, failed(
-			fmt.Errorf(wrapStation, ended.Identity, ErrOffline),
+			fmt.Errorf(wrapStation, ended.Identity, fault),
 		)))
 	}
 

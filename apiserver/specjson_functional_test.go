@@ -103,6 +103,8 @@ func TestREST_valuesOfTheSpec(t *testing.T) {
 		`{"type":"RESET_ENUM_TYPE_ON_IDLE"}`: `type: not a value`,
 		`{"type":"OnIdle","kind":1}`:         `kind: the message has no such`,
 		`{`:                                  `unexpected EOF`,
+		`{"type":"OnIdle"} {}`:               `text after the message`,
+		`{"type":"OnIdle"}]`:                 `text after the message`,
 	} {
 		code, body = post(t, address, given)
 		if code != http.StatusBadRequest || !strings.Contains(body, want) {

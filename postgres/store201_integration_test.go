@@ -245,6 +245,43 @@ func connected201(t *testing.T) domain.Record {
 	}
 }
 
+// The engine applies a message again when it could not save the session. The
+// same event is then there once, and another one, of a second answer, too.
+func TestEventLog_messageTwice(t *testing.T) {
+	t.Parallel()
+
+	database := testdb.Pool(t)
+	kept := postgres.NewStore201(database, operator.DefaultID)
+	record := connected201(t)
+
+	const (
+		first, second = "m1", "m2"
+		empty, cost   = `{}`, `{"totalCost":1}`
+	)
+
+	for _, save := range []struct{ message, response string }{
+		{first, empty}, {first, empty}, {first, cost}, {second, empty},
+	} {
+		record.ReceivedAt = time.Now()
+		record.Event = domain.MessageReceived{
+			Action: ocpp201j.ActionTransactionEvent,
+			Request: json.RawMessage(
+				fmt.Sprintf(event201, updated201, oneRow, transaction201),
+			),
+			Response: json.RawMessage(save.response),
+		}
+		check(t, kept.SaveEvents(
+			postgres.WithMessage(t.Context(), connectionOne, save.message),
+			record,
+		))
+	}
+
+	const different = 3
+
+	eventsAfter(t, postgres.NewEventLog(database, operator.DefaultID),
+		"", all, different)
+}
+
 // Every save writes its events.
 func TestEventLog201(t *testing.T) {
 	t.Parallel()

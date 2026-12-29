@@ -267,6 +267,26 @@ func (fix fixture) callAsync(
 	return results
 }
 
+// wantQueued waits until a CALL is in the outbox of the station.
+func (fix fixture) wantQueued(t *testing.T) {
+	t.Helper()
+
+	for end := time.Now().Add(longWait); time.Now().Before(end); {
+		current, err := fix.store.Load(t.Context(), fix.conn.StationID)
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+
+		if len(current.Outbox) >= oneFrame {
+			return
+		}
+
+		time.Sleep(time.Millisecond)
+	}
+
+	t.Fatal("no CALL waits in the outbox")
+}
+
 func wantAnswer(t *testing.T, results <-chan result, frame string) {
 	t.Helper()
 
@@ -544,7 +564,8 @@ func TestCall_Offline(t *testing.T) {
 	fix.sent.want(t)
 }
 
-// A connection that closes ends the wait of the callers of its station.
+// A connection that closes ends the wait of the callers of its station. The
+// station may have run the CALL that went out, and never got the next one.
 func TestCall_ClosedWhileWaiting(t *testing.T) {
 	t.Parallel()
 
@@ -552,12 +573,17 @@ func TestCall_ClosedWhileWaiting(t *testing.T) {
 	results := fix.callAsync(t.Context(), t, clearCall)
 	fix.sent.want(t, clearCall)
 
+	queued := fix.callAsync(t.Context(), t, unlockCall)
+	fix.wantQueued(t)
+
 	err := fix.runner.Closed(t.Context(), fix.conn)
 	if err != nil {
 		t.Fatalf(closedFailed, err)
 	}
 
-	wantError(t, (<-results).err, session.ErrOffline)
+	wantError(t, (<-results).err, session.ErrNoAnswer)
+	wantError(t, (<-queued).err, session.ErrOffline)
+	fix.sent.want(t, clearCall)
 }
 
 // The CSMS does not send a CALL that breaks the spec: this one has a password

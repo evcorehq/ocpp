@@ -100,7 +100,7 @@ of a station, and `sent` for a command. Its outcomes are:
 | `taken` | The core took a SEND message, which gets no answer |
 | `dropped` | A SEND message broke the spec. The log has the rule |
 | `offline` | The station closed its connection before the core could send the command. The core does not count a command to a station without a connection: the API answers it with `UNAVAILABLE` |
-| `no_answer` | The station did not answer in time |
+| `no_answer` | The station did not answer in time, or closed its connection after the core sent the command |
 | `not_allowed` | OCPP does not let the core send this command |
 | `canceled` | The CSMS stopped waiting |
 | `failed` | A fault of the core. The log has the error |

@@ -52,7 +52,7 @@ true
 | [`Server`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpcapi/command#Server) | Server is the CommandService: one method for each command, for the stations of every OCPP version. |
 | [`NewServer`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpcapi/command#NewServer) | NewServer returns a Server that sends each command through caller. |
 | [`ErrNotConnected`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpcapi/command#ErrNotConnected) | ErrNotConnected is the error a Caller returns when the station has no open connection. |
-| [`ErrNoAnswer`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpcapi/command#ErrNoAnswer) | ErrNoAnswer is the error a Caller returns when the station sent no answer in time (OCPP-J section 4.1.1). |
+| [`ErrNoAnswer`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpcapi/command#ErrNoAnswer) | ErrNoAnswer is the error a Caller returns when the station sent no answer in time (OCPP-J section 4.1.1), or its connection closed before it answered. |
 | [`ErrInvalidCall`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpcapi/command#ErrInvalidCall) | ErrInvalidCall is the error a Caller returns when it refuses to send the CALL, because a value in it breaks the spec. |
 | [`ErrNotAccepted`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpcapi/command#ErrNotAccepted) | ErrNotAccepted is the error a Caller returns when it refuses to send the CALL, because the CSMS has not accepted the station (OCPP 2.0.1 and 2.1, B02.FR.05 and B03.FR.03). |
 

@@ -125,7 +125,10 @@ func newSource(t *testing.T) *data.Source {
 
 func variable(name string) string {
 	return `{"component":{"name":"C","evse":{"id":1}},"variable":{"name":"` +
-		name + `"},"variableAttribute":[{"value":"1"}]}`
+		name + `"},"variableAttribute":[{"type":"Actual","value":"1",` +
+		`"mutability":"ReadOnly"}],"variableCharacteristics":{"unit":"W",` +
+		`"dataType":"decimal","minLimit":0.5,"maxLimit":22000,` +
+		`"supportsMonitoring":true}}`
 }
 
 func TestState(t *testing.T) {

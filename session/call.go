@@ -31,10 +31,13 @@ type Command struct {
 //
 // Call returns an error that wraps [ErrOffline] at once when the station has
 // no open connection with the OCPP version of the CALL, or later when the
-// connection closes, [ErrNoAnswer] when no answer comes within the timeout, and
-// the error of ctx when ctx ends first. In the last two cases the Runner takes
-// back a CALL that still waits in the outbox, so the station does not act on a
-// command that nobody waits for. A CALL on the wire cannot be taken back.
+// connection closes before the CALL went out. The error wraps [ErrNoAnswer]
+// when no answer comes within the timeout, or when the connection closes after
+// the CALL went out. It wraps the error of ctx when ctx ends first.
+//
+// After the timeout, and when ctx ends, the Runner takes back a CALL that still
+// waits in the outbox, so the station does not act on a command that nobody
+// waits for. A CALL on the wire cannot be taken back.
 //
 // It returns the errors of [engine.Engine.Send] for a CALL that the spec does
 // not let the CSMS send.

@@ -19,8 +19,9 @@ var (
 	// offline station fails, and nothing is kept for later.
 	ErrNotConnected = errors.New("command: station not connected")
 	// ErrNoAnswer is the error a [Caller] returns when the station sent no
-	// answer in time (OCPP-J section 4.1.1). The server answers
-	// DeadlineExceeded: the station may have run the command.
+	// answer in time (OCPP-J section 4.1.1), or its connection closed before
+	// it answered. The server answers DeadlineExceeded: the station may have
+	// run the command.
 	ErrNoAnswer = errors.New("command: no answer from the station")
 	// ErrInvalidCall is the error a [Caller] returns when it refuses to send
 	// the CALL, because a value in it breaks the spec. The server answers
@@ -53,7 +54,8 @@ type Caller interface {
 	//     was sent.
 	//   - ErrNotAccepted: the CSMS has not accepted the station, and nothing
 	//     was sent.
-	//   - ErrNoAnswer: the station sent no answer in time.
+	//   - ErrNoAnswer: the CALL went out, and the station sent no answer in
+	//     time, or its connection closed first.
 	//   - ctx.Err(): ctx ended first.
 	//
 	// The server answers Internal to any other error.

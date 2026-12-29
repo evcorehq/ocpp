@@ -205,6 +205,35 @@ func TestEventLog_InvalidEventId(t *testing.T) {
 	}
 }
 
+// The log refuses an id that it never gave also when it has events with a
+// higher id.
+func TestEventLog_UnknownIdBeforeEvents(t *testing.T) {
+	t.Parallel()
+
+	database := testdb.Pool(t)
+	addEvent(t, database, identity, connectedEvent)
+
+	last := eventsAfter(
+		t, postgres.NewEventLog(database, operator.DefaultID),
+		"", allEvents, oneEvent,
+	)[noEvents].GetEventId()
+
+	_, err := database.ExecContext(t.Context(), `
+		INSERT INTO operator (operator_id, name, slug)
+		VALUES ('other', 'Other', 'other')`)
+	check(t, err)
+
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO event (operator_id, identity_key, subprotocol, payload)
+		SELECT 'other', identity_key, subprotocol, payload FROM event`)
+	check(t, err)
+
+	log := postgres.NewEventLog(database, "other")
+
+	_, err = log.After(t.Context(), last, allEvents)
+	wantError(t, err, events.ErrInvalidEventId)
+}
+
 type otherEvent struct{}
 
 func (otherEvent) EventName() string { return "Other" }
