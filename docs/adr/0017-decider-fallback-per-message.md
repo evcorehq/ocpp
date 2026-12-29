@@ -19,10 +19,17 @@ sends CALLERROR InternalError. It never invents a business answer.
 | --------------------------------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------- |
 | BootNotification                                                | status Pending, with a retry interval        | RegistrationStatus: Pending means the CSMS is not yet ready to accept the station |
 | SignCertificate                                                 | status Rejected                              | A02.FR.12, A03.FR.12                                                              |
+| GetCertificateChainStatus                                       | status Failed for each certificate           | M07.FR.02, M07.FR.05                                                              |
 | GetCertificateStatus                                            | status Failed                                | M06.FR.04                                                                         |
 | Get15118EVCertificate, and the 1.6 Plug and Charge DataTransfer | status Failed                                | Iso15118EVCertificateStatusEnumType; ISO 15118 PnC with OCPP 1.6, section 3.2     |
-| Transaction messages                                            | CALLERROR InternalError; the station retries | OCPP 1.6 section 3.7.1; 2.0.1 E13.FR.01 to 04                                     |
+| TransactionEvent with idToken type NoAuthorization              | status Accepted                              | C02.FR.02                                                                         |
+| Any other transaction message                                   | CALLERROR InternalError; the station retries | OCPP 1.6 section 3.7.1; 2.0.1 E13.FR.01 to 04                                     |
+| DataTransfer, when no Decider is set                            | status UnknownVendorId                       | OCPP 1.6 section 4.3; P02.FR.06                                                   |
 | Authorize, DataTransfer and every other message                 | CALLERROR InternalError                      | OCPP-J 1.6 Table 7; 2.0.1 and 2.1 Part 4                                          |
+
+With no Decider set, the CSMS implements no vendorId, so the answer to a
+DataTransfer is not a fault. The comment of each `DeciderService` in
+evcorehq/ocppapi lists the answer for every message of its OCPP version.
 
 ## Consequences
 

@@ -37,6 +37,11 @@ const (
 	notBootAnswered21 = "sent %s, want the BootNotification answer"
 	streamData21      = `{"id":1,"pending":0,"basetime":` +
 		`"2026-12-25T10:00:00Z","data":[{"t":0,"v":"230.1"}]}`
+	chainCall21 = `[2,"chain-1","GetCertificateChainStatus",` +
+		`{"certificateStatusRequests":[{"source":"OCSP",` +
+		`"urls":["http://ocsp.example.com"],"certificateHashData":` +
+		`{"hashAlgorithm":"SHA256","issuerNameHash":"1e5f",` +
+		`"issuerKeyHash":"4463","serialNumber":"1f3a"}}]}]`
 )
 
 // memoryStore21 keeps the OCPP 2.1 state and events in memory.
@@ -204,6 +209,22 @@ func (fix fixture) answer21(
 	}
 
 	fix.frame(t, string(data))
+}
+
+// With no Decider, the CSMS cannot get the status of a certificate (ADR 0017,
+// M07.FR.02).
+func TestCore21_ChainStatusWithoutDecider(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture21(t)
+	fix.connect(t)
+	fix.frame(t, chainCall21)
+
+	got := fix.sent(t)
+	if !strings.HasPrefix(got, `[3,"chain-1",{"certificateStatus":[{`) ||
+		!strings.Contains(got, `"status":"Failed"`) {
+		t.Errorf("sent %s, want status Failed for the certificate", got)
+	}
 }
 
 // A frame that is not OCPP-J is dropped; the next CALL still gets its
