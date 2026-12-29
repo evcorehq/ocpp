@@ -396,9 +396,9 @@ func TestRun_ChangesOperator(t *testing.T) {
 	_, err = first.operators().SetOperatorDecider(
 		ctx, &adminpb.SetOperatorDeciderRequest{
 			OperatorId: second.id,
-			DeciderAddress: serveCSMS(
+			DeciderAddress: new(serveCSMS(
 				t, typespb.AuthorizationStatus_AUTHORIZATION_STATUS_EXPIRED,
-			),
+			)),
 		},
 	)
 	if err != nil {

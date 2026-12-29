@@ -217,6 +217,32 @@ func TestOperatorServer_SetDecider(t *testing.T) {
 	}
 }
 
+// A request that forgets the address must not remove the Decider.
+func TestOperatorServer_SetDecider_missing(t *testing.T) {
+	t.Parallel()
+
+	const address = "csms.example.com:9090"
+
+	ctx := t.Context()
+	server, _ := newOperators()
+	operatorID := createOperator(t, server, &pb.CreateOperatorRequest{
+		Name: operatorName, DeciderAddress: address,
+	}).GetOperator().GetOperatorId()
+
+	request := new(pb.SetOperatorDeciderRequest)
+	request.OperatorId = operatorID
+
+	_, err := server.SetOperatorDecider(ctx, request)
+	wantCode(t, err, codes.InvalidArgument)
+
+	got, err := server.GetOperator(
+		ctx, &pb.GetOperatorRequest{OperatorId: operatorID},
+	)
+	if err != nil || got.GetOperator().GetDeciderAddress() != address {
+		t.Errorf("GetOperator = %v, %v; want %s", got, err, address)
+	}
+}
+
 func setDecider(
 	ctx context.Context,
 	server *admin.OperatorServer,
@@ -224,7 +250,7 @@ func setDecider(
 ) (*pb.SetOperatorDeciderResponse, error) {
 	//nolint:wrapcheck // the caller checks the status
 	return server.SetOperatorDecider(ctx, &pb.SetOperatorDeciderRequest{
-		OperatorId: operatorID, DeciderAddress: address,
+		OperatorId: operatorID, DeciderAddress: &address,
 	})
 }
 

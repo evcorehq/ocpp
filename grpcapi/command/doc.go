@@ -22,8 +22,9 @@
 //     command, or the Caller returned [ErrNotAccepted]. Nothing was sent.
 //   - Unavailable: the Caller returned [ErrNotConnected]. Nothing was sent, and
 //     nothing is kept for later.
-//   - DeadlineExceeded: the Caller returned [ErrNoAnswer], or ctx ended before
-//     the station answered. The station may have run the command.
+//   - DeadlineExceeded: the Caller returned [ErrNoAnswer], because the station
+//     did not answer in time or its connection closed first, or ctx ended
+//     before the station answered. The station may have run the command.
 //   - Canceled: ctx was canceled before the station answered.
 //   - Aborted: the station answered with a CALLERROR (OCPP-J section 4.2.3).
 //     The status carries a CallError detail of ocppapi.

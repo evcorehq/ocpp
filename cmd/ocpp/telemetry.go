@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // serviceName names the program in its telemetry.
@@ -111,7 +112,7 @@ func decidersRecorded(
 ) grpc.DialOption {
 	calls := rpctelemetry.New(record.Tracers, record.Meters, record.Payloads)
 
-	return grpc.WithUnaryInterceptor(calls.UnaryClient(func(
+	return grpc.WithChainUnaryInterceptor(withoutText, calls.UnaryClient(func(
 		ctx context.Context, method string, code codes.Code,
 	) {
 		logger.With(connAttrs(ctx)...).WarnContext(
@@ -120,6 +121,26 @@ func decidersRecorded(
 			slog.String(errorKey, code.String()),
 		)
 	}))
+}
+
+// withoutText takes the text out of the error of a call to the Decider. The
+// CSMS writes that text, so it can hold an idToken, and the error goes to the
+// log. The code stays.
+func withoutText(
+	ctx context.Context,
+	method string,
+	request, reply any,
+	conn *grpc.ClientConn,
+	call grpc.UnaryInvoker,
+	options ...grpc.CallOption,
+) error {
+	err := call(ctx, method, request, reply, conn, options...)
+	if err == nil {
+		return nil
+	}
+
+	//nolint:wrapcheck // the status is the error of the call
+	return status.Error(status.Code(err), "the text of the CSMS is left out")
 }
 
 // connKey is the context key of the connection whose message is handled.

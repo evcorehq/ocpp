@@ -132,9 +132,12 @@ func toValue(
 	}
 }
 
+// toMessage returns a message. A dateTime has at most 3 decimals (Part 2,
+// section 2.1.4), so a finer time is cut.
 func toMessage(message protoreflect.Message) (any, error) {
 	if at, ok := message.Interface().(*timestamppb.Timestamp); ok {
-		return at.AsTime().Format(time.RFC3339Nano), nil
+		return at.AsTime().Truncate(time.Millisecond).
+			Format(time.RFC3339Nano), nil
 	}
 
 	return toObject(message)
