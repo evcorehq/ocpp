@@ -259,6 +259,12 @@ func exchanges(
 	}
 
 	request := sample(t, folder, name+"Request")
+	if name == clearProfile {
+		// The sample has every field, which K10.FR.02 does not allow.
+		request = `{"chargingProfileCriteria":{"evseId":1,"stackLevel":1,` +
+			`"chargingProfilePurpose":"TxProfile"}}`
+	}
+
 	response := sample(t, folder, name+"Response")
 
 	got, exchange, err := run(
@@ -273,6 +279,29 @@ func exchanges(
 		OcppVersion: string(version), Action: name,
 		Request: request, Response: response, Omitted: nil,
 	})
+}
+
+// A command that clears one profile by its id goes to the station.
+func TestServer_clearProfileByID(t *testing.T) {
+	t.Parallel()
+
+	const request = `{"chargingProfileId":1}`
+
+	for _, version := range []translate.Version{
+		translate.OCPP201, translate.OCPP21,
+	} {
+		response := `{"status":"Accepted"}`
+
+		got, _, err := run(
+			t, answers(t, version, clearProfile, request, response),
+			clearProfile, request,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		sameJSON(t, []byte(got), response)
+	}
 }
 
 func checkExchange(t *testing.T, got, want *pb.Exchange) {
@@ -492,6 +521,27 @@ func TestServer_invalidRequest(t *testing.T) {
 			translate.OCPP21, "CostUpdated",
 			`{"totalCost":1,"transactionId":"` +
 				`0123456789012345678901234567890123456789"}`,
+		},
+		"clear no profile in 2.0.1": {translate.OCPP201, clearProfile, `{}`},
+		"clear no profile in 2.1": {
+			translate.OCPP21, clearProfile, `{"chargingProfileCriteria":{}}`,
+		},
+		"clear by id and by criteria": {
+			translate.OCPP201, clearProfile, `{"chargingProfileId":1,` +
+				`"chargingProfileCriteria":{"stackLevel":1}}`,
+		},
+		"clear an external constraint": {
+			translate.OCPP21, clearProfile, `{"chargingProfileCriteria":{` +
+				`"chargingProfilePurpose":` +
+				`"ChargingStationExternalConstraints"}}`,
+		},
+		"clear a local profile": {
+			translate.OCPP21, clearProfile, `{"chargingProfileCriteria":{` +
+				`"chargingProfilePurpose":"LocalGeneration","evseId":1}}`,
+		},
+		"seven decimal places": {
+			translate.OCPP21, "CostUpdated",
+			`{"totalCost":1.1234567,"transactionId":"T1"}`,
 		},
 		"no place in 1.6": {
 			translate.OCPP16, reset, `{"type":"OnIdle"}`,

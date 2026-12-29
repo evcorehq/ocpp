@@ -145,6 +145,11 @@ func (s sender) send(
 		return refused(err)
 	}
 
+	err = checkUseCase(version, request)
+	if err != nil {
+		return refused(err)
+	}
+
 	// A test sends every message that translate knows, so messages has it.
 	frame, err := spoken.messages[call.Action].frame(rand.Text(), call.Payload)
 	if err != nil {

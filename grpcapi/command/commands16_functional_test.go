@@ -21,6 +21,7 @@ const (
 	// noFields is a message without a field.
 	noFields            = `{}`
 	changeConfiguration = "ChangeConfiguration"
+	clearProfile        = "ClearChargingProfile"
 	getConfiguration    = "GetConfiguration"
 	getDiagnostics      = "GetDiagnostics"
 	setChargingProfile  = "SetChargingProfile"
