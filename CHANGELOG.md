@@ -12,6 +12,7 @@ with the section names of Conventional Changelog. The project follows
 
 - `make test-fuzz` fails when a package does not compile. Before, it left out the
   fuzz targets of that package and passed.
+- CI also shows the compile errors of `go vet` at their line in the pull request.
 
 ## [v0.8.0] - 2026-12-29
 
