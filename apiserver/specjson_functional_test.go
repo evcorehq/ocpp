@@ -66,18 +66,18 @@ func (states) GetState(
 
 // startSpec serves the services whose messages have values of the spec, and
 // returns the address.
-func startSpec(t *testing.T) string {
-	t.Helper()
+func startSpec(tb testing.TB) string {
+	tb.Helper()
 
 	all := new(apiserver.Services)
 	command.RegisterCommandServiceServer(all, new(resetter))
 	data.RegisterDataServiceServer(all, new(states))
 	events.RegisterEventsServiceServer(all, new(firmwareStream))
 
-	source, err := new(net.ListenConfig).Listen(t.Context(), network, loopback)
-	check(t, err)
+	source, err := new(net.ListenConfig).Listen(tb.Context(), network, loopback)
+	check(tb, err)
 
-	return serveOn(t, source, all, apiserver.OneToken(token, all))
+	return serveOn(tb, source, all, apiserver.OneToken(token, all))
 }
 
 // post sends body to Reset.

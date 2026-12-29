@@ -168,43 +168,45 @@ func startOn(t *testing.T, source net.Listener) string {
 // serveOn serves all on source, to the clients that access knows, and returns
 // the address.
 func serveOn(
-	t *testing.T, source net.Listener,
+	tb testing.TB, source net.Listener,
 	all *apiserver.Services, access apiserver.Access,
 ) string {
-	t.Helper()
+	tb.Helper()
+
+	ctx := tb.Context()
 
 	served, err := apiserver.New(
-		t.Context(), all, access,
+		ctx, all, access,
 		slog.New(slog.DiscardHandler),
 		apiserver.Telemetry{
 			Tracers: nil, Meters: nil, Payloads: false,
 		},
 	)
-	check(t, err)
+	check(tb, err)
 
 	result := make(chan error, oneResult)
 
-	go func() { result <- served.Serve(t.Context(), source) }()
+	go func() { result <- served.Serve(ctx, source) }()
 
-	t.Cleanup(func() {
+	tb.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), waitTime)
 		defer cancel()
 
 		_ = source.Close()
 
 		served.Shutdown(ctx)
-		check(t, ctx.Err())
-		check(t, <-result)
+		check(tb, ctx.Err())
+		check(tb, <-result)
 	})
 
 	return source.Addr().String()
 }
 
-func check(t *testing.T, err error) {
-	t.Helper()
+func check(tb testing.TB, err error) {
+	tb.Helper()
 
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 }
 
