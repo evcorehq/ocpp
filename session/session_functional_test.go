@@ -267,6 +267,26 @@ func (fix fixture) callAsync(
 	return results
 }
 
+// wantQueued waits until a CALL is in the outbox of the station.
+func (fix fixture) wantQueued(t *testing.T) {
+	t.Helper()
+
+	for end := time.Now().Add(longWait); time.Now().Before(end); {
+		current, err := fix.store.Load(t.Context(), fix.conn.StationID)
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+
+		if len(current.Outbox) >= oneFrame {
+			return
+		}
+
+		time.Sleep(time.Millisecond)
+	}
+
+	t.Fatal("no CALL waits in the outbox")
+}
+
 func wantAnswer(t *testing.T, results <-chan result, frame string) {
 	t.Helper()
 
@@ -554,10 +574,7 @@ func TestCall_ClosedWhileWaiting(t *testing.T) {
 	fix.sent.want(t, clearCall)
 
 	queued := fix.callAsync(t.Context(), t, unlockCall)
-
-	// The answer goes out after the second CALL is in the outbox.
-	fix.frame(t, heartbeat)
-	fix.sent.want(t, clearCall, answered)
+	fix.wantQueued(t)
 
 	err := fix.runner.Closed(t.Context(), fix.conn)
 	if err != nil {
@@ -566,7 +583,7 @@ func TestCall_ClosedWhileWaiting(t *testing.T) {
 
 	wantError(t, (<-results).err, session.ErrNoAnswer)
 	wantError(t, (<-queued).err, session.ErrOffline)
-	fix.sent.want(t, clearCall, answered)
+	fix.sent.want(t, clearCall)
 }
 
 // The CSMS does not send a CALL that breaks the spec: this one has a password
