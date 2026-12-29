@@ -12,9 +12,12 @@ import (
 	"github.com/evcorehq/ocppapi/data"
 	"github.com/evcorehq/ocppapi/events"
 	"github.com/evcorehq/ocppapi/openapi"
+	"github.com/evcorehq/ocppapi/specjson"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 // maxBody is the largest request body, the limit of a gRPC message.
@@ -22,6 +25,10 @@ const maxBody = 4 << 20
 
 // jsonType is the media type of JSON.
 const jsonType = "application/json"
+
+// otherOrigin refuses a request that a page of another site sends through a
+// browser.
+const otherOrigin = "the API takes no request from a page of another origin"
 
 // The paths of the HTTP server.
 const (
@@ -64,9 +71,25 @@ func newHandler(
 	mux.HandleFunc("GET "+openAPIRoute, serveOpenAPI)
 	mux.Handle(mcpRoute, tools)
 
-	return http.MaxBytesHandler(
-		http.NewCrossOriginProtection().Handler(mux), maxBody,
-	), nil
+	origins := http.NewCrossOriginProtection()
+	origins.SetDenyHandler(http.HandlerFunc(
+		func(writer http.ResponseWriter, _ *http.Request) {
+			refuse(writer, codes.PermissionDenied, otherOrigin)
+		},
+	))
+
+	return http.MaxBytesHandler(origins.Handler(mux), maxBody), nil
+}
+
+// refuse answers a request with a status, in the form that REST has for the
+// error of a service.
+func refuse(writer http.ResponseWriter, code codes.Code, message string) {
+	writer.Header().Set("Content-Type", jsonType)
+	writer.WriteHeader(runtime.HTTPStatusFromCode(code))
+
+	// A status of two plain values always has a JSON form.
+	encoded, _ := specjson.Marshal(status.New(code, message).Proto())
+	_, _ = writer.Write(encoded)
 }
 
 // newREST returns the REST form of every service that has REST paths. The

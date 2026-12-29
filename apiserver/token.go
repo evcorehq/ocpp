@@ -219,9 +219,9 @@ func checkWeb(next http.Handler) http.Handler {
 			next.ServeHTTP(writer, request)
 		case errors.Is(err, ErrUnknownToken):
 			writer.Header().Set("WWW-Authenticate", bearer)
-			http.Error(writer, tokenNeeded, http.StatusUnauthorized)
+			refuse(writer, codes.Unauthenticated, tokenNeeded)
 		default:
-			http.Error(writer, tokenUnchecked, http.StatusServiceUnavailable)
+			refuse(writer, codes.Unavailable, tokenUnchecked)
 		}
 	})
 }
