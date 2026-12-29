@@ -325,6 +325,26 @@ func TestCore21_RefusesScheduledDERControl(t *testing.T) {
 	}
 }
 
+// The CSMS must say which charging profiles to clear (K10.FR.02), so the core
+// does not send an empty ClearChargingProfileRequest.
+func TestCore21_RefusesToClearNothing(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture21(t)
+	fix.connect(t)
+
+	request := new(commandpb.ClearChargingProfileRequest)
+	request.StationId = stationID
+
+	_, err := commandpb.NewCommandServiceClient(
+		fix.conn,
+	).ClearChargingProfile(t.Context(), request)
+	if status.Code(err) != codes.InvalidArgument ||
+		!strings.Contains(err.Error(), "K10.FR.02") {
+		t.Errorf("got %v, want InvalidArgument by K10.FR.02", err)
+	}
+}
+
 // A CALLRESULT that breaks the spec gets a CALLRESULTERROR (Part 2, Generic
 // Requirements, FR.06), and the command fails.
 func TestCore21_RefusesInvalidResult(t *testing.T) {

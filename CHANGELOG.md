@@ -8,6 +8,28 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### ⚠ BREAKING CHANGES
+
+- The engine refuses a ClearChargingProfile for a station of OCPP 2.0.1 or 2.1
+  that breaks its use case, with `INVALID_ARGUMENT` (HTTP 400), and sends
+  nothing. The request must have either `chargingProfileId`, or
+  `chargingProfileCriteria` with `evseId`, `chargingProfilePurpose` or
+  `stackLevel` (Part 2, K10.FR.02). In OCPP 2.1 the purpose must not be
+  ChargingStationExternalConstraints or LocalGeneration (K10.FR.06).
+
+### Features
+
+- `CreateStation` and `SetAuthorizationKey` make a password that a station of
+  any OCPP version can use. `authorization_key` has it in hexadecimal digits for
+  OCPP 1.6, and the new `basic_auth_password` as a text for OCPP 2.0.1 and 2.1
+  (Part 2, A00.FR.205). Before, the engine made one for OCPP 1.6 only.
+
+### Bug Fixes
+
+- The engine sends no decimal with more than six decimal places to a station of
+  OCPP 2.1 (Part 2, Generic, section 2.1.4). It refuses the command with
+  `INVALID_ARGUMENT`.
+
 ## [v0.6.1] - 2026-12-29
 
 ### Bug Fixes
