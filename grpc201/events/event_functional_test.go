@@ -82,6 +82,7 @@ func TestNewEvent_everyRequest(t *testing.T) {
 		ocpp201j.ActionNotifyEvent,
 		ocpp201j.ActionNotifyMonitoringReport,
 		ocpp201j.ActionNotifyReport,
+		ocpp201j.ActionPublishFirmwareStatusNotification,
 		ocpp201j.ActionReportChargingProfiles,
 		ocpp201j.ActionReservationStatusUpdate,
 		ocpp201j.ActionSecurityEventNotification,
