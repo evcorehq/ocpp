@@ -261,7 +261,7 @@ func wantRESTEvents(t *testing.T, database *sql.DB, texts ...string) {
 	for _, event := range found {
 		written, err := specjson.Marshal(event)
 		check(t, err)
-		all.Write(written)
+		all.WriteString(string(written))
 	}
 
 	for _, text := range texts {
