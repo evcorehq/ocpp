@@ -208,7 +208,8 @@ B01.FR.12).
 The same address serves the APIs in three forms:
 
 - gRPC, for the services of [ocppapi](https://github.com/evcorehq/ocppapi).
-- REST, under `/v1/`. The OpenAPI document is at `/openapi.json`.
+- REST, under `/v1/`. The OpenAPI 3.1 document is at `/openapi.json`. The
+  [website of ocppapi](https://evcorehq.github.io/ocppapi/) shows it.
 - [MCP](https://modelcontextprotocol.io), at `/mcp`, so that an AI agent can
   operate the engine. Each operation of the Administration, Command and Data
   APIs is one tool.
