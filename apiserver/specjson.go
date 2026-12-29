@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 
 	"github.com/evcorehq/ocppapi/specjson"
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
@@ -59,7 +60,7 @@ func marshalLine[V any](line map[string]V) ([]byte, error) {
 func marshalMessage(value any) ([]byte, error) {
 	message, ok := value.(proto.Message)
 	if !ok {
-		return nil, fmt.Errorf("%w: %T", errNoMessage, value)
+		return nil, noMessage(value)
 	}
 
 	//nolint:wrapcheck // the error names its package.
@@ -80,11 +81,6 @@ func (specMarshaler) NewDecoder(source io.Reader) runtime.Decoder {
 	decoder := json.NewDecoder(source)
 
 	return runtime.DecoderFunc(func(value any) error {
-		message, ok := value.(proto.Message)
-		if !ok {
-			return fmt.Errorf("%w: %T", errNoMessage, value)
-		}
-
 		var text json.RawMessage
 
 		err := decoder.Decode(&text)
@@ -92,8 +88,41 @@ func (specMarshaler) NewDecoder(source io.Reader) runtime.Decoder {
 			return err //nolint:wrapcheck // the gateway looks for io.EOF.
 		}
 
-		return specjson.Unmarshal(text, message)
+		return unmarshal(text, value)
 	})
+}
+
+// unmarshal reads text into value: a message, or the address of a message
+// field, for an operation whose body is one field of its request.
+func unmarshal(text []byte, value any) error {
+	message, isMessage := value.(proto.Message)
+	if isMessage {
+		//nolint:wrapcheck // the error names its field.
+		return specjson.Unmarshal(text, message)
+	}
+
+	address := reflect.ValueOf(value)
+	if address.Kind() != reflect.Pointer ||
+		address.Elem().Kind() != reflect.Pointer {
+		return noMessage(value)
+	}
+
+	field := reflect.New(address.Type().Elem().Elem())
+
+	message, isMessage = reflect.TypeAssert[proto.Message](field)
+	if !isMessage {
+		return noMessage(value)
+	}
+
+	address.Elem().Set(field)
+
+	//nolint:wrapcheck // the error names its field.
+	return specjson.Unmarshal(text, message)
+}
+
+// noMessage returns the error for a value that is not a proto message.
+func noMessage(value any) error {
+	return fmt.Errorf("%w: %T", errNoMessage, value)
 }
 
 // NewEncoder implements runtime.Marshaler.

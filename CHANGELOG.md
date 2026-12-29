@@ -8,6 +8,13 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- `PUT /v1/stations/{stationId}/certificate-subject` works again. Since v0.6.0
+  it answered 400 to every request.
+- The HTTP API answers 401, 403 and 503 with a status in JSON, as the OpenAPI
+  document says. Before, the answer was plain text.
+
 ## [v0.7.0] - 2026-12-29
 
 ### ⚠ BREAKING CHANGES
