@@ -60,8 +60,8 @@ const (
 	dropped outcome = "dropped"
 	// offline is a command that was not sent: the station has no connection.
 	offline outcome = "offline"
-	// noAnswer is a command that was sent and got no answer: the time ran out,
-	// or the connection closed.
+	// noAnswer is a command that may have been sent and got no answer: the time
+	// ran out, or the connection closed after the CALL went out.
 	noAnswer outcome = "no_answer"
 	// notAllowed is a command that OCPP does not let the core send: a value
 	// that breaks a rule, or a station that is not accepted.

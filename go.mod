@@ -18,8 +18,8 @@ require (
 	github.com/evcorehq/ocpp21j v1.2.0
 	github.com/evcorehq/ocpp21messages v1.2.0
 	github.com/evcorehq/ocpp21types v1.1.0
-	github.com/evcorehq/ocppapi v0.8.1-0.20261229221900-f61bcdf55263
-	github.com/evcorehq/ocppcore v0.4.1-0.20261229222026-16b942895705
+	github.com/evcorehq/ocppapi v0.8.1-0.20261229224140-d9f08493c687
+	github.com/evcorehq/ocppcore v0.4.1-0.20261229222707-112a2d747a36
 	github.com/evcorehq/ocppgateway v0.2.0
 	github.com/evcorehq/ocppqueue v0.1.0
 	github.com/evcorehq/ocppsecurity v0.2.0

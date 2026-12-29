@@ -67,10 +67,10 @@ github.com/evcorehq/ocpp21messages v1.2.0 h1:696F66Rei9RU+xmPA0N9spzmCRSyFAjnTD2
 github.com/evcorehq/ocpp21messages v1.2.0/go.mod h1:1PvIJaeJkBTJELQ82hvsPV3rHiQHVpddimuAoVd+exQ=
 github.com/evcorehq/ocpp21types v1.1.0 h1:65X3fvgXSLsN9g2t6cgYwSJoukyTxDTpqkSwPT/Yegg=
 github.com/evcorehq/ocpp21types v1.1.0/go.mod h1:SKZA+Wh6Tg1ELixu9jKhFDfxkK0hBjoh+jJw0v4qFV8=
-github.com/evcorehq/ocppapi v0.8.1-0.20261229221900-f61bcdf55263 h1:jogGvMAcgoXwNHXkCkfyrgY+RA2KF/XFPq12mJf9cAk=
-github.com/evcorehq/ocppapi v0.8.1-0.20261229221900-f61bcdf55263/go.mod h1:1chYwCc2Oi8VC7BRUBVit8Ic9rXG/20mwqNSIqnuav0=
-github.com/evcorehq/ocppcore v0.4.1-0.20261229222026-16b942895705 h1:jBELt5zzuDVCB0xAWqBI3XkIl0BU1QkSqmWNtfxkyn4=
-github.com/evcorehq/ocppcore v0.4.1-0.20261229222026-16b942895705/go.mod h1:QriAAiL+TSBLiEbYWryCkFz8dqJ3JigMozuJ6PpCY6c=
+github.com/evcorehq/ocppapi v0.8.1-0.20261229224140-d9f08493c687 h1:t8jk8uM1hYOMVZF81O4d4USlXqz0e4vFWm1IsPAeuGs=
+github.com/evcorehq/ocppapi v0.8.1-0.20261229224140-d9f08493c687/go.mod h1:1chYwCc2Oi8VC7BRUBVit8Ic9rXG/20mwqNSIqnuav0=
+github.com/evcorehq/ocppcore v0.4.1-0.20261229222707-112a2d747a36 h1:WEDX9KQG2THXYHLulaw3uSRVaaDxQTpFyAiSHcaMwgg=
+github.com/evcorehq/ocppcore v0.4.1-0.20261229222707-112a2d747a36/go.mod h1:QriAAiL+TSBLiEbYWryCkFz8dqJ3JigMozuJ6PpCY6c=
 github.com/evcorehq/ocppgateway v0.2.0 h1:rBcbZWGV7yjLCXE5K2aRzc/Md6YDElOMwxvOS8q5xRs=
 github.com/evcorehq/ocppgateway v0.2.0/go.mod h1:9CI/xaAfYo6BLG1TNeW0xurjZGkGisFbl9At5xBJE40=
 github.com/evcorehq/ocppqueue v0.1.0 h1:GqQ7cL8S3k2GXeMYffMdVzhqM3EUSUmWXVtighYQ/BA=
