@@ -11,6 +11,7 @@ import (
 	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/internal/mask"
 	"github.com/evcorehq/ocpp/operator"
+	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp/session"
 	"github.com/evcorehq/ocppcore"
 	"github.com/evcorehq/ocppcore/engine"
@@ -180,6 +181,8 @@ func (m *messages) received(
 		step engine.Step
 		err  error
 	)
+
+	ctx = postgres.WithMessage(ctx, conn.ConnectionID, got.ID)
 
 	//nolint:exhaustive // Each other kind answers a CALL of the CSMS.
 	switch got.Kind {

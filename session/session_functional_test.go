@@ -544,7 +544,8 @@ func TestCall_Offline(t *testing.T) {
 	fix.sent.want(t)
 }
 
-// A connection that closes ends the wait of the callers of its station.
+// A connection that closes ends the wait of the callers of its station. The
+// station may have run the CALL that went out, and never got the next one.
 func TestCall_ClosedWhileWaiting(t *testing.T) {
 	t.Parallel()
 
@@ -552,12 +553,20 @@ func TestCall_ClosedWhileWaiting(t *testing.T) {
 	results := fix.callAsync(t.Context(), t, clearCall)
 	fix.sent.want(t, clearCall)
 
+	queued := fix.callAsync(t.Context(), t, unlockCall)
+
+	// The answer goes out after the second CALL is in the outbox.
+	fix.frame(t, heartbeat)
+	fix.sent.want(t, clearCall, answered)
+
 	err := fix.runner.Closed(t.Context(), fix.conn)
 	if err != nil {
 		t.Fatalf(closedFailed, err)
 	}
 
-	wantError(t, (<-results).err, session.ErrOffline)
+	wantError(t, (<-results).err, session.ErrNoAnswer)
+	wantError(t, (<-queued).err, session.ErrOffline)
+	fix.sent.want(t, clearCall, answered)
 }
 
 // The CSMS does not send a CALL that breaks the spec: this one has a password

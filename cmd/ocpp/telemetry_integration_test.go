@@ -380,7 +380,7 @@ func wantSpans(t *testing.T, names []string) {
 	for _, want := range []string{
 		"handle frame",
 		"ocppapi.ocpp16.decider.v1.DeciderService/BootNotification",
-		"SQL AddEvent",
+		"SQL AddEventOnce",
 	} {
 		if !slices.Contains(names, want) {
 			t.Errorf("spans of the trace = %q, want %q", names, want)

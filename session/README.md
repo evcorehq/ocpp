@@ -151,8 +151,8 @@ answer: {"status":"Accepted"}
 | [`Runner`](https://pkg.go.dev/github.com/evcorehq/ocpp/session#Runner) | Runner runs the OCPP-J sessions of station connections. |
 | [`New`](https://pkg.go.dev/github.com/evcorehq/ocpp/session#New) | New returns a Runner with the given Config. |
 | [`Sender`](https://pkg.go.dev/github.com/evcorehq/ocpp/session#Sender) | Sender writes a text frame to the station on a connection. |
-| [`ErrOffline`](https://pkg.go.dev/github.com/evcorehq/ocpp/session#ErrOffline) | ErrOffline reports that the station has no open connection with the OCPP version, or that the connection closed before it answered. |
-| [`ErrNoAnswer`](https://pkg.go.dev/github.com/evcorehq/ocpp/session#ErrNoAnswer) | ErrNoAnswer reports that the station did not answer a CALL in time (OCPP-J section 4.1.1). |
+| [`ErrOffline`](https://pkg.go.dev/github.com/evcorehq/ocpp/session#ErrOffline) | ErrOffline reports that the station has no open connection with the OCPP version. |
+| [`ErrNoAnswer`](https://pkg.go.dev/github.com/evcorehq/ocpp/session#ErrNoAnswer) | ErrNoAnswer reports that the station did not answer a CALL in time (OCPP-J section 4.1.1), or that the connection closed before it answered. |
 | [`ErrHandled`](https://pkg.go.dev/github.com/evcorehq/ocpp/session#ErrHandled) | ErrHandled reports a fault of a frame that is fully handled: the station got its answer, and the same frame again changes nothing. |
 
 The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp/session).

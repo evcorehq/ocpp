@@ -10,6 +10,9 @@ import (
 
 	"github.com/evcorehq/ocpp/postgres/gen"
 	"github.com/evcorehq/ocppapi/ocpp16/types"
+	types201 "github.com/evcorehq/ocppapi/ocpp201/types"
+	types21 "github.com/evcorehq/ocppapi/ocpp21/types"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
@@ -395,8 +398,14 @@ func (a anonymizer) eventBatch(
 }
 
 // idTag returns the pseudonym of an idTag or an idToken. It ignores the case,
-// as a CiString and an identifierString do.
+// as a CiString and an identifierString do. An empty one names nobody, and
+// stays: a token of type NoAuthorization is empty (OCPP 2.0.1 and 2.1,
+// C02.FR.01).
 func (a anonymizer) idTag(idTag string) string {
+	if idTag == "" {
+		return idTag
+	}
+
 	key := strings.ToLower(idTag)
 
 	pseudonym, known := a.idTags[key]
@@ -495,7 +504,8 @@ func (a anonymizer) event(subprotocol string, payload []byte) ([]byte, error) {
 }
 
 // cleanProto takes the personal data out of an event. A text stays only when
-// this list names it, so a new field of the Events API is safe by default.
+// it holds a decimal, or when cleanText names its field, so a new field of the
+// Events API is safe by default.
 func (a anonymizer) cleanProto(message protoreflect.Message) {
 	message.Range(func(
 		field protoreflect.FieldDescriptor, value protoreflect.Value,
@@ -508,6 +518,8 @@ func (a anonymizer) cleanProto(message protoreflect.Message) {
 			}
 		case field.Message() != nil:
 			a.cleanProto(value.Message())
+		case isDecimal(field):
+			// A number names nobody.
 		case field.Kind() == protoreflect.StringKind:
 			a.cleanText(message, field, value.String())
 		default:
@@ -546,6 +558,17 @@ func (a anonymizer) cleanText(
 	default:
 		message.Clear(field)
 	}
+}
+
+// isDecimal reports whether a text holds a number of the spec, such as a meter
+// reading of OCPP 2.0.1 or 2.1.
+func isDecimal(field protoreflect.FieldDescriptor) bool {
+	options := field.Options()
+
+	return proto.GetExtension(options, types201.E_Encoding) ==
+		types201.Encoding_ENCODING_DECIMAL ||
+		proto.GetExtension(options, types21.E_Encoding) ==
+			types21.Encoding_ENCODING_DECIMAL
 }
 
 // isSigned reports whether a SampledValue is a signed reading.

@@ -8,6 +8,31 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### ⚠ BREAKING CHANGES
+
+- A command whose connection closes after the CALL went out answers
+  `DEADLINE_EXCEEDED` (HTTP 504), because the station may have run it. It
+  answered `UNAVAILABLE`, which says that nothing was sent. In Go,
+  `session.Runner.Call` returns `session.ErrNoAnswer`.
+
+### Bug Fixes
+
+- DeleteStation keeps the meter values and the other decimals in the events of a
+  station of OCPP 2.0.1 or 2.1. It emptied them, and the event stream of the
+  REST API then stopped at the first such event.
+- DeleteStation keeps the empty idToken of type `NoAuthorization`. It got a
+  pseudonym, and the transactions of the deleted station then answered 500.
+- ListVariables answers for a station of OCPP 2.0.1 whose variables have a type
+  or characteristics. It answered 500.
+- A REST request without a body is read as `{}`, so a missing required field is
+  refused. ClearDERControl without a body cleared every scheduled DER control.
+  Text after the message is refused too.
+- A message of a station that the engine applies again, because it could not
+  save the session, does not add the same event a second time.
+- Subscribe refuses each `afterEventId` that the engine never gave with
+  `INVALID_ARGUMENT`. Before, it did so only when no later event existed, and a
+  client could miss events after a restore of the database.
+
 ## [v0.8.0] - 2026-12-29
 
 ### ⚠ BREAKING CHANGES

@@ -5,12 +5,14 @@ package postgres_test
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
 	domain "github.com/evcorehq/ocpp21/events"
 	"github.com/evcorehq/ocpp21j"
+	"github.com/evcorehq/ocpp21messages/transactionevent"
 	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/testkit/testdb"
 )
@@ -107,5 +109,36 @@ func TestStations_DeleteAnonymizes21(t *testing.T) {
 		}
 
 		wantNoSecrets(t, database, table)
+	}
+
+	wantRESTEvents(t, database, `"value":9}]`)
+}
+
+// A token of type NoAuthorization is empty. Delete keeps it so, and gives it no
+// pseudonym (C02.FR.01).
+func TestStations_DeleteKeepsNoToken21(t *testing.T) {
+	t.Parallel()
+
+	ctx, database := t.Context(), testdb.Pool(t)
+	stations := postgres.NewStations(database, operator.DefaultID)
+
+	check(t, stations.Create(ctx, registry.New(identity)))
+
+	station := station21(t)
+	store := postgres.NewStore21(database, operator.DefaultID)
+	check(t, store.SaveChargingStation(ctx, station))
+	check(t, store.SaveTransactionEvent(ctx, station.Identity(),
+		request21[transactionevent.Request](t, `{"eventType":"Updated",
+			"seqNo":1,"timestamp":"2026-12-25T10:00:00Z",
+			"triggerReason":"RemoteStart",
+			"transactionInfo":{"transactionId":"T1"},
+			"idToken":{"idToken":"","type":"NoAuthorization"}}`)))
+	check(t, stations.Delete(ctx, identity))
+
+	rows := rowsOf(t, database, "transaction_event")
+	if len(rows) != oneRow || !strings.Contains(
+		rows[noRows], `""idtoken"":""""`,
+	) {
+		t.Errorf("the token is not empty: %s", rows)
 	}
 }

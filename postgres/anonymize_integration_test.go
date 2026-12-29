@@ -13,6 +13,7 @@ import (
 	store16 "github.com/evcorehq/ocpp16/store"
 	shared "github.com/evcorehq/ocppapi/events"
 	pb "github.com/evcorehq/ocppapi/ocpp16/events"
+	"github.com/evcorehq/ocppapi/specjson"
 	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/testkit/testdb"
 	"google.golang.org/protobuf/encoding/prototext"
@@ -241,6 +242,31 @@ func wantNoSecrets(t *testing.T, database *sql.DB, table string) {
 			return strings.Contains(row, text)
 		}) {
 			t.Errorf("%s still holds %s", table, row)
+		}
+	}
+}
+
+// wantRESTEvents checks that the REST API can write every event, and that one
+// of them holds each text.
+func wantRESTEvents(t *testing.T, database *sql.DB, texts ...string) {
+	t.Helper()
+
+	log := postgres.NewEventLog(database, operator.DefaultID)
+
+	found, err := log.After(t.Context(), "", allEvents)
+	check(t, err)
+
+	var all strings.Builder
+
+	for _, event := range found {
+		written, err := specjson.Marshal(event)
+		check(t, err)
+		all.Write(written)
+	}
+
+	for _, text := range texts {
+		if !strings.Contains(all.String(), text) {
+			t.Errorf("no event holds %s: %s", text, all.String())
 		}
 	}
 }

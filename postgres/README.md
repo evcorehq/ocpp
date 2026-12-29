@@ -101,6 +101,7 @@ func main() {
 
 | Name | What it is |
 | --- | --- |
+| [`WithMessage`](https://pkg.go.dev/github.com/evcorehq/ocpp/postgres#WithMessage) | WithMessage returns a context for the saves of one message of a station: the one with messageID on the connection. |
 | [`Connections`](https://pkg.go.dev/github.com/evcorehq/ocpp/postgres#Connections) | Connections is the link.Routes store on the table station_connection. |
 | [`NewConnections`](https://pkg.go.dev/github.com/evcorehq/ocpp/postgres#NewConnections) | NewConnections returns the store of the station connections on database for the operator with the id. |
 | [`EventLog`](https://pkg.go.dev/github.com/evcorehq/ocpp/postgres#EventLog) | EventLog is the github.com/evcorehq/ocpp/grpcapi/events.Log of the Events API on the table event, which Store16, Store201 and Store21 write. |

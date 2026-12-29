@@ -104,7 +104,8 @@ func withBody(t *testing.T) []string {
 }
 
 // The server can decode the body of each operation. It either calls the
-// service, which has no implementation here, or names a required field.
+// service, which has no implementation here, or names a required field. A
+// request without a body gets the same answer as one with an empty message.
 func TestREST_everyBody(t *testing.T) {
 	t.Parallel()
 
@@ -120,16 +121,32 @@ func TestREST_everyBody(t *testing.T) {
 
 	for _, operation := range operations {
 		method, path, _ := strings.Cut(operation, " ")
+		path = address + parameter.ReplaceAllString(path, stationID)
 
-		code, body := request(
-			t, method, address+parameter.ReplaceAllString(path, stationID),
-			"{}", nil,
-		)
+		code, body := request(t, method, path, "{}", nil)
 		if code != http.StatusNotImplemented &&
 			!strings.Contains(body, "required, and not given") {
 			t.Errorf("%s: %d %s", operation, code, body)
 		}
+
+		noCode, noBody := request(t, method, path, "", nil)
+		if noCode != code || message(t, noBody) != message(t, body) {
+			t.Errorf("%s without a body: %d %s", operation, noCode, noBody)
+		}
 	}
+}
+
+// message returns the message of a status in JSON.
+func message(t *testing.T, body string) string {
+	t.Helper()
+
+	var status struct {
+		Message string `json:"message"`
+	}
+
+	check(t, json.Unmarshal([]byte(body), &status))
+
+	return status.Message
 }
 
 // Every refusal is a status in JSON, as the OpenAPI document promises, also
@@ -202,6 +219,26 @@ func subjectOf(t *testing.T, address, text string) (int, string) {
 	return code, string(answer.Station["certificateSubject"])
 }
 
+// fuzzSubject sends text as a certificate subject, and then sends back the one
+// that the server accepted.
+func fuzzSubject(t *testing.T, address, text string) {
+	t.Helper()
+
+	code, first := subjectOf(t, address, text)
+	if code == http.StatusBadRequest {
+		return
+	}
+
+	if code != http.StatusOK {
+		t.Fatalf("PUT %q: %d", text, code)
+	}
+
+	_, second := subjectOf(t, address, first)
+	if second != first {
+		t.Errorf("PUT %q gave %s, and then %s", text, first, second)
+	}
+}
+
 // The server answers any body, of a message or of one field, and never fails.
 // A subject that it accepts comes back the same.
 func FuzzREST_body(f *testing.F) {
@@ -215,15 +252,7 @@ func FuzzREST_body(f *testing.F) {
 	resets := startSpec(f)
 
 	f.Fuzz(func(t *testing.T, text string) {
-		code, first := subjectOf(t, address, text)
-		if code != http.StatusOK && code != http.StatusBadRequest {
-			t.Fatalf("PUT %q: %d", text, code)
-		}
-
-		_, second := subjectOf(t, address, first)
-		if second != first {
-			t.Errorf("PUT %q gave %s, and then %s", text, first, second)
-		}
+		fuzzSubject(t, address, text)
 
 		code, body := post(t, resets, text)
 		if code >= http.StatusInternalServerError {

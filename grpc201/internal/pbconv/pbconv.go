@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocppapi/ocpp201/types"
+	types21 "github.com/evcorehq/ocppapi/ocpp21/types"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -142,7 +143,7 @@ func toMessage(message protoreflect.Message) (any, error) {
 // toText returns a string field: a number for a decimal, a JSON value for
 // JSON text.
 func toText(text string, field protoreflect.FieldDescriptor) (any, error) {
-	if encodingOf(field) == types.Encoding_ENCODING_UNSPECIFIED {
+	if !isEncoded(field) {
 		return text, nil
 	}
 
@@ -165,18 +166,22 @@ func specValue(
 	return specValueOf(value), nil
 }
 
+// specValueOf returns the spec value of an enumeration value. The Data API
+// gives a variable of OCPP 2.0.1 in the form of OCPP 2.1, whose protos have
+// options of their own.
 func specValueOf(value protoreflect.EnumValueDescriptor) string {
-	return fmt.Sprint(proto.GetExtension(value.Options(), types.E_SpecValue))
-}
-
-func encodingOf(field protoreflect.FieldDescriptor) types.Encoding {
-	encoding, ok := proto.GetExtension(
-		field.Options(), types.E_Encoding,
-	).(types.Encoding)
-	if !ok {
-		// Unreachable: the option has this type.
-		return types.Encoding_ENCODING_UNSPECIFIED
+	options := value.Options()
+	if proto.HasExtension(options, types21.E_SpecValue) {
+		return fmt.Sprint(proto.GetExtension(options, types21.E_SpecValue))
 	}
 
-	return encoding
+	return fmt.Sprint(proto.GetExtension(options, types.E_SpecValue))
+}
+
+// isEncoded reports whether a string field holds a decimal or JSON text.
+func isEncoded(field protoreflect.FieldDescriptor) bool {
+	options := field.Options()
+
+	return proto.HasExtension(options, types.E_Encoding) ||
+		proto.HasExtension(options, types21.E_Encoding)
 }

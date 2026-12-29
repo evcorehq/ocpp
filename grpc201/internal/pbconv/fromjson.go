@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp201j"
-	"github.com/evcorehq/ocppapi/ocpp201/types"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -149,7 +148,7 @@ func fromText(
 	field protoreflect.FieldDescriptor,
 	raw json.RawMessage,
 ) (protoreflect.Value, error) {
-	if encodingOf(field) != types.Encoding_ENCODING_UNSPECIFIED {
+	if isEncoded(field) {
 		return protoreflect.ValueOfString(string(raw)), nil
 	}
 

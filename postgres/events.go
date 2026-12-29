@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -61,6 +62,11 @@ func (l *EventLog) After(
 		return nil, err
 	}
 
+	err = l.checkId(ctx, last)
+	if err != nil {
+		return nil, err
+	}
+
 	rows, err := l.queries().ListEventsAfter(
 		ctx, gen.ListEventsAfterParams{
 			OperatorID: l.operatorID,
@@ -72,15 +78,11 @@ func (l *EventLog) After(
 		return nil, fmt.Errorf("postgres: list events: %w", err)
 	}
 
-	if len(rows) == noRows {
-		return nil, l.checkId(ctx, last)
-	}
-
 	return fromEventRows(rows)
 }
 
 // checkId returns an error when the log never gave eventId. A CSMS that kept
-// the id of another database would wait for ever otherwise.
+// the id of another database would miss events otherwise, or wait for ever.
 func (l *EventLog) checkId(ctx context.Context, eventId int64) error {
 	if eventId == oldestEvent {
 		return nil
@@ -206,6 +208,9 @@ func newEventBody(
 	}
 }
 
+// wrapEncodeEvent is the error format of an event without a stored form.
+const wrapEncodeEvent = "postgres: encode event: %w"
+
 // encodeEvent returns the stored form of an event whose body is body.
 func encodeEvent(event *pb.Event, body proto.Message) ([]byte, error) {
 	payload, err := proto.Marshal(&pb.Event{
@@ -215,14 +220,14 @@ func encodeEvent(event *pb.Event, body proto.Message) ([]byte, error) {
 		Body:       nil,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("postgres: encode event: %w", err)
+		return nil, fmt.Errorf(wrapEncodeEvent, err)
 	}
 
 	var options proto.MarshalOptions
 
 	payload, err = options.MarshalAppend(payload, body)
 	if err != nil {
-		return nil, fmt.Errorf("postgres: encode event: %w", err)
+		return nil, fmt.Errorf(wrapEncodeEvent, err)
 	}
 
 	return payload, nil
@@ -235,6 +240,9 @@ type storedEvent struct {
 	// name is the name of the domain event.
 	name    string
 	payload []byte
+	// content is the hash of the body: of the event without the time at
+	// which the engine received it.
+	content [sha256.Size]byte
 }
 
 // saveConnectionEvent saves the event of a connection that opened or closed,
@@ -267,6 +275,54 @@ func saveConnectionEvent(
 	})
 }
 
+// messageKey is the key of the message in a context.
+type messageKey struct{}
+
+// WithMessage returns a context for the saves of one message of a station: the
+// one with messageID on the connection. The engine applies a message again when
+// it could not save the session after it. An event of the message that is in
+// the log already is then not added again. One with another content is, such as
+// a StartTransaction that gets a second transaction id, because the station can
+// have the second answer.
+func WithMessage(
+	ctx context.Context,
+	connectionID, messageID string,
+) context.Context {
+	return context.WithValue(
+		ctx, messageKey{}, connectionID+" "+messageID,
+	)
+}
+
+// addEvent adds an event to the outbox. With the message of [WithMessage], it
+// adds an event with the same content only once.
+func addEvent(
+	ctx context.Context,
+	queries scopedQueries,
+	event storedEvent,
+) error {
+	message, known := ctx.Value(messageKey{}).(string)
+	if !known {
+		//nolint:wrapcheck // addEvents names the fault.
+		return queries.AddEvent(ctx, gen.AddEventParams{
+			OperatorID:  queries.operatorID,
+			Identity:    event.identity,
+			Subprotocol: event.subprotocol,
+			Payload:     event.payload,
+		})
+	}
+
+	//nolint:wrapcheck // addEvents names the fault.
+	return queries.AddEventOnce(ctx, gen.AddEventOnceParams{
+		OperatorID:  queries.operatorID,
+		Identity:    event.identity,
+		Subprotocol: event.subprotocol,
+		Source: fmt.Sprintf(
+			"%s %s %x", event.name, message, event.content,
+		),
+		Payload: event.payload,
+	})
+}
+
 // addEvents adds the events of records to the outbox. It is the last step of
 // its transaction, so that the other writers wait only for the commit.
 func addEvents[R any](
@@ -290,12 +346,7 @@ func addEvents[R any](
 			return err
 		}
 
-		err = queries.AddEvent(ctx, gen.AddEventParams{
-			OperatorID:  queries.operatorID,
-			Identity:    event.identity,
-			Subprotocol: event.subprotocol,
-			Payload:     event.payload,
-		})
+		err = addEvent(ctx, queries, event)
 		if err != nil {
 			return fmt.Errorf(wrapAddEvent, err)
 		}
@@ -339,10 +390,16 @@ func newStoredEvent(name string, event *pb.Event) (storedEvent, error) {
 		return storedEvent{}, err
 	}
 
+	content, err := proto.MarshalOptions{Deterministic: true}.Marshal(body)
+	if err != nil {
+		return storedEvent{}, fmt.Errorf(wrapEncodeEvent, err)
+	}
+
 	return storedEvent{
 		identity:    event.GetStationId(),
 		subprotocol: subprotocol,
 		name:        name,
 		payload:     payload,
+		content:     sha256.Sum256(content),
 	}, nil
 }

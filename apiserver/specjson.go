@@ -73,8 +73,16 @@ func (m specMarshaler) Unmarshal(text []byte, value any) error {
 	return m.NewDecoder(bytes.NewReader(text)).Decode(value)
 }
 
-// NewDecoder implements runtime.Marshaler. The decoder returns io.EOF when
-// source is empty: a request without a body.
+// errTrailing reports text that follows the message in a body.
+var errTrailing = errors.New("apiserver: text after the message")
+
+// noBody is the message of a request without a body.
+const noBody = "{}"
+
+// NewDecoder implements runtime.Marshaler. A request without a body has no
+// field, so its message is refused when it needs one. The decoder never
+// returns io.EOF, because the gateway takes that for a valid request. A body
+// holds one message, and nothing after it.
 //
 //nolint:ireturn // runtime.Marshaler returns an interface.
 func (specMarshaler) NewDecoder(source io.Reader) runtime.Decoder {
@@ -84,8 +92,17 @@ func (specMarshaler) NewDecoder(source io.Reader) runtime.Decoder {
 		var text json.RawMessage
 
 		err := decoder.Decode(&text)
-		if err != nil {
-			return err //nolint:wrapcheck // the gateway looks for io.EOF.
+
+		switch {
+		case errors.Is(err, io.EOF):
+			return unmarshal([]byte(noBody), value)
+		case err != nil:
+			return err //nolint:wrapcheck // the message of the status.
+		}
+
+		_, err = decoder.Token()
+		if !errors.Is(err, io.EOF) {
+			return errTrailing
 		}
 
 		return unmarshal(text, value)
