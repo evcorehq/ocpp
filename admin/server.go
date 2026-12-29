@@ -2,7 +2,6 @@ package admin
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -439,11 +438,6 @@ const (
 	textField = "basic_auth_password"
 )
 
-// madeLength is the length of a password that the engine makes. Both OCPP 1.6
-// (16 to 20 bytes, Security Whitepaper, A00.FR.205) and OCPP 2.x (16 to 40
-// characters at least, Part 2, A00.FR.205) allow it.
-const madeLength = 20
-
 // newPassword is a password for a station.
 type newPassword struct {
 	// key and text are the password that the engine made: the same bytes in
@@ -478,8 +472,7 @@ func newKey(key, password *string) (newPassword, error) {
 		return newPassword{key: nil, text: nil, hash: hash},
 			passwordError(keyField, err)
 	default:
-		// The characters are A to Z and 2 to 7, 5 random bits each.
-		text := rand.Text()[:madeLength]
+		text := ocppsecurity.NewBasicAuthPassword()
 		hash, err := ocppsecurity.HashBasicAuthPassword(text)
 
 		return newPassword{
