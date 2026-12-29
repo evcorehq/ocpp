@@ -390,7 +390,11 @@ func newStoredEvent(name string, event *pb.Event) (storedEvent, error) {
 		return storedEvent{}, err
 	}
 
-	content, err := proto.MarshalOptions{Deterministic: true}.Marshal(body)
+	var options proto.MarshalOptions
+
+	options.Deterministic = true
+
+	content, err := options.Marshal(body)
 	if err != nil {
 		return storedEvent{}, fmt.Errorf(wrapEncodeEvent, err)
 	}

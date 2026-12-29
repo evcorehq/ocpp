@@ -78,7 +78,7 @@ func TestREST_bodyIsAField(t *testing.T) {
 }
 
 // withBody returns the operations of the OpenAPI document that take a body, as
-// "METHOD path".
+// "METHOD path". There is at least one.
 func withBody(t *testing.T) []string {
 	t.Helper()
 
@@ -100,6 +100,10 @@ func withBody(t *testing.T) []string {
 		}
 	}
 
+	if found == nil {
+		t.Error("the OpenAPI document has no operation with a body")
+	}
+
 	return found
 }
 
@@ -114,12 +118,7 @@ func TestREST_everyBody(t *testing.T) {
 	)
 	parameter := regexp.MustCompile(`\{[^}]*\}`)
 
-	operations := withBody(t)
-	if operations == nil {
-		t.Error("the OpenAPI document has no operation with a body")
-	}
-
-	for _, operation := range operations {
+	for _, operation := range withBody(t) {
 		method, path, _ := strings.Cut(operation, " ")
 		path = address + parameter.ReplaceAllString(path, stationID)
 
