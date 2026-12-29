@@ -29,12 +29,11 @@ func (g noGateway) Remove(ctx context.Context, stationID string) error {
 	return nil
 }
 
-// The CSMS creates a station on security profile 1 and gets its password
-// once. The password is 16 to 20 bytes in hexadecimal.
+// The CSMS creates a station on security profile 1 and gets its password once:
+// in hexadecimal digits for OCPP 1.6, and as a text for OCPP 2.0.1 and 2.1.
 func ExampleServer() {
 	const (
-		profile  = 1
-		shortest = 32 // hexadecimal characters
+		profile = 1
 	)
 
 	stations := new(registry.Memory)
@@ -57,7 +56,8 @@ func ExampleServer() {
 	}
 
 	fmt.Println(created.GetStation().GetStationId())
-	fmt.Println(len(created.GetAuthorizationKey()) >= shortest)
+	fmt.Println(len(created.GetAuthorizationKey()))
+	fmt.Println(len(created.GetBasicAuthPassword()))
 
 	_, err = server.GetStation(
 		context.Background(),
@@ -66,6 +66,7 @@ func ExampleServer() {
 	fmt.Println(err)
 	// Output:
 	// CS001
-	// true
+	// 40
+	// 20
 	// rpc error: code = NotFound desc = registry: "CS404": unknown station
 }
