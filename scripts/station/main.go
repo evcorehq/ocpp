@@ -36,7 +36,7 @@ const (
 	bootCall = `[2,"boot-1","BootNotification",` +
 		`{"chargePointVendor":"evcore","chargePointModel":"check"}]`
 	bootAnswer = `[3,"boot-1",{`
-	resetBody  = `{"type":"RESET_TYPE_SOFT"}`
+	resetBody  = `{"type":"Soft"}`
 )
 
 var errCheck = errors.New("check failed")
@@ -115,7 +115,7 @@ func (i install) reset(ctx context.Context, conn *websocket.Conn) error {
 
 	go func() {
 		done <- i.request(ctx, http.MethodPost,
-			"/v1/stations/"+identity+"/ocpp16/Reset", resetBody)
+			"/v1/stations/"+identity+"/commands/Reset", resetBody)
 	}()
 
 	_, call, err := conn.Read(ctx)

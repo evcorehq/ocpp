@@ -233,22 +233,13 @@ Every request needs the token of `OCPP_API_TOKEN`, except the gRPC health check:
 ```sh
 auth="Authorization: Bearer $OCPP_API_TOKEN"
 curl -H "$auth" -X POST localhost:8080/v1/stations -d '{"stationId":"CP001"}'
-curl -H "$auth" localhost:8080/v1/stations/CP001/ocpp16
-curl -H "$auth" -X POST localhost:8080/v1/stations/CP001/ocpp16/Reset \
-    -d '{"type":"RESET_TYPE_SOFT"}'
+curl -H "$auth" localhost:8080/v1/stations/CP001/state
+curl -H "$auth" -X POST localhost:8080/v1/stations/CP001/commands/Reset \
+    -d '{"type":"Soft"}'
 ```
 
 The engine starts with one operator, `default`, and a self-hosted engine needs no
 other. [Several operators](#several-operators) can also share one engine.
-
-A station of OCPP 2.0.1 has the same paths under `ocpp201`, and one of OCPP
-2.1 under `ocpp21`:
-
-```sh
-curl -H "$auth" localhost:8080/v1/stations/CS001/ocpp201
-curl -H "$auth" -X POST localhost:8080/v1/stations/CS001/ocpp201/Reset \
-    -d '{"type":"RESET_ENUM_TYPE_ON_IDLE"}'
-```
 
 The station offers its versions as websocket subprotocols, and the core takes
 the first one that it serves. An OCPP 2.0.1 or 2.1 identity has at most 48
