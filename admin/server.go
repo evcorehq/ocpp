@@ -37,6 +37,7 @@ var (
 			"control character",
 	)
 	errSecurityProfile    = errors.New("security_profile: must be 0, 1, 2 or 3")
+	errNoSecurityProfile  = errors.New("security_profile: required")
 	errCertificateSubject = errors.New(
 		"certificate_subject: serial_number and organization_name must " +
 			"have 1 to 64 characters",
@@ -176,6 +177,10 @@ func (s *Server) SetSecurityProfile(
 	ctx context.Context,
 	req *pb.SetSecurityProfileRequest,
 ) (*pb.SetSecurityProfileResponse, error) {
+	if req.SecurityProfile == nil {
+		return nil, invalidArgument(errNoSecurityProfile)
+	}
+
 	profile, err := newProfile(req.GetSecurityProfile())
 	if err != nil {
 		return nil, invalidArgument(err)

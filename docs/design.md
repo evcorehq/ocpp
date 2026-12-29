@@ -281,9 +281,12 @@ answer ([ADR 0017](adr/0017-decider-fallback-per-message.md)).
 | --------------------------------------------------------------- | --------------------------------------------------------------- |
 | BootNotification                                                | status Pending, with a retry interval                           |
 | SignCertificate                                                 | status Rejected                                                 |
+| GetCertificateChainStatus                                       | status Failed for each certificate                              |
 | GetCertificateStatus                                            | status Failed                                                   |
 | Get15118EVCertificate, and the 1.6 Plug and Charge DataTransfer | status Failed                                                   |
-| Transaction messages                                            | CALLERROR InternalError. The station retries, as the spec says. |
+| TransactionEvent with idToken type NoAuthorization              | status Accepted                                                 |
+| Any other transaction message                                   | CALLERROR InternalError. The station retries, as the spec says. |
+| DataTransfer, when no Decider is set                            | status UnknownVendorId                                          |
 | Authorize, DataTransfer and every other message                 | CALLERROR InternalError                                         |
 
 The Decider deadline stays below the station's message timeout. In 2.x the

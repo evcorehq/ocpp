@@ -349,7 +349,7 @@ func TestSetSecurityProfile(t *testing.T) {
 
 	got, err := server.SetSecurityProfile(t.Context(),
 		&pb.SetSecurityProfileRequest{
-			StationId: stationID, SecurityProfile: secureProfile,
+			StationId: stationID, SecurityProfile: new(int32(secureProfile)),
 		})
 	if err != nil || got.GetStation().GetSecurityProfile() != secureProfile {
 		t.Errorf("SetSecurityProfile = %v, %v; want profile 2", got, err)
@@ -357,9 +357,33 @@ func TestSetSecurityProfile(t *testing.T) {
 
 	_, err = server.SetSecurityProfile(t.Context(),
 		&pb.SetSecurityProfileRequest{
-			StationId: stationID, SecurityProfile: -secureProfile,
+			StationId: stationID, SecurityProfile: new(int32(-secureProfile)),
 		})
 	wantCode(t, err, codes.InvalidArgument)
+}
+
+// A request that forgets the profile must not set 0, the profile without a
+// password.
+func TestSetSecurityProfile_missing(t *testing.T) {
+	t.Parallel()
+
+	server, _ := newServer()
+	create(t, server, &pb.CreateStationRequest{
+		StationId: stationID, SecurityProfile: secureProfile,
+	})
+
+	request := new(pb.SetSecurityProfileRequest)
+	request.StationId = stationID
+
+	_, err := server.SetSecurityProfile(t.Context(), request)
+	wantCode(t, err, codes.InvalidArgument)
+
+	got, err := server.GetStation(
+		t.Context(), &pb.GetStationRequest{StationId: stationID},
+	)
+	if err != nil || got.GetStation().GetSecurityProfile() != secureProfile {
+		t.Errorf("GetStation = %v, %v; want profile 2", got, err)
+	}
 }
 
 func certificateSubject() *pb.CertificateSubject {
@@ -396,7 +420,8 @@ func TestSetCertificateSubject(t *testing.T) {
 	create(t, server, &pb.CreateStationRequest{StationId: stationID})
 
 	toCertificate := &pb.SetSecurityProfileRequest{
-		StationId: stationID, SecurityProfile: certificateProfile,
+		StationId:       stationID,
+		SecurityProfile: new(int32(certificateProfile)),
 	}
 
 	_, err := server.SetSecurityProfile(t.Context(), toCertificate)
@@ -518,7 +543,9 @@ func one(ctx context.Context, server *admin.Server) map[string]error {
 	_, getErr := server.GetStation(
 		ctx, &pb.GetStationRequest{StationId: stationID})
 	_, profileErr := server.SetSecurityProfile(
-		ctx, &pb.SetSecurityProfileRequest{StationId: stationID})
+		ctx, &pb.SetSecurityProfileRequest{
+			StationId: stationID, SecurityProfile: new(int32(secureProfile)),
+		})
 	_, keyErr := server.SetAuthorizationKey(
 		ctx, &pb.SetAuthorizationKeyRequest{StationId: stationID})
 	_, subjectErr := server.SetCertificateSubject(

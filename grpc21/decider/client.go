@@ -13,6 +13,7 @@ import (
 	"github.com/evcorehq/ocpp21messages/bootnotification"
 	"github.com/evcorehq/ocpp21messages/datatransfer"
 	"github.com/evcorehq/ocpp21messages/get15118evcertificate"
+	"github.com/evcorehq/ocpp21messages/getcertificatechainstatus"
 	"github.com/evcorehq/ocpp21messages/getcertificatestatus"
 	"github.com/evcorehq/ocpp21messages/notifyevchargingneeds"
 	"github.com/evcorehq/ocpp21messages/notifyevchargingschedule"
@@ -198,6 +199,35 @@ func (c *Client) Get15118EVCertificate(
 	}
 
 	return fromMessage[get15118evcertificate.Response](answer.GetResponse())
+}
+
+// GetCertificateChainStatus implements the Decider port.
+func (c *Client) GetCertificateChainStatus(
+	ctx context.Context,
+	station ocpp21j.ChargingStationIdentity,
+	request getcertificatechainstatus.Request,
+) (getcertificatechainstatus.Response, error) {
+	asked, err := pbconv.FromRequest(
+		request,
+		new(messages.GetCertificateChainStatusRequest),
+	)
+	if err != nil {
+		return getcertificatechainstatus.Response{}, err
+	}
+
+	answer, err := c.service.GetCertificateChainStatus(
+		ctx,
+		&pb.GetCertificateChainStatusRequest{
+			StationId: station.Value(), Request: asked,
+		},
+	)
+	if err != nil {
+		return getcertificatechainstatus.Response{}, fmt.Errorf(
+			wrapCall, request, err,
+		)
+	}
+
+	return fromMessage[getcertificatechainstatus.Response](answer.GetResponse())
 }
 
 // GetCertificateStatus implements the Decider port.

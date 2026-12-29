@@ -8,12 +8,39 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### ⚠ BREAKING CHANGES
+
+- SetSecurityProfile without `securityProfile` answers `INVALID_ARGUMENT` (HTTP
+  400). It set profile 0, which lets the station connect without a password. In
+  Go, the field is a pointer.
+- The engine refuses more requests of the Command API that it changed in
+  silence before, with `INVALID_ARGUMENT`: an empty list, a name that is twice
+  in an object, and an idToken of type `NoAuthorization` for a station of OCPP
+  1.6. ClearTariffs with an empty `tariffIds` cleared every tariff (I10.FR.01).
+
+### Features
+
+- The engine answers GetCertificateChainStatus of OCPP 2.1 (use case M07) with
+  the answer of the Decider, or with status Failed for each certificate. It
+  answered CALLERROR NotSupported.
+
 ### Bug Fixes
 
+- A StopTransaction of OCPP 1.6 with a transaction id that the engine does not
+  know, such as -1 (errata v4.0, item 3.18), gives a StopTransaction event. The
+  CSMS did not learn its meterStop.
+- A start by button gets status Accepted when the Decider gives no answer
+  (OCPP 2.0.1 and 2.1, C02.FR.02). It got CALLERROR InternalError. The
+  other fields of an answer without `idTokenInfo` still go to the station.
 - `PUT /v1/stations/{stationId}/certificate-subject` works again. Since v0.6.0
   it answered 400 to every request.
 - The HTTP API answers 401, 403 and 503 with a status in JSON, as the OpenAPI
   document says. Before, the answer was plain text.
+
+### Build System
+
+- On macOS too, `make test-coverage` fails when a test fails, and
+  `make test-bench` when a benchmark fails.
 
 ## [v0.7.0] - 2026-12-29
 

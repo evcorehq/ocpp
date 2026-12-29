@@ -16,6 +16,7 @@ import (
 	"github.com/evcorehq/ocpp21messages/bootnotification"
 	"github.com/evcorehq/ocpp21messages/datatransfer"
 	"github.com/evcorehq/ocpp21messages/get15118evcertificate"
+	"github.com/evcorehq/ocpp21messages/getcertificatechainstatus"
 	"github.com/evcorehq/ocpp21messages/getcertificatestatus"
 	"github.com/evcorehq/ocpp21messages/notifyevchargingneeds"
 	"github.com/evcorehq/ocpp21messages/notifyevchargingschedule"
@@ -42,6 +43,7 @@ const (
 	actionSignCertificate           = "SignCertificate"
 	actionTransactionEvent          = "TransactionEvent"
 	actionGet15118EVCertificate     = "Get15118EVCertificate"
+	actionGetCertificateChainStatus = "GetCertificateChainStatus"
 	actionGetCertificateStatus      = "GetCertificateStatus"
 	actionNotifyEVChargingNeeds     = "NotifyEVChargingNeeds"
 	actionNotifyEVChargingSchedule  = "NotifyEVChargingSchedule"
@@ -185,6 +187,20 @@ func (c csms) Get15118EVCertificate(
 	)
 
 	return &pb.Get15118EVCertificateResponse{Response: answer}, err
+}
+
+func (c csms) GetCertificateChainStatus(
+	_ context.Context, request *pb.GetCertificateChainStatusRequest,
+	_ ...grpc.CallOption,
+) (*pb.GetCertificateChainStatusResponse, error) {
+	check(c, actionGetCertificateChainStatus, request)
+
+	answer, err := response(
+		c, actionGetCertificateChainStatus,
+		new(messages.GetCertificateChainStatusResponse),
+	)
+
+	return &pb.GetCertificateChainStatusResponse{Response: answer}, err
 }
 
 func (c csms) GetCertificateStatus(
@@ -333,6 +349,10 @@ func calls() map[string]call {
 		actionGet15118EVCertificate: method[
 			get15118evcertificate.Request, get15118evcertificate.Response,
 		]((*decider.Client).Get15118EVCertificate),
+		actionGetCertificateChainStatus: method[
+			getcertificatechainstatus.Request,
+			getcertificatechainstatus.Response,
+		]((*decider.Client).GetCertificateChainStatus),
 		actionGetCertificateStatus: method[
 			getcertificatestatus.Request, getcertificatestatus.Response,
 		]((*decider.Client).GetCertificateStatus),
