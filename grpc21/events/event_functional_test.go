@@ -90,6 +90,7 @@ func TestNewEvent_everyRequest(t *testing.T) {
 		ocpp21j.ActionNotifyDERAlarm,
 		ocpp21j.ActionNotifyDERStartStop,
 		ocpp21j.ActionNotifyPriorityCharging,
+		ocpp21j.ActionPublishFirmwareStatusNotification,
 		ocpp21j.ActionReportChargingProfiles,
 		ocpp21j.ActionReportDERControl,
 	} {

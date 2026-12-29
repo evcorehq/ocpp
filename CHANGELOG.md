@@ -40,6 +40,9 @@ with the section names of Conventional Changelog. The project follows
 - The CSMS can send `PublishFirmware` and `UnpublishFirmware` to a Local
   Controller of OCPP 2.0.1 or 2.1, and `NotifyWebPaymentStarted` to a station of
   OCPP 2.1. The Command API has every message that the CSMS starts.
+- The engine answers `PublishFirmwareStatusNotification` of OCPP 2.0.1 and 2.1,
+  with which a Local Controller reports the progress of `PublishFirmware`, and the
+  event stream has it. Before, the answer was CALLERROR `NotSupported`.
 - The answer of a command has the CALL and the CALLRESULT as they went over the
   wire, and the names of the fields that the translation left out.
 - Migration 0013 adds an index for the one event stream. The stored events do not

@@ -1,0 +1,17 @@
+{
+ "full": {
+  "status": "Published",
+  "location": [
+   "https://controller.example/firmware.bin",
+   "ftp://controller.example/firmware.bin"
+  ],
+  "requestId": 1,
+  "customData": {
+   "vendorId": "org.example",
+   "note": "A1"
+  }
+ },
+ "minimal": {
+  "status": "Downloading"
+ }
+}
