@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.9.0] - 2026-12-29
+
 ### ⚠ BREAKING CHANGES
 
 - A command whose connection closes after the CALL went out answers
