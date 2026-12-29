@@ -38,6 +38,14 @@ func (s *Server) GetTariffs(
 	return send(ctx, s.sender, request, new(pb.GetTariffsResponse))
 }
 
+// NotifyWebPaymentStarted implements [pb.CommandServiceServer].
+func (s *Server) NotifyWebPaymentStarted(
+	ctx context.Context,
+	request *pb.NotifyWebPaymentStartedRequest,
+) (*pb.NotifyWebPaymentStartedResponse, error) {
+	return send(ctx, s.sender, request, new(pb.NotifyWebPaymentStartedResponse))
+}
+
 // SetDefaultTariff implements [pb.CommandServiceServer].
 func (s *Server) SetDefaultTariff(
 	ctx context.Context,

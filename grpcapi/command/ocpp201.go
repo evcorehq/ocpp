@@ -27,6 +27,7 @@ import (
 	"github.com/evcorehq/ocpp201messages/gettransactionstatus"
 	"github.com/evcorehq/ocpp201messages/getvariables"
 	"github.com/evcorehq/ocpp201messages/installcertificate"
+	"github.com/evcorehq/ocpp201messages/publishfirmware"
 	"github.com/evcorehq/ocpp201messages/requeststarttransaction"
 	"github.com/evcorehq/ocpp201messages/requeststoptransaction"
 	"github.com/evcorehq/ocpp201messages/reservenow"
@@ -41,6 +42,7 @@ import (
 	"github.com/evcorehq/ocpp201messages/setvariables"
 	"github.com/evcorehq/ocpp201messages/triggermessage"
 	"github.com/evcorehq/ocpp201messages/unlockconnector"
+	"github.com/evcorehq/ocpp201messages/unpublishfirmware"
 	"github.com/evcorehq/ocpp201messages/updatefirmware"
 	pb "github.com/evcorehq/ocppapi/command"
 )
@@ -118,6 +120,9 @@ func messages201() map[string]message {
 		on201[installcertificate.Request, installcertificate.Response](
 			ocpp201j.ActionInstallCertificate,
 		),
+		on201[publishfirmware.Request, publishfirmware.Response](
+			ocpp201j.ActionPublishFirmware,
+		),
 		on201[
 			requeststarttransaction.Request,
 			requeststarttransaction.Response,
@@ -158,6 +163,9 @@ func messages201() map[string]message {
 		),
 		on201[unlockconnector.Request, unlockconnector.Response](
 			ocpp201j.ActionUnlockConnector,
+		),
+		on201[unpublishfirmware.Request, unpublishfirmware.Response](
+			ocpp201j.ActionUnpublishFirmware,
 		),
 		on201[updatefirmware.Request, updatefirmware.Response](
 			ocpp201j.ActionUpdateFirmware,

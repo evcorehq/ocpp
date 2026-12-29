@@ -1,0 +1,12 @@
+{
+ "full": {
+  "status": "Unpublished",
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "status": "Unpublished"
+ }
+}
