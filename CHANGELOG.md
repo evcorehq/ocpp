@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.7.0] - 2026-12-29
+
 ### ⚠ BREAKING CHANGES
 
 - The engine refuses a ClearChargingProfile for a station of OCPP 2.0.1 or 2.1
