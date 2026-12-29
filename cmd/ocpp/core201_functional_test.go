@@ -277,6 +277,26 @@ func TestCore201_CommandToOfflineStation(t *testing.T) {
 	}
 }
 
+// The CSMS must say which charging profiles to clear (K10.FR.02), so the core
+// does not send an empty ClearChargingProfileRequest.
+func TestCore201_RefusesToClearNothing(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture201(t)
+	fix.connect(t)
+
+	request := new(commandpb.ClearChargingProfileRequest)
+	request.StationId = stationID
+
+	_, err := commandpb.NewCommandServiceClient(
+		fix.conn,
+	).ClearChargingProfile(t.Context(), request)
+	if status.Code(err) != codes.InvalidArgument ||
+		!strings.Contains(err.Error(), "K10.FR.02") {
+		t.Errorf("got %v, want InvalidArgument by K10.FR.02", err)
+	}
+}
+
 // Without a CSMS the core answers Failed to a request for a contract
 // certificate and for the status of a certificate, and Rejected to the charging
 // needs of an EV (ADR 0017, M06.FR.04 and K15.FR.04).

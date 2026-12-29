@@ -493,6 +493,10 @@ func TestServer_invalidRequest(t *testing.T) {
 			`{"totalCost":1,"transactionId":"` +
 				`0123456789012345678901234567890123456789"}`,
 		},
+		"seven decimal places": {
+			translate.OCPP21, "CostUpdated",
+			`{"totalCost":1.1234567,"transactionId":"T1"}`,
+		},
 		"no place in 1.6": {
 			translate.OCPP16, reset, `{"type":"OnIdle"}`,
 		},
