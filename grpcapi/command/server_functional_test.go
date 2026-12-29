@@ -296,7 +296,8 @@ func speaks(version translate.Version, action string) bool {
 	case "AFRRSignal", "AdjustPeriodicEventStream", "ChangeTransactionTariff",
 		"ClearDERControl", "ClearTariffs", "GetDERControl",
 		"GetPeriodicEventStream", "GetTariffs", "NotifyAllowedEnergyTransfer",
-		"RequestBatterySwap", "SetDERControl", "SetDefaultTariff",
+		"NotifyWebPaymentStarted", "RequestBatterySwap", "SetDERControl",
+		"SetDefaultTariff",
 		"UpdateDynamicSchedule", "UsePriorityCharging":
 		return version == translate.OCPP21
 	default:

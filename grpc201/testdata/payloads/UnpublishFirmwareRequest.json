@@ -1,0 +1,12 @@
+{
+ "full": {
+  "checksum": "0123456789abcdef0123456789abcdef",
+  "customData": {
+   "vendorId": "v",
+   "note": 1
+  }
+ },
+ "minimal": {
+  "checksum": "0123456789abcdef0123456789abcdef"
+ }
+}

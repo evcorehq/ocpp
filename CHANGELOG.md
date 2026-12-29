@@ -37,6 +37,9 @@ with the section names of Conventional Changelog. The project follows
   field or a value that the version does not have, and never sends a message that
   means something else. On OCPP 1.6, the reset type `Immediate` is an alias of
   `Soft`.
+- The CSMS can send `PublishFirmware` and `UnpublishFirmware` to a Local
+  Controller of OCPP 2.0.1 or 2.1, and `NotifyWebPaymentStarted` to a station of
+  OCPP 2.1. The Command API has every message that the CSMS starts.
 - The answer of a command has the CALL and the CALLRESULT as they went over the
   wire, and the names of the fields that the translation left out.
 - Migration 0013 adds an index for the one event stream. The stored events do not

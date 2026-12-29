@@ -36,6 +36,8 @@ import (
 	"github.com/evcorehq/ocpp21messages/getvariables"
 	"github.com/evcorehq/ocpp21messages/installcertificate"
 	"github.com/evcorehq/ocpp21messages/notifyallowedenergytransfer"
+	"github.com/evcorehq/ocpp21messages/notifywebpaymentstarted"
+	"github.com/evcorehq/ocpp21messages/publishfirmware"
 	"github.com/evcorehq/ocpp21messages/requestbatteryswap"
 	"github.com/evcorehq/ocpp21messages/requeststarttransaction"
 	"github.com/evcorehq/ocpp21messages/requeststoptransaction"
@@ -53,6 +55,7 @@ import (
 	"github.com/evcorehq/ocpp21messages/setvariables"
 	"github.com/evcorehq/ocpp21messages/triggermessage"
 	"github.com/evcorehq/ocpp21messages/unlockconnector"
+	"github.com/evcorehq/ocpp21messages/unpublishfirmware"
 	"github.com/evcorehq/ocpp21messages/updatedynamicschedule"
 	"github.com/evcorehq/ocpp21messages/updatefirmware"
 	"github.com/evcorehq/ocpp21messages/useprioritycharging"
@@ -154,6 +157,13 @@ func messages21() map[string]message {
 			notifyallowedenergytransfer.Request,
 			notifyallowedenergytransfer.Response,
 		](ocpp21j.ActionNotifyAllowedEnergyTransfer),
+		on21[
+			notifywebpaymentstarted.Request,
+			notifywebpaymentstarted.Response,
+		](ocpp21j.ActionNotifyWebPaymentStarted),
+		on21[publishfirmware.Request, publishfirmware.Response](
+			ocpp21j.ActionPublishFirmware,
+		),
 		on21[requestbatteryswap.Request, requestbatteryswap.Response](
 			ocpp21j.ActionRequestBatterySwap,
 		),
@@ -200,6 +210,9 @@ func messages21() map[string]message {
 		),
 		on21[unlockconnector.Request, unlockconnector.Response](
 			ocpp21j.ActionUnlockConnector,
+		),
+		on21[unpublishfirmware.Request, unpublishfirmware.Response](
+			ocpp21j.ActionUnpublishFirmware,
 		),
 		on21[updatedynamicschedule.Request, updatedynamicschedule.Response](
 			ocpp21j.ActionUpdateDynamicSchedule,

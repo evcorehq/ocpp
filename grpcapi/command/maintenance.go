@@ -30,6 +30,22 @@ func (s *Server) GetLog(
 	return send(ctx, s.sender, request, new(pb.GetLogResponse))
 }
 
+// PublishFirmware implements [pb.CommandServiceServer].
+func (s *Server) PublishFirmware(
+	ctx context.Context,
+	request *pb.PublishFirmwareRequest,
+) (*pb.PublishFirmwareResponse, error) {
+	return send(ctx, s.sender, request, new(pb.PublishFirmwareResponse))
+}
+
+// UnpublishFirmware implements [pb.CommandServiceServer].
+func (s *Server) UnpublishFirmware(
+	ctx context.Context,
+	request *pb.UnpublishFirmwareRequest,
+) (*pb.UnpublishFirmwareResponse, error) {
+	return send(ctx, s.sender, request, new(pb.UnpublishFirmwareResponse))
+}
+
 // UpdateFirmware implements [pb.CommandServiceServer].
 func (s *Server) UpdateFirmware(
 	ctx context.Context,
