@@ -40,7 +40,7 @@ var (
 	errNoSecurityProfile  = errors.New("security_profile: required")
 	errCertificateSubject = errors.New(
 		"certificate_subject: serial_number and organization_name must " +
-			"have 1 to 64 characters",
+			"have 1 to 64 characters, and no control characters",
 	)
 	errNoCertificateSubject = errors.New(
 		"certificate_subject: security profile 3 needs it",
@@ -352,7 +352,7 @@ func pageOf(req pageRequest) (int, string, error) {
 	}
 
 	after, err := base64.RawURLEncoding.DecodeString(req.GetPageToken())
-	if err != nil || !utf8.Valid(after) {
+	if err != nil || !utf8.Valid(after) || containsControl(string(after)) {
 		return noPageSize, "", errPageToken
 	}
 
@@ -453,7 +453,8 @@ func newSubject(
 }
 
 func validSubject(value string) bool {
-	return value != "" && utf8.RuneCountInString(value) <= maxSubject
+	return value != "" && !containsControl(value) &&
+		utf8.RuneCountInString(value) <= maxSubject
 }
 
 // The fields of a password in a request.

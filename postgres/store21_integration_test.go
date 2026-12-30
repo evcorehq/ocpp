@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -139,9 +140,12 @@ func fill21(t *testing.T, target store.Store) {
 
 	for _, value := range []string{"1", "2"} {
 		request := request21[notifyreport.Request](t, reportRequest21,
-			fmt.Sprintf(variable21, "SecurityCtrlr", "Identity", value)+","+
-				fmt.Sprintf(variable21, "Clock", "TimeSource", value)+","+
-				fmt.Sprintf(variable21, "CLOCK", "TimeSource", value+"x"))
+			strings.Join([]string{
+				fmt.Sprintf(variable21, "SecurityCtrlr", "Identity", value),
+				fmt.Sprintf(variable21, "Clock", "TimeSource", value),
+				fmt.Sprintf(variable21, "CLOCK", "TimeSource", value+"x"),
+				fmt.Sprintf(variable21, "Null", "Value", `a\u0000b`),
+			}, ","))
 		check(t, target.SaveReport(
 			ctx, station.Identity(), request.ReportData(),
 		))

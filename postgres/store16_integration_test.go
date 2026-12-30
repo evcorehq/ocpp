@@ -201,12 +201,19 @@ func TestStore16_Transaction(t *testing.T) {
 	check(t, charge.SaveTransaction(ctx, want))
 	wantTransaction(t, charge, want)
 
+	running := want
+
 	want, _, err = want.Stop(
 		message[stoptransaction.Req](t, stopReq),
 		message[stoptransaction.Conf](t, `{}`),
 	)
 	check(t, err)
 	check(t, charge.SaveTransaction(ctx, want))
+
+	// A late save of the running transaction, from a core that lost the
+	// station, does not take the stop away.
+	check(t, charge.SaveTransaction(ctx, running))
+	wantTransaction(t, charge, want)
 
 	want, _, err = want.RecordMeterValues(
 		message[metervalues.Req](t, lateValues),

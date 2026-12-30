@@ -65,7 +65,8 @@ WHERE operator_id = sqlc.arg(operator_id)
 
 -- name: ListTransactionMessages :many
 SELECT
-    subprotocol, transaction_id, start_request, start_response, stop_request
+    position, subprotocol, transaction_id, start_request, start_response,
+    stop_request
 FROM transaction
 WHERE operator_id = sqlc.arg(operator_id)
     AND identity_key = sqlc.arg(identity_key)
@@ -79,20 +80,14 @@ UPDATE transaction
 SET start_request = sqlc.arg(start_request),
     start_response = sqlc.arg(start_response),
     stop_request = sqlc.arg(stop_request)
-WHERE operator_id = sqlc.arg(operator_id)
-    AND identity_key = sqlc.arg(identity_key)
-    AND subprotocol = sqlc.arg(subprotocol)
-    AND transaction_id = sqlc.arg(transaction_id);
+WHERE position = sqlc.arg(position);
 
 -- name: ListTransactionEvents :many
-SELECT transaction_position, seq_no, transaction_event.request
+SELECT seq_no, request
 FROM transaction_event
-JOIN transaction ON transaction.position = transaction_position
-WHERE operator_id = sqlc.arg(operator_id)
-    AND identity_key = sqlc.arg(identity_key)
-    AND (transaction_position, seq_no)
-        > (sqlc.arg(after_position)::bigint, sqlc.arg(after_seq_no)::integer)
-ORDER BY transaction_position, seq_no
+WHERE transaction_position = sqlc.arg(transaction_position)
+    AND seq_no > sqlc.arg(after_seq_no)
+ORDER BY seq_no
 LIMIT sqlc.arg(max_count);
 
 -- name: SetTransactionEvent :exec

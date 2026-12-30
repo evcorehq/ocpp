@@ -38,8 +38,8 @@ const (
 )
 
 const (
-	// manyEvents is more than two batches of Delete.
-	manyEvents = 1203
+	// manyRows is more than two batches of Delete.
+	manyRows   = 1203
 	meterStart = 7
 	meterStop  = 1500
 	noRows     = 0
@@ -104,8 +104,10 @@ func addEvent(t *testing.T, database *sql.DB, stationId, text string) {
 	payload := slices.Concat(station, own)
 
 	_, err = database.ExecContext(t.Context(),
-		`INSERT INTO event (subprotocol, payload, identity_key, operator_id)
-			VALUES ($1, $2, lower($3), $4)`,
+		`INSERT INTO event
+			(subprotocol, payload, identity_key, operator_id, source)
+			VALUES ($1, $2, lower($3), $4,
+				gen_random_uuid()::text)`,
 		subprotocol, payload, stationId, operator.DefaultID)
 	check(t, err)
 }
@@ -320,6 +322,18 @@ func TestStations_DeleteAnonymizes(t *testing.T) {
 
 		wantNoSecrets(t, database, table)
 	}
+
+	// The source of an event holds a hash of it, which would give an idTag
+	// back.
+	var sources int
+
+	check(t, database.QueryRowContext(
+		t.Context(), "SELECT count(source) FROM event",
+	).Scan(&sources))
+
+	if sources != noRows {
+		t.Errorf("%d events keep their source", sources)
+	}
 }
 
 // Delete gives one driver one pseudonym in every transaction and event, and
@@ -381,7 +395,7 @@ func TestStations_DeleteManyEvents(t *testing.T) {
 	check(t, store.Create(t.Context(), registry.New(identity)))
 	check(t, store.Create(t.Context(), registry.New(otherStation)))
 
-	for range manyEvents {
+	for range manyRows {
 		addEvent(t, database, identity, connectedEvent)
 	}
 
@@ -403,6 +417,83 @@ func TestStations_DeleteManyEvents(t *testing.T) {
 		!strings.Contains(other[noRows], strings.ToLower(driver)) {
 		t.Errorf("events of the other station: %q", other)
 	}
+}
+
+// Delete works through more transactions, and more events of one transaction,
+// than one batch holds. It reads only a few rows for each one: without the
+// index on the transaction id, it would read all of them each time.
+func TestStations_DeleteManyTransactions(t *testing.T) {
+	t.Parallel()
+
+	const perRow = 50
+
+	database := testdb.Pool(t)
+	database.SetMaxOpenConns(oneRow)
+
+	store := postgres.NewStations(database, operator.DefaultID)
+	check(t, store.Create(t.Context(), registry.New(identity)))
+
+	for _, statement := range []string{
+		`INSERT INTO transaction
+			(identity_key, identity, subprotocol, transaction_id,
+			start_request, start_response, stop_request, operator_id)
+			SELECT lower($1), $1, 'ocpp1.6', id::text,
+			'{"connectorId":1,"idTag":"DRIVER-7","meterStart":7,
+			"timestamp":"2026-12-25T06:00:00Z"}',
+			'{"idTagInfo":{"status":"Accepted"},"transactionId":1}',
+			'null', $2 FROM generate_series(1, $3::int) AS id`,
+		`WITH started AS (INSERT INTO transaction
+			(identity_key, identity, subprotocol, transaction_id,
+			start_request, start_response, stop_request, operator_id)
+			VALUES (lower($1), $1, 'ocpp2.0.1', 'T1', 'null', 'null', 'null',
+			$2) RETURNING position)
+			INSERT INTO transaction_event
+			(transaction_position, seq_no, request)
+			SELECT position, seq_no, '{"eventType":"Updated",
+			"timestamp":"2026-12-25T06:00:00Z","triggerReason":"Authorized",
+			"seqNo":1,"transactionInfo":{"transactionId":"T1"},
+			"idToken":{"idToken":"DRIVER-7","type":"Central"}}'
+			FROM started, generate_series(1, $3::int) AS seq_no`,
+	} {
+		_, err := database.ExecContext(
+			t.Context(), statement, identity, operator.DefaultID, manyRows,
+		)
+		check(t, err)
+	}
+
+	_, err := database.ExecContext(t.Context(), "ANALYZE")
+	check(t, err)
+
+	before := transactionsRead(t, database)
+
+	check(t, store.Delete(t.Context(), identity))
+	wantNoSecrets(t, database, transactionTable)
+	wantNoSecrets(t, database, "transaction_event")
+
+	read := transactionsRead(t, database) - before
+	if read > manyRows*perRow {
+		t.Errorf("Delete read %d rows of %d transactions", read, manyRows)
+	}
+}
+
+// transactionsRead returns how many rows of the table transaction were read. A
+// connection counts them for itself, so database must have only one.
+func transactionsRead(t *testing.T, database *sql.DB) int {
+	t.Helper()
+
+	_, err := database.ExecContext(
+		t.Context(), "SELECT pg_stat_force_next_flush()",
+	)
+	check(t, err)
+
+	var read int
+
+	check(t, database.QueryRowContext(t.Context(), `
+		SELECT coalesce(seq_tup_read, 0) + coalesce(idx_tup_fetch, 0)
+		FROM pg_stat_user_tables WHERE relname = 'transaction'`,
+	).Scan(&read))
+
+	return read
 }
 
 // A deleted station is unknown, and its identity is free for a new one that

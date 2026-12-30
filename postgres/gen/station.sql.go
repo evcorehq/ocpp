@@ -14,7 +14,7 @@ const addStation = `-- name: AddStation :execrows
 INSERT INTO station (
     operator_id, identity_key, identity, subprotocol, security_profile,
     authorization_key_hash, key_changes, profile_changes, serial_number,
-    organization_name
+    organization_name, network_keys, active_slot
 )
 VALUES (
     $1,
@@ -26,7 +26,9 @@ VALUES (
     $6,
     $7,
     $8,
-    $9
+    $9,
+    $10,
+    $11
 )
 ON CONFLICT (operator_id, identity_key) DO NOTHING
 `
@@ -41,6 +43,8 @@ type AddStationParams struct {
 	ProfileChanges       json.RawMessage
 	SerialNumber         string
 	OrganizationName     string
+	NetworkKeys          json.RawMessage
+	ActiveSlot           string
 }
 
 func (q *Queries) AddStation(ctx context.Context, arg AddStationParams) (int64, error) {
@@ -54,6 +58,8 @@ func (q *Queries) AddStation(ctx context.Context, arg AddStationParams) (int64, 
 		arg.ProfileChanges,
 		arg.SerialNumber,
 		arg.OrganizationName,
+		arg.NetworkKeys,
+		arg.ActiveSlot,
 	)
 	if err != nil {
 		return 0, err
@@ -70,6 +76,8 @@ SET identity_key = $1::text,
     profile_changes = '[]',
     serial_number = '',
     organization_name = '',
+    network_keys = '[]',
+    active_slot = '',
     deleted_at = now()
 WHERE operator_id = $2
     AND identity_key = lower($3::text)
@@ -95,7 +103,8 @@ func (q *Queries) DeleteStation(ctx context.Context, arg DeleteStationParams) (i
 const getStation = `-- name: GetStation :one
 SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
-    key_changes, profile_changes, serial_number, organization_name
+    key_changes, profile_changes, serial_number, organization_name,
+    network_keys, active_slot
 FROM station
 WHERE operator_id = $1
     AND identity_key = lower($2::text)
@@ -116,6 +125,8 @@ type GetStationRow struct {
 	ProfileChanges       json.RawMessage
 	SerialNumber         string
 	OrganizationName     string
+	NetworkKeys          json.RawMessage
+	ActiveSlot           string
 }
 
 func (q *Queries) GetStation(ctx context.Context, arg GetStationParams) (GetStationRow, error) {
@@ -130,6 +141,8 @@ func (q *Queries) GetStation(ctx context.Context, arg GetStationParams) (GetStat
 		&i.ProfileChanges,
 		&i.SerialNumber,
 		&i.OrganizationName,
+		&i.NetworkKeys,
+		&i.ActiveSlot,
 	)
 	return i, err
 }
@@ -137,7 +150,8 @@ func (q *Queries) GetStation(ctx context.Context, arg GetStationParams) (GetStat
 const listStations = `-- name: ListStations :many
 SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
-    key_changes, profile_changes, serial_number, organization_name
+    key_changes, profile_changes, serial_number, organization_name,
+    network_keys, active_slot
 FROM station
 WHERE operator_id = $1
     AND identity_key > lower($2::text)
@@ -161,6 +175,8 @@ type ListStationsRow struct {
 	ProfileChanges       json.RawMessage
 	SerialNumber         string
 	OrganizationName     string
+	NetworkKeys          json.RawMessage
+	ActiveSlot           string
 }
 
 func (q *Queries) ListStations(ctx context.Context, arg ListStationsParams) ([]ListStationsRow, error) {
@@ -181,6 +197,8 @@ func (q *Queries) ListStations(ctx context.Context, arg ListStationsParams) ([]L
 			&i.ProfileChanges,
 			&i.SerialNumber,
 			&i.OrganizationName,
+			&i.NetworkKeys,
+			&i.ActiveSlot,
 		); err != nil {
 			return nil, err
 		}
@@ -198,7 +216,8 @@ func (q *Queries) ListStations(ctx context.Context, arg ListStationsParams) ([]L
 const lockStation = `-- name: LockStation :one
 SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
-    key_changes, profile_changes, serial_number, organization_name
+    key_changes, profile_changes, serial_number, organization_name,
+    network_keys, active_slot
 FROM station
 WHERE operator_id = $1
     AND identity_key = lower($2::text)
@@ -220,6 +239,8 @@ type LockStationRow struct {
 	ProfileChanges       json.RawMessage
 	SerialNumber         string
 	OrganizationName     string
+	NetworkKeys          json.RawMessage
+	ActiveSlot           string
 }
 
 // LockStation reads the station and keeps every other change of it waiting
@@ -236,6 +257,8 @@ func (q *Queries) LockStation(ctx context.Context, arg LockStationParams) (LockS
 		&i.ProfileChanges,
 		&i.SerialNumber,
 		&i.OrganizationName,
+		&i.NetworkKeys,
+		&i.ActiveSlot,
 	)
 	return i, err
 }
@@ -293,7 +316,7 @@ charging AS (
     WHERE operator_id = $2
         AND identity_key = (SELECT identity_key FROM name)
 )
-UPDATE event SET identity_key = $1::text
+UPDATE event SET identity_key = $1::text, source = NULL
 WHERE event.operator_id = $2
     AND event.identity_key = (SELECT identity_key FROM name)
 `
@@ -306,7 +329,8 @@ type MoveStationDataParams struct {
 
 // MoveStationData removes the live connection of a station, and gives its
 // history the pseudonym. The device model describes the station and is no
-// history, and its values can name the station and its owner, so it goes.
+// history, and its values can name the station and its owner, so it goes. The
+// source of an event goes too: its hash would give the idTag back.
 func (q *Queries) MoveStationData(ctx context.Context, arg MoveStationDataParams) error {
 	_, err := q.db.ExecContext(ctx, moveStationData, arg.Pseudonym, arg.OperatorID, arg.Identity)
 	return err
@@ -320,9 +344,11 @@ SET subprotocol = $1,
     key_changes = $4,
     profile_changes = $5,
     serial_number = $6,
-    organization_name = $7
-WHERE operator_id = $8
-    AND identity_key = lower($9::text)
+    organization_name = $7,
+    network_keys = $8,
+    active_slot = $9
+WHERE operator_id = $10
+    AND identity_key = lower($11::text)
 `
 
 type SetStationParams struct {
@@ -333,6 +359,8 @@ type SetStationParams struct {
 	ProfileChanges       json.RawMessage
 	SerialNumber         string
 	OrganizationName     string
+	NetworkKeys          json.RawMessage
+	ActiveSlot           string
 	OperatorID           string
 	Identity             string
 }
@@ -346,6 +374,8 @@ func (q *Queries) SetStation(ctx context.Context, arg SetStationParams) error {
 		arg.ProfileChanges,
 		arg.SerialNumber,
 		arg.OrganizationName,
+		arg.NetworkKeys,
+		arg.ActiveSlot,
 		arg.OperatorID,
 		arg.Identity,
 	)

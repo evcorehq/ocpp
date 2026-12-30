@@ -72,6 +72,8 @@ type Station struct {
 	SerialNumber         string
 	OrganizationName     string
 	OperatorID           string
+	NetworkKeys          json.RawMessage
+	ActiveSlot           string
 }
 
 type StationConnection struct {
@@ -105,6 +107,7 @@ type StationSession struct {
 	Outbox        json.RawMessage
 	OperatorID    string
 	Revision      int64
+	Sent          json.RawMessage
 }
 
 type StationState struct {

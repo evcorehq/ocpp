@@ -29,7 +29,7 @@ import (
 // It keeps each message as the Charging Station reported it, and builds an
 // aggregate again from its messages. PostgreSQL keeps the time of receipt to
 // the microsecond. It saves the events of a change with the change, in the
-// table event, where [EventLog201] reads them.
+// table event, where [EventLog] reads them.
 type Store201 struct {
 	scope
 }
@@ -125,7 +125,8 @@ func (s *Store201) SaveReport(
 			OperatorID:  queries.operatorID,
 			Identity:    station.Value(),
 			Subprotocol: engine.OCPP201,
-			Variables:   variables,
+			Keys:        variables.keys,
+			Reports:     variables.reports,
 		})
 		if err != nil {
 			return fmt.Errorf("postgres: put variables: %w", err)

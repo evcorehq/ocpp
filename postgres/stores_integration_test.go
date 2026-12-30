@@ -30,6 +30,7 @@ const (
 	connectionTwo = "0190a5c8-0000-7000-8000-000000000002"
 	subprotocol   = "ocpp1.6"
 	messageId     = "19223201"
+	slotOne       = "1"
 	callTimeout   = 45 * time.Second
 
 	// controlId is a message ID that holds U+0000: OCPP-J 1.6 section 4.1.4
@@ -109,9 +110,14 @@ func TestStations(t *testing.T) {
 		SetCertificateSubject(ocppsecurity.StationSubject{
 			SerialNumber: "SN-0001", OrganizationName: "Example CPO",
 		}).
-		ProposeKey("change-1", keyHash(t)).
-		ProposeProfile("change-2", ocppsecurity.ProfileTLSBasic)
+		ProposeKey("change-1", "", keyHash(t)).
+		ProposeKey("change-1", slotOne, keyHash(t)).
+		ProposeProfile("change-2", slotOne, ocppsecurity.ProfileTLSBasic)
 	want.Subprotocol = subprotocol
+	want.ActiveSlot = slotOne
+	want.NetworkKeys = []registry.NetworkKey{
+		{Slot: slotOne, Key: keyHash(t)},
+	}
 
 	check(t, store.Update(ctx, identityLower,
 		func(registry.Station) registry.Station { return want }))
@@ -122,6 +128,29 @@ func TestStations(t *testing.T) {
 	wantError(t, store.Update(ctx, identity,
 		func(station registry.Station) registry.Station { return station },
 	), registry.ErrUnknownStation)
+}
+
+// PostgreSQL text refuses U+0000. A station with such an identity cannot exist,
+// so it is unknown and offline, and no fault of the database: the queue gives a
+// message back for as long as a fault lasts.
+func TestStores_IdentityWithNul(t *testing.T) {
+	t.Parallel()
+
+	const refused = "CS\x001"
+
+	ctx, database := t.Context(), testdb.Pool(t)
+	stations := postgres.NewStations(database, operator.DefaultID)
+
+	_, err := stations.Station(ctx, refused)
+	wantError(t, err, registry.ErrUnknownStation)
+	wantError(t, stations.Delete(ctx, refused), registry.ErrUnknownStation)
+	wantError(t, stations.Update(ctx, refused,
+		func(station registry.Station) registry.Station { return station },
+	), registry.ErrUnknownStation)
+
+	_, err = postgres.NewConnections(database, operator.DefaultID).
+		Link(ctx, refused)
+	wantError(t, err, link.ErrOffline)
 }
 
 func TestStations_List(t *testing.T) {
@@ -176,6 +205,8 @@ func TestStations_RefusesBrokenRows(t *testing.T) {
 		`key_changes = '{}'`,
 		`key_changes = '[{"messageId": "1", "keyHash": "x"}]'`,
 		`profile_changes = '{}'`,
+		`network_keys = '{}'`,
+		`network_keys = '[{"slot": "1", "keyHash": "x"}]'`,
 	} {
 		database := testdb.Pool(t)
 		store := postgres.NewStations(database, operator.DefaultID)
@@ -232,6 +263,7 @@ func TestConnections(t *testing.T) {
 
 	older := conn(identity, connectionOne, gatewayOne)
 	newer := conn(identityLower, connectionTwo, gatewayTwo)
+	newer.BootID = "0190a5c8-0000-7000-8000-000000000001"
 
 	check(t, store.Open(ctx, older))
 	check(t, store.Open(ctx, newer))
@@ -332,6 +364,10 @@ func sessionAt(now time.Time) ocppcore.Session {
 				Caller: "core-reply/1#3",
 			},
 		},
+		Sent: []ocppcore.Outgoing{{
+			Call: false, MessageId: "sent", Action: "",
+			Frame: `[3,"sent",{}]`, Caller: "",
+		}},
 		Revision: notSaved,
 	}
 }
@@ -349,6 +385,7 @@ func emptySession(connectionID string) ocppcore.Session {
 		ToStation:    noCall,
 		FromStation:  nil,
 		Outbox:       nil,
+		Sent:         nil,
 		Revision:     notSaved,
 	}
 }

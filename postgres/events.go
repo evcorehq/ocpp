@@ -284,12 +284,15 @@ type messageKey struct{}
 // the log already is then not added again. One with another content is, such as
 // a StartTransaction that gets a second transaction id, because the station can
 // have the second answer.
+//
+// The log keeps the message ID in hexadecimal digits, because an ID can hold
+// the character U+0000, which PostgreSQL text refuses.
 func WithMessage(
 	ctx context.Context,
 	connectionID, messageID string,
 ) context.Context {
 	return context.WithValue(
-		ctx, messageKey{}, connectionID+" "+messageID,
+		ctx, messageKey{}, fmt.Sprintf("%s %x", connectionID, messageID),
 	)
 }
 

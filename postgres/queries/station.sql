@@ -1,7 +1,8 @@
 -- name: GetStation :one
 SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
-    key_changes, profile_changes, serial_number, organization_name
+    key_changes, profile_changes, serial_number, organization_name,
+    network_keys, active_slot
 FROM station
 WHERE operator_id = sqlc.arg(operator_id)
     AND identity_key = lower(sqlc.arg(identity)::text)
@@ -12,7 +13,8 @@ WHERE operator_id = sqlc.arg(operator_id)
 -- name: LockStation :one
 SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
-    key_changes, profile_changes, serial_number, organization_name
+    key_changes, profile_changes, serial_number, organization_name,
+    network_keys, active_slot
 FROM station
 WHERE operator_id = sqlc.arg(operator_id)
     AND identity_key = lower(sqlc.arg(identity)::text)
@@ -22,7 +24,8 @@ FOR UPDATE;
 -- name: ListStations :many
 SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
-    key_changes, profile_changes, serial_number, organization_name
+    key_changes, profile_changes, serial_number, organization_name,
+    network_keys, active_slot
 FROM station
 WHERE operator_id = sqlc.arg(operator_id)
     AND identity_key > lower(sqlc.arg(after)::text)
@@ -34,7 +37,7 @@ LIMIT sqlc.arg(max_stations);
 INSERT INTO station (
     operator_id, identity_key, identity, subprotocol, security_profile,
     authorization_key_hash, key_changes, profile_changes, serial_number,
-    organization_name
+    organization_name, network_keys, active_slot
 )
 VALUES (
     sqlc.arg(operator_id),
@@ -46,7 +49,9 @@ VALUES (
     sqlc.arg(key_changes),
     sqlc.arg(profile_changes),
     sqlc.arg(serial_number),
-    sqlc.arg(organization_name)
+    sqlc.arg(organization_name),
+    sqlc.arg(network_keys),
+    sqlc.arg(active_slot)
 )
 ON CONFLICT (operator_id, identity_key) DO NOTHING;
 
@@ -58,7 +63,9 @@ SET subprotocol = sqlc.arg(subprotocol),
     key_changes = sqlc.arg(key_changes),
     profile_changes = sqlc.arg(profile_changes),
     serial_number = sqlc.arg(serial_number),
-    organization_name = sqlc.arg(organization_name)
+    organization_name = sqlc.arg(organization_name),
+    network_keys = sqlc.arg(network_keys),
+    active_slot = sqlc.arg(active_slot)
 WHERE operator_id = sqlc.arg(operator_id)
     AND identity_key = lower(sqlc.arg(identity)::text);
 
@@ -73,6 +80,8 @@ SET identity_key = sqlc.arg(pseudonym)::text,
     profile_changes = '[]',
     serial_number = '',
     organization_name = '',
+    network_keys = '[]',
+    active_slot = '',
     deleted_at = now()
 WHERE operator_id = sqlc.arg(operator_id)
     AND identity_key = lower(sqlc.arg(identity)::text)
@@ -80,7 +89,8 @@ WHERE operator_id = sqlc.arg(operator_id)
 
 -- MoveStationData removes the live connection of a station, and gives its
 -- history the pseudonym. The device model describes the station and is no
--- history, and its values can name the station and its owner, so it goes.
+-- history, and its values can name the station and its owner, so it goes. The
+-- source of an event goes too: its hash would give the idTag back.
 -- name: MoveStationData :exec
 WITH
 name AS (SELECT lower(sqlc.arg(identity)::text) AS identity_key),
@@ -134,6 +144,6 @@ charging AS (
     WHERE operator_id = sqlc.arg(operator_id)
         AND identity_key = (SELECT identity_key FROM name)
 )
-UPDATE event SET identity_key = sqlc.arg(pseudonym)::text
+UPDATE event SET identity_key = sqlc.arg(pseudonym)::text, source = NULL
 WHERE event.operator_id = sqlc.arg(operator_id)
     AND event.identity_key = (SELECT identity_key FROM name);

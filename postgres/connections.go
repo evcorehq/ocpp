@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/postgres/gen"
@@ -35,14 +36,16 @@ func (c *Connections) Link(
 	ctx context.Context,
 	stationID string,
 ) (link.Link, error) {
+	if strings.Contains(stationID, nul) {
+		return link.Link{}, fmt.Errorf(wrapStation, stationID, link.ErrOffline)
+	}
+
 	row, err := c.queries().GetConnection(ctx, gen.GetConnectionParams{
 		OperatorID: c.operatorID,
 		Identity:   stationID,
 	})
 	if errors.Is(err, sql.ErrNoRows) {
-		return link.Link{}, fmt.Errorf(
-			"postgres: %q: %w", stationID, link.ErrOffline,
-		)
+		return link.Link{}, fmt.Errorf(wrapStation, stationID, link.ErrOffline)
 	}
 
 	if err != nil {
