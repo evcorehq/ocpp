@@ -88,6 +88,13 @@ with the section names of Conventional Changelog. The project follows
 - The core forgets a deleted operator, and closes the connection to its Decider.
 - The Helm chart gives the core one hour for its start, so that Kubernetes does
   not stop a long migration.
+- A message of a station with a time before the year 1 no longer stops the event
+  stream of REST and the reads of that station. The APIs give the first time that
+  they can hold, `0001-01-01T00:00:00Z`.
+- OCPP 2.0.1 and 2.1: an answer of the Decider with a time that is not valid
+  counts as no answer. The engine changed the time and sent it.
+- The example `csms201` answers a Plug and Charge request with `CertChainError`
+  (C07.FR.17). It answered CALLERROR.
 
 ### Performance Improvements
 

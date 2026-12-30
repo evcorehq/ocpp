@@ -1,9 +1,8 @@
 {
  "full": {
-  "status": "Published",
+  "status": "Idle",
   "location": [
-   "https://controller.example/firmware.bin",
-   "ftp://controller.example/firmware.bin"
+   "A1"
   ],
   "requestId": 1,
   "customData": {
@@ -12,6 +11,6 @@
   }
  },
  "minimal": {
-  "status": "Downloading"
+  "status": "Idle"
  }
 }

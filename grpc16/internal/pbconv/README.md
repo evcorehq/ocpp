@@ -38,14 +38,14 @@ enum number n is the spec value at index n-1 of the spec's list.
 | [`OptionalIdTag`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalIdTag) | OptionalIdTag returns the text of an optional IdToken (section 7.28), or nil. |
 | [`OptionalIdToken`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalIdToken) | OptionalIdToken returns nil for an unset idTag, and the checked IdToken otherwise. |
 | [`OptionalInt32`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalInt32) | OptionalInt32 returns the number of an optional integer, or nil. |
-| [`OptionalProtoValue`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalProtoValue) | OptionalProtoValue returns UNSPECIFIED for nil, and the proto enum number otherwise. |
+| [`OptionalProtoValue`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalProtoValue) | OptionalProtoValue returns UNSPECIFIED for nil, and the proto enum value otherwise. |
 | [`OptionalText`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalText) | OptionalText returns the text of an optional CiString, or nil. |
 | [`OptionalTimestamp`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalTimestamp) | OptionalTimestamp returns the proto form of an optional dateTime, or nil. |
-| [`ProtoValue`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#ProtoValue) | ProtoValue returns the proto enum number of a spec value, or UNSPECIFIED when the value is not in the list. |
+| [`ProtoValue`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#ProtoValue) | ProtoValue returns the proto enum value with the spec value, or UNSPECIFIED when there is none. |
 | [`Reason`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#Reason) | Reason returns the proto value of an optional Reason (section 7.36). |
 | [`RegistrationStatus`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#RegistrationStatus) | RegistrationStatus returns the RegistrationStatus of a proto value (section 7.38). |
 | [`RegistrationStatusProto`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#RegistrationStatusProto) | RegistrationStatusProto returns the proto value of a RegistrationStatus (section 7.38). |
-| [`SpecValue`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#SpecValue) | SpecValue returns the spec value of a proto enum number, from the spec's ordered list of values. |
+| [`SpecValue`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#SpecValue) | SpecValue returns the spec value of a proto enum value: its option spec_value. |
 | [`StartTransaction`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#StartTransaction) | StartTransaction returns the proto form of a StartTransaction.req (section 6.45) with its answer (section 6.46). |
 | [`StatusNotification`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#StatusNotification) | StatusNotification returns the proto form of a StatusNotification.req (section 6.47). |
 | [`Timestamp`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#Timestamp) | Timestamp returns the proto form of a dateTime. |

@@ -3,62 +3,71 @@ package pbconv
 import (
 	"errors"
 	"fmt"
+
+	pb "github.com/evcorehq/ocppapi/ocpp16/types"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // ErrUnspecified is returned when a required enum field is UNSPECIFIED or
 // holds a number that is not a spec value.
 var ErrUnspecified = errors.New("pbconv: not a spec value")
 
-const (
-	// unspecified is the number of UNSPECIFIED in every ocppapi enum.
-	unspecified = 0
-	// enumOffset is the number of the first spec value of an ocppapi enum.
-	enumOffset = 1
-)
+// unspecified is the number of UNSPECIFIED in every ocppapi enum.
+const unspecified = 0
 
-// protoNumber is the Go type of an ocppapi enum.
-type protoNumber interface{ ~int32 }
-
-// SpecValue returns the spec value of a proto enum number, from the spec's
-// ordered list of values.
-//
-//nolint:ireturn // S and P are type parameters, not interfaces.
-func SpecValue[S ~string, P protoNumber](field string, value P, all []S) (
-	S,
-	error,
-) {
-	index := int(value) - enumOffset
-	if index < unspecified || index >= len(all) {
-		var zero S
-
-		return zero, fmt.Errorf("%s %d: %w", field, value, ErrUnspecified)
-	}
-
-	return all[index], nil
+// protoEnum is an enum of ocppapi.
+type protoEnum interface {
+	~int32
+	protoreflect.Enum
 }
 
-// ProtoValue returns the proto enum number of a spec value, or UNSPECIFIED
-// when the value is not in the list.
+// SpecValue returns the spec value of a proto enum value: its option
+// spec_value.
 //
 //nolint:ireturn // S and P are type parameters, not interfaces.
-func ProtoValue[P protoNumber, S ~string](value S, all []S) P {
-	for i, spec := range all {
-		if spec == value {
-			return P(i + enumOffset)
+func SpecValue[S ~string, P protoEnum](field string, value P) (S, error) {
+	found := value.Descriptor().Values().ByNumber(value.Number())
+	if found == nil || found.Number() == unspecified {
+		return "", fmt.Errorf("%s %d: %w", field, value, ErrUnspecified)
+	}
+
+	return S(specValueOf(found)), nil
+}
+
+// ProtoValue returns the proto enum value with the spec value, or UNSPECIFIED
+// when there is none.
+//
+//nolint:ireturn // S and P are type parameters, not interfaces.
+func ProtoValue[P protoEnum, S ~string](value S) P {
+	var none P
+
+	values := none.Descriptor().Values()
+
+	for index := range values.Len() {
+		found := values.Get(index)
+		if specValueOf(found) == string(value) {
+			return P(found.Number())
 		}
 	}
 
-	return unspecified
+	return none
 }
 
-// OptionalProtoValue returns UNSPECIFIED for nil, and the proto enum number
+// OptionalProtoValue returns UNSPECIFIED for nil, and the proto enum value
 // otherwise.
 //
 //nolint:ireturn // S and P are type parameters, not interfaces.
-func OptionalProtoValue[P protoNumber, S ~string](value *S, all []S) P {
+func OptionalProtoValue[P protoEnum, S ~string](value *S) P {
 	if value == nil {
 		return unspecified
 	}
 
-	return ProtoValue[P](*value, all)
+	return ProtoValue[P](*value)
+}
+
+// specValueOf returns the option spec_value of an enum value. UNSPECIFIED has
+// an empty one.
+func specValueOf(value protoreflect.EnumValueDescriptor) string {
+	return fmt.Sprint(proto.GetExtension(value.Options(), pb.E_SpecValue))
 }

@@ -22,7 +22,8 @@ import (
 const heartbeatInterval = 300
 
 // business gives the business answers of the CSMS. This one accepts each
-// Charging Station and each IdToken. Put your own rules here.
+// Charging Station, and each IdToken that comes without a contract
+// certificate. Put your own rules here.
 type business struct{}
 
 var _ decider.Decider = business{}
@@ -49,17 +50,40 @@ func (business) BootNotification(
 	})
 }
 
-// Authorize accepts the IdToken (functional block C).
+// Authorize accepts the IdToken (functional block C). This CSMS cannot verify
+// a contract certificate of Plug and Charge, so it refuses one with
+// CertChainError and Invalid (C07.FR.17).
 func (business) Authorize(
-	context.Context, ocpp201j.ChargingStationIdentity, authorize.Request,
+	_ context.Context,
+	_ ocpp201j.ChargingStationIdentity,
+	request authorize.Request,
 ) (authorize.Response, error) {
-	info, err := accepted()
+	if request.Certificate() != nil ||
+		request.Iso15118CertificateHashData() != nil {
+		return refuseCertificate()
+	}
+
+	info, err := idTokenInfo(types.AuthorizationStatusEnumTypeAccepted)
 	if err != nil {
 		return authorize.Response{}, err
 	}
 
 	//nolint:exhaustruct_v5 // The other fields are optional.
 	return authorize.NewResponse(authorize.ResponseFields{IdTokenInfo: info})
+}
+
+func refuseCertificate() (authorize.Response, error) {
+	info, err := idTokenInfo(types.AuthorizationStatusEnumTypeInvalid)
+	if err != nil {
+		return authorize.Response{}, err
+	}
+
+	status := types.AuthorizeCertificateStatusEnumTypeCertChainError
+
+	//nolint:exhaustruct_v5 // The other fields are optional.
+	return authorize.NewResponse(authorize.ResponseFields{
+		IdTokenInfo: info, CertificateStatus: &status,
+	})
 }
 
 // TransactionEvent accepts the idToken of the message, if it has one
@@ -74,7 +98,7 @@ func (business) TransactionEvent(
 		return transactionevent.NewResponse(transactionevent.ResponseFields{})
 	}
 
-	info, err := accepted()
+	info, err := idTokenInfo(types.AuthorizationStatusEnumTypeAccepted)
 	if err != nil {
 		return transactionevent.Response{}, err
 	}
@@ -159,9 +183,11 @@ func (business) NotifyEVChargingSchedule(
 	)
 }
 
-func accepted() (types.IdTokenInfoType, error) {
+func idTokenInfo(
+	status types.AuthorizationStatusEnumType,
+) (types.IdTokenInfoType, error) {
 	//nolint:exhaustruct_v5 // The other fields are optional.
-	return types.NewIdTokenInfoType(types.IdTokenInfoTypeFields{
-		Status: types.AuthorizationStatusEnumTypeAccepted,
-	})
+	return types.NewIdTokenInfoType(
+		types.IdTokenInfoTypeFields{Status: status},
+	)
 }

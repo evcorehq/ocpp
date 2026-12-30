@@ -12,9 +12,16 @@ import (
 // fieldError is the format of an error about one field.
 const fieldError = "%s: %w"
 
-// Timestamp returns the proto form of a dateTime.
+// Timestamp returns the proto form of a dateTime. RFC 3339 has the year 0000,
+// and an offset can lead to a time before the year 1. Such a time becomes the
+// first one that a Timestamp can hold.
 func Timestamp(value types.DateTime) *timestamppb.Timestamp {
-	return timestamppb.New(value.Value())
+	stamp := timestamppb.New(value.Value())
+	if stamp.CheckValid() != nil {
+		return timestamppb.New(time.Time{})
+	}
+
+	return stamp
 }
 
 // DateTime returns the dateTime of a proto timestamp, checked by
@@ -60,8 +67,8 @@ func IdTagInfo(field string, value *pb.IdTagInfo) (types.IdTagInfo, error) {
 		return types.IdTagInfo{}, fmt.Errorf(fieldError, field, ErrUnspecified)
 	}
 
-	status, err := SpecValue(
-		field+".status", value.GetStatus(), authorizationStatuses(),
+	status, err := SpecValue[types.AuthorizationStatus](
+		field+".status", value.GetStatus(),
 	)
 	if err != nil {
 		return types.IdTagInfo{}, err
@@ -139,7 +146,7 @@ func RegistrationStatus(
 	field string,
 	value pb.RegistrationStatus,
 ) (types.RegistrationStatus, error) {
-	return SpecValue(field, value, registrationStatuses())
+	return SpecValue[types.RegistrationStatus](field, value)
 }
 
 // DataTransferStatus returns the DataTransferStatus of a proto value
@@ -148,7 +155,7 @@ func DataTransferStatus(
 	field string,
 	value pb.DataTransferStatus,
 ) (types.DataTransferStatus, error) {
-	return SpecValue(field, value, dataTransferStatuses())
+	return SpecValue[types.DataTransferStatus](field, value)
 }
 
 // DataTransferStatusProto returns the proto value of a DataTransferStatus
@@ -156,12 +163,12 @@ func DataTransferStatus(
 func DataTransferStatusProto(
 	value types.DataTransferStatus,
 ) pb.DataTransferStatus {
-	return ProtoValue[pb.DataTransferStatus](value, dataTransferStatuses())
+	return ProtoValue[pb.DataTransferStatus](value)
 }
 
 // Reason returns the proto value of an optional Reason (section 7.36).
 func Reason(value *types.Reason) pb.Reason {
-	return OptionalProtoValue[pb.Reason](value, reasons())
+	return OptionalProtoValue[pb.Reason](value)
 }
 
 // MeterValues returns the proto form of meter values (section 7.33).
@@ -189,23 +196,13 @@ func sampledValues(values []types.SampledValue) []*pb.SampledValue {
 
 	for i, value := range values {
 		out[i] = &pb.SampledValue{
-			Value: value.Value(),
-			Context: OptionalProtoValue[pb.ReadingContext](
-				value.Context(), readingContexts(),
-			),
-			Format: OptionalProtoValue[pb.ValueFormat](
-				value.Format(), valueFormats(),
-			),
-			Measurand: OptionalProtoValue[pb.Measurand](
-				value.Measurand(), measurands(),
-			),
-			Phase: OptionalProtoValue[pb.Phase](value.Phase(), phases()),
-			Location: OptionalProtoValue[pb.Location](
-				value.Location(), locations(),
-			),
-			Unit: OptionalProtoValue[pb.UnitOfMeasure](
-				value.Unit(), unitsOfMeasure(),
-			),
+			Value:     value.Value(),
+			Context:   OptionalProtoValue[pb.ReadingContext](value.Context()),
+			Format:    OptionalProtoValue[pb.ValueFormat](value.Format()),
+			Measurand: OptionalProtoValue[pb.Measurand](value.Measurand()),
+			Phase:     OptionalProtoValue[pb.Phase](value.Phase()),
+			Location:  OptionalProtoValue[pb.Location](value.Location()),
+			Unit:      OptionalProtoValue[pb.UnitOfMeasure](value.Unit()),
 		}
 	}
 
@@ -268,9 +265,7 @@ func IdTagInfoProto(value *types.IdTagInfo) *pb.IdTagInfo {
 	}
 
 	return &pb.IdTagInfo{
-		Status: ProtoValue[pb.AuthorizationStatus](
-			value.Status(), authorizationStatuses(),
-		),
+		Status:      ProtoValue[pb.AuthorizationStatus](value.Status()),
 		ExpiryDate:  OptionalTimestamp(value.ExpiryDate()),
 		ParentIdTag: parent,
 	}
@@ -281,7 +276,7 @@ func IdTagInfoProto(value *types.IdTagInfo) *pb.IdTagInfo {
 func RegistrationStatusProto(
 	value types.RegistrationStatus,
 ) pb.RegistrationStatus {
-	return ProtoValue[pb.RegistrationStatus](value, registrationStatuses())
+	return ProtoValue[pb.RegistrationStatus](value)
 }
 
 // ChargePointErrorCode returns the proto value of a ChargePointErrorCode
@@ -289,11 +284,11 @@ func RegistrationStatusProto(
 func ChargePointErrorCode(
 	value types.ChargePointErrorCode,
 ) pb.ChargePointErrorCode {
-	return ProtoValue[pb.ChargePointErrorCode](value, errorCodes())
+	return ProtoValue[pb.ChargePointErrorCode](value)
 }
 
 // ChargePointStatus returns the proto value of a ChargePointStatus (section
 // 7.7).
 func ChargePointStatus(value types.ChargePointStatus) pb.ChargePointStatus {
-	return ProtoValue[pb.ChargePointStatus](value, chargePointStatuses())
+	return ProtoValue[pb.ChargePointStatus](value)
 }

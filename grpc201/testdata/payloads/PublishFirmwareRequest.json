@@ -1,18 +1,18 @@
 {
  "full": {
-  "location": "https://example.com/f",
-  "checksum": "0123456789abcdef0123456789abcdef",
-  "requestId": 1,
+  "location": "A1",
   "retries": 1,
+  "checksum": "A1",
+  "requestId": 1,
   "retryInterval": 1,
   "customData": {
-   "vendorId": "v",
-   "note": 1
+   "vendorId": "org.example",
+   "note": "A1"
   }
  },
  "minimal": {
-  "location": "https://example.com/f",
-  "checksum": "0123456789abcdef0123456789abcdef",
+  "location": "A1",
+  "checksum": "A1",
   "requestId": 1
  }
 }

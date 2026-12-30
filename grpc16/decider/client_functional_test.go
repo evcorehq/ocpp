@@ -4,6 +4,7 @@ package decider_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/grpc16/decider"
+	"github.com/evcorehq/ocpp16j"
 	"github.com/evcorehq/ocpp16messages/authorize"
 	"github.com/evcorehq/ocpp16messages/bootnotification"
 	"github.com/evcorehq/ocpp16messages/datatransfer"
@@ -25,6 +27,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -52,16 +55,14 @@ const (
 	idTag = "04A2B3C4"
 	// badRequest reports a request that the fake CSMS got wrong.
 	badRequest = "request = %v"
-	// first is the index of the only meter value and sampled value.
-	first = 0
 )
 
 // The statuses that the fake CSMS answers with.
 const (
 	unspecified = pbtypes.
 			RegistrationStatus_REGISTRATION_STATUS_UNSPECIFIED
-	unknownVendor = pbtypes.
-			DataTransferStatus_DATA_TRANSFER_STATUS_UNKNOWN_VENDOR_ID
+	transferred = pbtypes.
+			DataTransferStatus_DATA_TRANSFER_STATUS_ACCEPTED
 )
 
 // unimplemented answers Unimplemented to every operation.
@@ -142,6 +143,20 @@ func (s *csms) SignCertificate(
 	return s.sign, nil
 }
 
+// wantRequest checks that the CSMS got the request with the fields in text.
+func (s *csms) wantRequest(t *testing.T, want proto.Message, text string) {
+	t.Helper()
+
+	err := protojson.Unmarshal([]byte(text), want)
+	if err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+
+	if !proto.Equal(s.last, want) {
+		t.Errorf(badRequest+", want %v", s.last, want)
+	}
+}
+
 // newCSMS returns a fake CSMS with no answers set.
 func newCSMS() *csms {
 	return &csms{
@@ -217,11 +232,11 @@ func (r result[T]) get(t *testing.T) T {
 	return r.value
 }
 
-// ciString20 returns a CiString20Type of a test value.
-func ciString20(t *testing.T, value string) types.CiString20Type {
+// idToken returns the IdToken of every test.
+func idToken(t *testing.T) types.IdToken {
 	t.Helper()
 
-	return ok(types.NewCiString20Type(value)).get(t)
+	return types.NewIdToken(ok(types.NewCiString20Type(idTag)).get(t))
 }
 
 // integer returns an Integer of a test value.
@@ -238,22 +253,16 @@ func dateTime(t *testing.T) types.DateTime {
 	return ok(types.NewDateTime(fixedClock().Format(time.RFC3339))).get(t)
 }
 
-// bootRequest is the BootNotification.req of OCPP 1.6, section 6.3, with
-// the required fields only.
+// bootRequest is the BootNotification.req of OCPP 1.6, section 6.3, with every
+// field.
 func bootRequest(t *testing.T) bootnotification.Req {
 	t.Helper()
 
-	return bootnotification.NewReq(bootnotification.ReqFields{
-		ChargeBoxSerialNumber:   nil,
-		ChargePointModel:        ciString20(t, "Model"),
-		ChargePointSerialNumber: nil,
-		ChargePointVendor:       ciString20(t, "Vendor"),
-		FirmwareVersion:         nil,
-		Iccid:                   nil,
-		Imsi:                    nil,
-		MeterSerialNumber:       nil,
-		MeterType:               nil,
-	})
+	return ok(ocpp16j.DecodePayload[bootnotification.Req](json.RawMessage(`{
+		"chargePointModel":"Model","chargePointVendor":"Vendor",
+		"chargeBoxSerialNumber":"Box","chargePointSerialNumber":"Serial",
+		"firmwareVersion":"1.0","iccid":"Iccid","imsi":"Imsi",
+		"meterSerialNumber":"Meter","meterType":"Type"}`))).get(t)
 }
 
 // idTagInfo returns a proto IdTagInfo with a status only.
@@ -294,12 +303,12 @@ func TestClient_BootNotification(t *testing.T) {
 		t.Errorf("currentTime = %s, want the clock", conf.CurrentTime())
 	}
 
-	got, ok := fake.last.(*pb.BootNotificationRequest)
-	if !ok || got.GetStationId() != station ||
-		got.GetChargePointVendor() != "Vendor" ||
-		got.ChargePointSerialNumber != nil {
-		t.Errorf(badRequest, fake.last)
-	}
+	fake.wantRequest(t, new(pb.BootNotificationRequest), `{
+		"stationId":"CP001","chargePointModel":"Model",
+		"chargePointVendor":"Vendor","chargeBoxSerialNumber":"Box",
+		"chargePointSerialNumber":"Serial","firmwareVersion":"1.0",
+		"iccid":"Iccid","imsi":"Imsi","meterSerialNumber":"Meter",
+		"meterType":"Type"}`)
 }
 
 // An answer that breaks the spec is no answer: the engine then sends the
@@ -382,7 +391,7 @@ func TestClient_Authorize(t *testing.T) {
 	}}
 
 	request := authorize.NewReq(authorize.ReqFields{
-		IdTag: types.NewIdToken(ciString20(t, idTag)),
+		IdTag: idToken(t),
 	})
 
 	conf := ok(dial(t, fake).Authorize(t.Context(), station, request)).get(t)
@@ -393,10 +402,8 @@ func TestClient_Authorize(t *testing.T) {
 		t.Errorf("idTagInfo = %s", info)
 	}
 
-	got, ok := fake.last.(*pb.AuthorizeRequest)
-	if !ok || got.GetIdTag() != idTag || got.GetStationId() != station {
-		t.Errorf(badRequest, fake.last)
-	}
+	fake.wantRequest(t, new(pb.AuthorizeRequest),
+		`{"stationId":"CP001","idTag":"04A2B3C4"}`)
 }
 
 // An answer without idTagInfo is no answer (OCPP 1.6, section 6.2:
@@ -408,7 +415,7 @@ func TestClient_Authorize_noIdTagInfo(t *testing.T) {
 	fake.auth = &pb.AuthorizeResponse{IdTagInfo: nil}
 
 	request := authorize.NewReq(authorize.ReqFields{
-		IdTag: types.NewIdToken(ciString20(t, idTag)),
+		IdTag: idToken(t),
 	})
 
 	_, err := dial(t, fake).Authorize(t.Context(), station, request)
@@ -430,7 +437,7 @@ func TestClient_StartTransaction(t *testing.T) {
 	reservationID := integer(t, reservation)
 	request := ok(starttransaction.NewReq(starttransaction.ReqFields{
 		ConnectorId:   integer(t, connector),
-		IdTag:         types.NewIdToken(ciString20(t, idTag)),
+		IdTag:         idToken(t),
 		MeterStart:    integer(t, meterStart),
 		ReservationId: &reservationID,
 		Timestamp:     dateTime(t),
@@ -443,13 +450,10 @@ func TestClient_StartTransaction(t *testing.T) {
 		t.Errorf("status = %s, want ConcurrentTx", info.Status())
 	}
 
-	got, ok := fake.last.(*pb.StartTransactionRequest)
-	if !ok || got.GetConnectorId() != connector ||
-		got.GetMeterStart() != meterStart ||
-		got.GetReservationId() != reservation ||
-		!got.GetTimestamp().AsTime().Equal(fixedClock()) {
-		t.Errorf(badRequest, fake.last)
-	}
+	fake.wantRequest(t, new(pb.StartTransactionRequest), `{
+		"stationId":"CP001","connectorId":1,"idTag":"04A2B3C4",
+		"meterStart":1000,"reservationId":7,
+		"timestamp":"2026-12-21T13:00:00Z"}`)
 }
 
 // stopRequest is a StopTransaction.req (OCPP 1.6, section 6.49) with an
@@ -493,7 +497,7 @@ func TestClient_StopTransaction(t *testing.T) {
 		pbtypes.AuthorizationStatus_AUTHORIZATION_STATUS_ACCEPTED,
 	)}
 
-	tag := types.NewIdToken(ciString20(t, idTag))
+	tag := idToken(t)
 
 	info := ok(dial(t, fake).StopTransaction(
 		t.Context(), station, stopRequest(t, &tag),
@@ -502,19 +506,12 @@ func TestClient_StopTransaction(t *testing.T) {
 		t.Errorf("status = %s, want Accepted", info.Status())
 	}
 
-	got, ok := fake.last.(*pb.StopTransactionRequest)
-	if !ok || got.GetTransactionId() != transaction ||
-		got.GetReason() != pbtypes.Reason_REASON_LOCAL ||
-		len(got.GetTransactionData()) != connector {
-		t.Fatalf(badRequest, fake.last)
-	}
-
-	sampled := got.GetTransactionData()[first].GetSampledValue()[first]
-	if sampled.GetValue() != "1500" || sampled.GetMeasurand() !=
-		pbtypes.Measurand_MEASURAND_ENERGY_ACTIVE_IMPORT_REGISTER ||
-		sampled.GetUnit() != pbtypes.UnitOfMeasure_UNIT_OF_MEASURE_UNSPECIFIED {
-		t.Errorf("sampledValue = %v", sampled)
-	}
+	fake.wantRequest(t, new(pb.StopTransactionRequest), `{
+		"stationId":"CP001","idTag":"04A2B3C4","meterStop":1500,
+		"timestamp":"2026-12-21T13:00:00Z","transactionId":42,
+		"reason":"REASON_LOCAL","transactionData":[{
+		"timestamp":"2026-12-21T13:00:00Z","sampledValue":[{"value":"1500",
+		"measurand":"MEASURAND_ENERGY_ACTIVE_IMPORT_REGISTER"}]}]}`)
 }
 
 // With no idTag there is nothing to decide: no call, ErrNoIdTag.
@@ -543,28 +540,27 @@ func TestClient_DataTransfer(t *testing.T) {
 	answerData := `{"price":"0.25"}`
 	fake := newCSMS()
 	fake.transfer = &pb.DataTransferResponse{
-		Status: unknownVendor,
+		Status: transferred,
 		Data:   &answerData,
 	}
 
 	data := `{"a":[1,2]}`
+	messageID := ok(types.NewCiString50Type("price")).get(t)
 	request := datatransfer.NewReq(datatransfer.ReqFields{
 		VendorId:  ok(types.NewCiString255Type("com.example")).get(t),
-		MessageId: nil,
+		MessageId: &messageID,
 		Data:      &data,
 	})
 
 	conf := ok(dial(t, fake).DataTransfer(t.Context(), station, request)).get(t)
-	if conf.Status() != types.DataTransferStatusUnknownVendorId ||
+	if conf.Status() != types.DataTransferStatusAccepted ||
 		conf.Data() == nil || *conf.Data() != answerData {
 		t.Errorf("conf = %v %v", conf.Status(), conf.Data())
 	}
 
-	got, ok := fake.last.(*pb.DataTransferRequest)
-	if !ok || got.GetVendorId() != "com.example" || got.GetData() != data ||
-		got.MessageId != nil {
-		t.Errorf(badRequest, fake.last)
-	}
+	fake.wantRequest(t, new(pb.DataTransferRequest), `{
+		"stationId":"CP001","vendorId":"com.example","messageId":"price",
+		"data":"{\"a\":[1,2]}"}`)
 }
 
 // SignCertificate passes the csr through untouched and brings the status
@@ -573,36 +569,36 @@ func TestClient_DataTransfer(t *testing.T) {
 func TestClient_SignCertificate(t *testing.T) {
 	t.Parallel()
 
-	const csr = "-----BEGIN CERTIFICATE REQUEST-----"
+	const (
+		accepted = pb.GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_ACCEPTED
+		rejected = pb.GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_REJECTED
+		none     = pb.GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_UNSPECIFIED
+	)
 
 	request := ok(signcertificate.NewReq(
-		signcertificate.ReqFields{Csr: csr},
+		signcertificate.ReqFields{Csr: "CSR"},
 	)).get(t)
 
-	fake := newCSMS()
-	fake.sign = &pb.SignCertificateResponse{
-		Status: pb.GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_REJECTED,
-	}
+	for given, want := range map[pb.GenericStatusEnumType]struct {
+		err    error
+		status types.GenericStatusEnumType
+	}{
+		accepted: {nil, types.GenericStatusEnumTypeAccepted},
+		rejected: {nil, types.GenericStatusEnumTypeRejected},
+		none:     {decider.ErrInvalidAnswer, ""},
+	} {
+		fake := newCSMS()
+		fake.sign = &pb.SignCertificateResponse{Status: given}
 
-	conf := ok(
-		dial(t, fake).SignCertificate(t.Context(), station, request),
-	).get(t)
-	if conf.Status() != types.GenericStatusEnumTypeRejected {
-		t.Errorf("status = %v, want Rejected", conf.Status())
-	}
+		conf, err := dial(t, fake).SignCertificate(
+			t.Context(), station, request,
+		)
+		if !errors.Is(err, want.err) || conf.Status() != want.status {
+			t.Errorf("%s: %s, %v; want %s, %v",
+				given, conf.Status(), err, want.status, want.err)
+		}
 
-	got, isSign := fake.last.(*pb.SignCertificateRequest)
-	if !isSign || got.GetStationId() != station || got.GetCsr() != csr {
-		t.Errorf(badRequest, fake.last)
-	}
-
-	fake = newCSMS()
-	fake.sign = &pb.SignCertificateResponse{
-		Status: pb.GenericStatusEnumType_GENERIC_STATUS_ENUM_TYPE_UNSPECIFIED,
-	}
-
-	_, err := dial(t, fake).SignCertificate(t.Context(), station, request)
-	if !errors.Is(err, decider.ErrInvalidAnswer) {
-		t.Errorf("error = %v, want ErrInvalidAnswer", err)
+		fake.wantRequest(t, new(pb.SignCertificateRequest),
+			`{"stationId":"CP001","csr":"CSR"}`)
 	}
 }
