@@ -32,7 +32,8 @@ nothing about a station.
 - The token has at least 32 visible ASCII characters. The core does not start
   without one, so nobody runs an open API by accident.
 - The certificate and the key turn on TLS for gRPC, REST and MCP. The core
-  refuses to start when only one of the two is set.
+  refuses to start when only one of the two is set. It reads the files again at
+  each handshake, so a renewed certificate needs no restart.
 - Without them the core starts and logs a warning, because the token then
   crosses the network in clear text. That is for one host, a private network,
   or a proxy in front that ends the TLS.

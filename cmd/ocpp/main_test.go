@@ -6,8 +6,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
+	"strings"
 	"testing"
 
+	"github.com/evcorehq/ocpp/session"
 	"github.com/evcorehq/ocpp/settings"
 	"github.com/evcorehq/ocppqueue/driver"
 )
@@ -64,5 +67,46 @@ func TestRun_DatabaseAway(t *testing.T) {
 	}), io.Discard, driver.Open)
 	if err == nil {
 		t.Error("run: no error with no database")
+	}
+}
+
+// warnings returns a logger that writes the warnings to the text.
+func warnings() (*slog.Logger, *strings.Builder) {
+	text := new(strings.Builder)
+	options := new(slog.HandlerOptions)
+	options.Level = slog.LevelWarn
+
+	return slog.New(slog.NewTextHandler(text, options)), text
+}
+
+// The operator must know that the API token goes over the network in clear
+// text.
+func TestSecure_noTLS(t *testing.T) {
+	t.Parallel()
+
+	logger, text := warnings()
+
+	var noFiles settings.Core
+
+	_, err := secure(t.Context(), nil, noFiles, logger)
+	if err != nil || !strings.Contains(text.String(), "the APIs have no TLS") {
+		t.Errorf("error %v, log %q", err, text)
+	}
+}
+
+// The queue delivers a message again after an error. Work that nobody can read
+// stays unreadable, so it is dropped with a warning.
+func TestWorkOf_handled(t *testing.T) {
+	t.Parallel()
+
+	logger, text := warnings()
+
+	var config session.Config
+
+	work := workOf(session.New(config), logger)
+
+	err := work(t.Context(), "CS001", []byte("no JSON"))
+	if err != nil || !strings.Contains(text.String(), "work of the core") {
+		t.Errorf("error %v, log %q", err, text)
 	}
 }

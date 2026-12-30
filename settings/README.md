@@ -25,9 +25,6 @@ OCPP_TELEMETRY_PAYLOADS  true adds payloads and idTags to the traces;
                          default: false
 ```
 
-The core does not support NATS JetStream or Kafka yet, so it stops at the start
-when OCPP_QUEUE_URL has a value.
-
 The gateway settings (station listener, TLS, trusted CAs) belong to the gateway
 program. docs/design.md holds the full table.
 
@@ -69,6 +66,7 @@ true
 
 | Name | What it is |
 | --- | --- |
+| [`LocalAPI`](https://pkg.go.dev/github.com/evcorehq/ocpp/settings#LocalAPI) | LocalAPI returns where the core of these settings serves its APIs, and the file with their certificate, or an empty name without TLS. |
 | [`Core`](https://pkg.go.dev/github.com/evcorehq/ocpp/settings#Core) | Core holds the settings of the core program. |
 | [`Load`](https://pkg.go.dev/github.com/evcorehq/ocpp/settings#Load) | Load reads the core settings through lookup, which has the signature of os.LookupEnv. |
 | [`DefaultAPIListenAddress`](https://pkg.go.dev/github.com/evcorehq/ocpp/settings#DefaultAPIListenAddress) | DefaultAPIListenAddress is the API listener address when OCPP_API_LISTEN_ADDRESS is empty. |

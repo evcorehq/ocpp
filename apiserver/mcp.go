@@ -60,6 +60,10 @@ func newMCP(
 	transport.Stateless = true
 	transport.JSONResponse = true
 	transport.PropagateRequestCancellation = true
+	// The check refuses a proxy on this host that keeps the name of the client.
+	// It protects servers without a password, and each request here has the
+	// API token.
+	transport.DisableLocalhostProtection = true
 	transport.Logger = logger
 
 	return mcp.NewStreamableHTTPHandler(

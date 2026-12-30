@@ -283,7 +283,9 @@ func subscribe(
 	}
 
 	server := grpc.NewServer()
-	defaultCore(t, composed).register(server, composed.stopped)
+	defaultCore(t, composed).register(
+		server, composed.operators.endings.streams,
+	)
 
 	go func() { _ = server.Serve(listener) }()
 

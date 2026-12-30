@@ -19,6 +19,7 @@ with the section names of Conventional Changelog. The project follows
 - OCPP 2.1: a network profile can have its own password, as B09.FR.16 and
   B09.FR.18 ask. The core keeps the password of each slot, and takes the one of
   the slot that the station uses.
+- `settings.LocalAPI` returns where the core serves its APIs.
 
 ### Bug Fixes
 
@@ -55,6 +56,38 @@ with the section names of Conventional Changelog. The project follows
   gets the answer again (Part 4, section 4.1.4).
 - A command that the queue delivers again after its deadline does not answer
   `UNAVAILABLE` when it went out before.
+- A core that stops lets the open API requests end first, for up to 5 seconds. A
+  command got `UNAVAILABLE`, which says that nothing was sent, although the
+  station had run it. A command without an answer at the end gets
+  `DEADLINE_EXCEEDED`.
+- The core goes on when the queue server is away, and tries again each second.
+  It ended.
+- The core ends when its API listener fails, so that its supervisor starts it
+  again. It went on without an API.
+- A renewed certificate in `OCPP_API_TLS_CERT_FILE` needs no restart. The core
+  kept the old one, and `ocpp healthcheck` then failed.
+- A Decider that hangs no longer stops the stations of the other operators: at
+  most 32 calls to one Decider run at once (ADR 0017).
+- The core takes the messages of up to 64 stations at once, on 40 database
+  connections. A few slow stations held up all others.
+- A message whose handling fails comes again after a pause that grows up to 5
+  seconds. It came again at once, without an end.
+- A Connect that waited in the queue while no core ran no longer closes the
+  newer connection of its station (ADR 0030).
+- DeleteStation and the other work on a station end when the answer is lost, and
+  do not run twice.
+- REST and MCP give an answer of more than 4 MiB. They answered 429.
+- `/mcp` works behind a reverse proxy on the same host. It answered 403.
+- The API closes a connection on which nothing happens for 2 minutes.
+- `ocpp healthcheck` reads the address and the certificate as the core does, and
+  uses no proxy.
+- The health service says `NOT_SERVING` until the core takes messages, and from
+  the moment it stops.
+- The payloads in the traces hide a password in a URL that is not escaped, and
+  the key of a VPN that has no password.
+- The core forgets a deleted operator, and closes the connection to its Decider.
+- The Helm chart gives the core one hour for its start, so that Kubernetes does
+  not stop a long migration.
 
 ### Performance Improvements
 

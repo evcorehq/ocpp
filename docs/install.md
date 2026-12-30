@@ -23,7 +23,8 @@ station --> (ocpp-proxy) --> gateway --> queue --> core --> PostgreSQL
 | CSMS | None | Connect yours to the APIs and the Decider |
 | Telemetry | Off | Give the URL of an OTLP collector |
 
-The three installs have the same parts:
+The Linux packages use the PostgreSQL and the Valkey or Redis server of the
+host. The other two installs bring their own:
 
 | Install | For | Start |
 | --- | --- | --- |

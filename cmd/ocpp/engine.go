@@ -172,6 +172,8 @@ type commands struct {
 	runner *session.Runner
 	// rules returns the rules of the OCPP versions.
 	rules func() *engine.Engine
+	// stopping is closed when the core stops and no command may wait longer.
+	stopping <-chan struct{}
 }
 
 var _ command.Caller = (*commands)(nil)
@@ -195,7 +197,8 @@ func (c commands) Version(
 }
 
 // Call implements command.Caller. It gives the errors of the session as the
-// ones of the Command service. The error of ctx passes as it is.
+// ones of the Command service. The error of ctx passes as it is. A command that
+// still waits when the core stops has no answer: the station may run it.
 func (c commands) Call(
 	ctx context.Context,
 	stationID string,
@@ -208,6 +211,17 @@ func (c commands) Call(
 	if err != nil {
 		return nil, fmt.Errorf(wrapCommand, err)
 	}
+
+	ctx, end := context.WithCancelCause(ctx)
+	defer end(nil)
+
+	go func() {
+		select {
+		case <-c.stopping:
+			end(session.ErrNoAnswer)
+		case <-ctx.Done():
+		}
+	}()
 
 	answer, err := c.record.sent(ctx, session.Command{
 		StationID: stationID, Subprotocol: subprotocol, Call: call,

@@ -60,7 +60,8 @@ spec:
               command: [/ocpp, healthcheck]
             timeoutSeconds: 5
             periodSeconds: 2
-            failureThreshold: 150
+            # An hour: a migration of a large database takes its time.
+            failureThreshold: 1800
           readinessProbe:
             exec:
               command: [/ocpp, healthcheck]

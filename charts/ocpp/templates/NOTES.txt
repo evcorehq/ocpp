@@ -17,5 +17,5 @@ Read the API token:
 Create a station before it connects:
 
   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "ocpp.name" (dict "root" . "part" "core") }} 8080
-  curl -X POST localhost:8080/v1/stations \
+  curl -X POST {{ if .Values.core.tlsSecret }}--insecure https://{{ end }}localhost:8080/v1/stations \
     -H "Authorization: Bearer <token>" -d '{"stationId":"CP001"}'

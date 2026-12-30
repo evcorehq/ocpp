@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,10 +27,14 @@ const nodeCheckInterval = 10 * time.Second
 // receivers is how many receivers take messages from the queue at once. The
 // queue keeps the order of each station across receivers.
 //
-// Known bound: a receiver holds its message while the Decider answers. So when
-// this many stations wait on the Decider, the other stations and the commands
-// of this instance wait for up to the Decider deadline.
-const receivers = 32
+// A receiver holds its message while the Decider answers. One operator can have
+// maxDeciderCalls of them, so that its Decider stops no station of another
+// operator, and no message that needs no Decider.
+const receivers = 64
+
+// queuePause is the wait before the core asks the queue server again after a
+// fault. The driver has tried a few times before it reports one.
+const queuePause = time.Second
 
 // repliers is how many receivers take the replies to this instance.
 const repliers = 1
@@ -51,9 +56,18 @@ type core struct {
 	operators *operatorCores
 	record    apiserver.Telemetry
 	health    *health.Server
-	// stopped is closed when serve ends, and ends the event streams.
-	stopped chan struct{}
-	logger  *slog.Logger
+	// endStreams ends the event streams, and endCommands the commands that
+	// wait for a station.
+	endStreams, endCommands context.CancelFunc
+	logger                  *slog.Logger
+}
+
+// endings tells the API services of a core that stops when to end a request.
+type endings struct {
+	// streams is closed when the event streams must end.
+	streams <-chan struct{}
+	// commands is closed when no command may wait for its answer any longer.
+	commands <-chan struct{}
 }
 
 // coreConfig holds what newCore composes.
@@ -80,15 +94,22 @@ type coreConfig struct {
 
 // newCore composes the core on the stores of config.
 func newCore(config coreConfig) *core {
-	stopped := make(chan struct{})
+	streams, endStreams := context.WithCancel(context.Background())
+	waiting, endCommands := context.WithCancel(context.Background())
 	replies := link.NewReplies(config.Queue)
 	operators := &operatorCores{
 		cores:   map[string]*operatorCore{},
 		replies: replies,
-		stopped: stopped,
-		config:  config,
-		mu:      sync.Mutex{},
+		endings: endings{
+			streams: streams.Done(), commands: waiting.Done(),
+		},
+		config: config,
+		mu:     sync.Mutex{},
 	}
+
+	// The core serves once it takes messages.
+	checks := health.NewServer()
+	checks.Shutdown()
 
 	return &core{
 		link: &link.Hub{
@@ -100,12 +121,13 @@ func newCore(config coreConfig) *core {
 				config.Record.Tracers, config.Record.Meters,
 			),
 		},
-		replies:   replies,
-		operators: operators,
-		record:    config.Record,
-		health:    health.NewServer(),
-		stopped:   stopped,
-		logger:    config.Logger,
+		replies:     replies,
+		operators:   operators,
+		record:      config.Record,
+		health:      checks,
+		endStreams:  endStreams,
+		endCommands: endCommands,
+		logger:      config.Logger,
 	}
 }
 
@@ -148,34 +170,72 @@ func (c *core) services(ctx context.Context) (*apiserver.Services, error) {
 }
 
 // serve takes the messages from the queue and checks the gateway nodes until
-// ctx ends. It reports the core as serving to the health service while it
-// runs. It ends every event stream when it returns. Call it once.
+// ctx ends. Then it finishes the messages in work and ends every event stream.
+// It reports the core as serving to the health service while it runs. Call it
+// once.
+//
+// When the queue server does not answer, serve tries again until it does. The
+// APIs that need only the database go on.
 func (c *core) serve(ctx context.Context) error {
-	defer close(c.stopped)
-
-	failed := make(chan error, receivers+repliers)
-
-	go func() { failed <- c.replies.Run(ctx) }()
-
-	for range receivers {
-		go func() { failed <- c.link.Run(ctx, c.report) }()
-	}
+	defer c.endStreams()
+	defer c.health.Shutdown()
 
 	c.health.Resume()
-
-	defer c.health.Shutdown()
 
 	watching, stop := context.WithCancel(ctx)
 	defer stop()
 
 	go c.watchNodes(watching)
 
-	select {
-	case <-ctx.Done():
-		return nil
-	case err := <-failed:
-		return c.linkEnded(ctx, err)
+	for {
+		err := c.takeMessages(ctx)
+
+		switch {
+		case ctx.Err() != nil:
+			return nil
+		case errors.Is(err, ocppqueue.ErrClosed):
+			return fmt.Errorf("queue: %w", err)
+		default:
+			c.logger.WarnContext(
+				ctx, "the queue does not answer", slog.Any(errorKey, err),
+			)
+		}
+
+		select {
+		case <-ctx.Done():
+		case <-time.After(queuePause):
+		}
 	}
+}
+
+// takeMessages runs the receivers until ctx ends or one of them fails, and
+// returns the error of the first one. The messages in work are then finished.
+func (c *core) takeMessages(ctx context.Context) error {
+	ctx, stop := context.WithCancel(ctx)
+	ended := make(chan error, receivers+repliers)
+
+	go func() { ended <- c.replies.Run(ctx) }()
+
+	for range receivers {
+		go func() { ended <- c.link.Run(ctx, c.report) }()
+	}
+
+	err := <-ended
+
+	stop()
+
+	for range receivers + repliers - oneResult {
+		err = cmp.Or(err, <-ended)
+	}
+
+	return err //nolint:wrapcheck // Run names its faults.
+}
+
+// beginStop ends what has no end of its own, before the open requests end: the
+// event streams, and the traffic of a load balancer that asks for the health.
+func (c *core) beginStop() {
+	c.health.Shutdown()
+	c.endStreams()
 }
 
 // watchNodes checks the gateway nodes until ctx ends.
@@ -196,16 +256,6 @@ func (c *core) watchNodes(ctx context.Context) {
 			wait = nodeCheckInterval
 		}
 	}
-}
-
-// linkEnded returns the error of a receiver that stopped, or nil when it
-// stopped because ctx ended.
-func (*core) linkEnded(ctx context.Context, err error) error {
-	if ctx.Err() != nil {
-		return nil //nolint:nilerr // a stop, not a fault
-	}
-
-	return fmt.Errorf("queue: %w", err)
 }
 
 // checkNodes ends the connections of gateway nodes that stopped beating

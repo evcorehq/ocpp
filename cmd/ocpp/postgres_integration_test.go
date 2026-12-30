@@ -58,9 +58,8 @@ func lookupOf(values map[string]string) func(string) (string, bool) {
 var errNotPgx = errors.New("not a pgx connection")
 
 const (
-	// apiToken and apiHost are the token and the host name of the API.
-	apiToken = "0123456789abcdef0123456789abcdef"
-	apiHost  = "api.example.com"
+	// apiHost is the host name of the API.
+	apiHost = "api.example.com"
 	// ownerOnly is the mode of a file that only its owner reads.
 	ownerOnly = 0o600
 
@@ -197,7 +196,7 @@ func apiCertificate(
 	}
 
 	return certificate, map[string]string{
-		envAPICertFile:          writePEM(t, "CERTIFICATE", encoded),
+		envCertFile:             writePEM(t, "CERTIFICATE", encoded),
 		"OCPP_API_TLS_KEY_FILE": writePEM(t, "PRIVATE KEY", secret),
 	}
 }
@@ -293,7 +292,7 @@ func TestRun_PostgreSQL(t *testing.T) {
 
 	err := healthcheck(ctx, lookupOf(map[string]string{
 		apiAddressSetting: listening,
-		envAPICertFile:    config[envAPICertFile],
+		envCertFile:       config[envCertFile],
 	}))
 	if err != nil {
 		t.Error(err)

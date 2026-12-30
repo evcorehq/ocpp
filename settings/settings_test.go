@@ -17,6 +17,7 @@ const (
 	apiToken    = "0123456789abcdef0123456789abcdef"
 	certFile    = "api.pem"
 	keyFile     = "api-key.pem"
+	ownAddress  = ":9090"
 )
 
 func lookupFrom(values map[string]string) func(string) (string, bool) {
@@ -33,7 +34,7 @@ func TestLoad_AllSettings(t *testing.T) {
 	got, err := Load(lookupFrom(map[string]string{
 		envDatabaseURL:       databaseURL,
 		envQueueURL:          queueURL,
-		envAPIListenAddress:  ":9090",
+		envAPIListenAddress:  ownAddress,
 		envDeciderAddress:    "csms:7000",
 		envLogLevel:          "debug",
 		envTelemetryEndpoint: "http://otel:4318",
@@ -54,7 +55,7 @@ func TestLoad_AllSettings(t *testing.T) {
 	want := Core{
 		DatabaseURL:       databaseURL,
 		QueueURL:          queueURL,
-		APIListenAddress:  ":9090",
+		APIListenAddress:  ownAddress,
 		DeciderAddress:    "csms:7000",
 		TelemetryEndpoint: collector,
 		TelemetryPayloads: true,
@@ -242,5 +243,30 @@ func TestLoad_TelemetryPayloads(t *testing.T) {
 	}))
 	if !errors.Is(err, ErrInvalid) {
 		t.Errorf("Load with yes: error %v, want ErrInvalid", err)
+	}
+}
+
+// The health check finds the API with the same rules as the core.
+func TestLocalAPI(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		given             map[string]string
+		address, certFile string
+	}{
+		"default": {nil, DefaultAPIListenAddress, ""},
+		"blanks around the values": {
+			map[string]string{
+				envAPIListenAddress: "\t" + ownAddress + "\n",
+				envAPITLSCertFile:   certFile + "\n",
+			},
+			ownAddress, certFile,
+		},
+	} {
+		address, file := LocalAPI(lookupFrom(test.given))
+		if address != test.address || file != test.certFile {
+			t.Errorf("%s: LocalAPI = %q, %q; want %q, %q",
+				name, address, file, test.address, test.certFile)
+		}
 	}
 }
