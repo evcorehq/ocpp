@@ -60,11 +60,14 @@ const (
 	dropped outcome = "dropped"
 	// offline is a command that was not sent: the station has no connection.
 	offline outcome = "offline"
+	// notSent is a command that was not sent: an earlier one still waited for
+	// its answer when the time ran out.
+	notSent outcome = "not_sent"
 	// noAnswer is a command that may have been sent and got no answer: the time
 	// ran out, or the connection closed after the CALL went out.
 	noAnswer outcome = "no_answer"
 	// notAllowed is a command that OCPP does not let the core send: a value
-	// that breaks a rule, or a station that is not accepted.
+	// that breaks a rule, or a registration status that does not allow it.
 	notAllowed outcome = "not_allowed"
 	// canceled is a command whose caller stopped waiting.
 	canceled outcome = "canceled"
@@ -79,8 +82,11 @@ func outcomeOf(err error) outcome {
 		errors.Is(err, registry.ErrUnknownStation):
 		return offline
 	case errors.Is(err, engine.ErrInvalidCall),
-		errors.Is(err, engine.ErrNotAccepted):
+		errors.Is(err, engine.ErrNotAccepted),
+		errors.Is(err, engine.ErrAlreadyAccepted):
 		return notAllowed
+	case errors.Is(err, session.ErrNotSent):
+		return notSent
 	case errors.Is(err, session.ErrNoAnswer):
 		return noAnswer
 	case errors.Is(err, context.Canceled),

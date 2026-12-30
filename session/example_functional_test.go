@@ -14,9 +14,6 @@ import (
 	"github.com/evcorehq/ocppcore/registry"
 )
 
-// receivedUnix is 2013-02-01T20:53:32Z in Unix milliseconds.
-const receivedUnix = 1_359_752_012_000
-
 // printSender prints each frame instead of writing it to a socket.
 type printSender struct{}
 
@@ -28,8 +25,8 @@ func (printSender) Send(
 	return nil
 }
 
-// A Charge Point sends a Heartbeat (OCPP 1.6 section 4.6) and the Runner sends
-// the answer of the engine.
+// A Charge Point sends a StatusNotification (OCPP 1.6 section 4.9) and the
+// Runner sends the answer of the engine.
 func ExampleRunner_Frame() {
 	rules := engine.New(engine.Config{
 		Stations: new(registry.Memory), Store16: memstore.New(),
@@ -51,13 +48,14 @@ func ExampleRunner_Frame() {
 	}
 
 	err = runner.Frame(
-		ctx, conn, []byte(`[2,"19223201","Heartbeat",{}]`),
-		time.UnixMilli(receivedUnix),
+		ctx, conn, []byte(`[2,"19223201","StatusNotification",`+
+			`{"connectorId":1,"errorCode":"NoError","status":"Available"}]`),
+		time.Now(),
 	)
 	if err != nil {
 		fmt.Println(err)
 	}
 
 	// Output:
-	// [3,"19223201",{"currentTime":"2013-02-01T20:53:32Z"}]
+	// [3,"19223201",{}]
 }

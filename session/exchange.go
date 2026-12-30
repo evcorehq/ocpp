@@ -30,9 +30,11 @@ type Exchange interface {
 	Reply(ctx context.Context, address string, reply []byte) error
 }
 
-// work is what an instance posts: a CALL to send, or one to take back.
+// work is what an instance posts: a CALL to send, or one to take back. The zero
+// work only wakes the session, so that the next CALL goes out when the one
+// before it has timed out.
 type work struct {
-	// Until is when the caller gives up. Later, nobody waits for the CALL.
+	// Until is when the caller of Frame gives up. Later, nobody waits for it.
 	Until time.Time `json:"until"`
 	// Subprotocol gives the OCPP version of Frame.
 	Subprotocol string `json:"subprotocol,omitempty"`
@@ -59,11 +61,14 @@ type reply struct {
 // reply.
 func faults() map[string]error {
 	return map[string]error{
-		"offline":         ErrOffline,
-		"no_answer":       ErrNoAnswer,
-		"invalid_call":    engine.ErrInvalidCall,
-		"not_accepted":    engine.ErrNotAccepted,
-		"unknown_station": registry.ErrUnknownStation,
+		"offline":          ErrOffline,
+		"no_answer":        ErrNoAnswer,
+		"not_sent":         ErrNotSent,
+		"invalid_answer":   ErrInvalidAnswer,
+		"invalid_call":     engine.ErrInvalidCall,
+		"not_accepted":     engine.ErrNotAccepted,
+		"already_accepted": engine.ErrAlreadyAccepted,
+		"unknown_station":  registry.ErrUnknownStation,
 	}
 }
 
