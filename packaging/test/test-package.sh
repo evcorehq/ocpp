@@ -19,7 +19,8 @@ case "${package}" in
   *) echo "not a .deb or .rpm file: ${package}" >&2; exit 2 ;;
 esac
 
-image="ocpp-package-test:${format}"
+# One tag for each base, so tests of two bases can run at the same time.
+image="ocpp-package-test:${base//[^a-z0-9.]/-}"
 docker build --tag "${image}" --build-arg "BASE=${base}" \
   --file "${folder}/${format}.Dockerfile" "${folder}"
 
