@@ -215,8 +215,6 @@ func fields(object map[string]any, named bool) map[string]any {
 	}
 
 	for name, value := range object {
-		hideVPNKey(name, value)
-
 		_, isBool := value.(bool)
 		holdsValue := named && strings.Contains(plain(name), "value")
 
@@ -226,6 +224,9 @@ func fields(object map[string]any, named bool) map[string]any {
 		default:
 			object[name] = walk(value, named)
 		}
+
+		// After walk, for which the key can be the name of a secret.
+		hideVPNKey(name, value)
 	}
 
 	return object
@@ -313,9 +314,11 @@ func text(value string) string {
 		return Hidden
 	}
 
-	value = userInfo.ReplaceAllString(value, "://"+Hidden+"@")
+	// The parameters come first: one can hold an at sign, at which userInfo
+	// would end.
+	value = signature.ReplaceAllString(value, "${1}"+Hidden)
 
-	return signature.ReplaceAllString(value, "${1}"+Hidden)
+	return userInfo.ReplaceAllString(value, "://"+Hidden+"@")
 }
 
 // isSecret reports whether name tells of a secret.

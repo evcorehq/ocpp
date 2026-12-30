@@ -69,7 +69,7 @@ const reasonReplaced = "replaced by a newer connection"
 // wraps ErrBadMessage.
 var (
 	// ErrBadMessage reports a gateway message that breaks the gateway
-	// contract. The server drops it.
+	// contract, or that comes too late. The server drops it.
 	ErrBadMessage = errors.New("bad gateway message")
 
 	errNoStationID    = fmt.Errorf("%w: no station id", ErrBadMessage)
@@ -77,6 +77,8 @@ var (
 	errNoGatewayID    = fmt.Errorf("%w: no gateway id", ErrBadMessage)
 	errNoBootID       = fmt.Errorf("%w: no boot id", ErrBadMessage)
 	errNoBody         = fmt.Errorf("%w: no body", ErrBadMessage)
+	errLate           = fmt.Errorf("%w: the Connect is older than its upgrade "+
+		"can last, or the clock of the gateway is behind", ErrBadMessage)
 )
 
 // Server is the core side of the gateway contract. Set every field before
@@ -225,6 +227,11 @@ func (s *Server) connect(
 ) error {
 	conn.Subprotocol = s.pick(request.GetSubprotocols())
 
+	err := s.checkAge(ctx, conn)
+	if err != nil {
+		return err
+	}
+
 	status, err := s.admit(ctx, conn, request)
 	if err != nil {
 		return err
@@ -243,11 +250,6 @@ func (s *Server) connect(
 	// closes at once (OCPP-J 1.6 section 3.2, docs/adr/0030 section 1).
 	if conn.Subprotocol == "" {
 		return s.publish(ctx, conn, accepted(""))
-	}
-
-	late, err := s.isLate(ctx, conn)
-	if err != nil || late {
-		return err
 	}
 
 	return s.accept(ctx, conn)
@@ -280,24 +282,29 @@ func (s *Server) accept(ctx context.Context, conn Conn) error {
 // allows for clocks that differ.
 const connectLimit = 20 * time.Second
 
-// isLate reports whether conn asks to replace an open connection, although its
-// upgrade ended long ago, for example because no core ran. The open connection
-// then stays. The gateway sends a Closed for conn too, which changes nothing.
+// checkAge returns errLate when conn asks to replace an open connection,
+// although its upgrade ended long ago, for example because no core ran. The
+// open connection then stays. The gateway sends a Closed for conn too, which
+// changes nothing.
 //
 // Without an open connection the Connect is handled as any other: there is
 // nothing to lose, and the clock of the gateway can be wrong.
-func (s *Server) isLate(ctx context.Context, conn Conn) (bool, error) {
+func (s *Server) checkAge(ctx context.Context, conn Conn) error {
 	made, ok := timeOf(conn.ConnectionID)
 	if !ok || now(s.Now).Sub(made) < connectLimit {
-		return false, nil
+		return nil
 	}
 
 	route, err := s.Route(ctx, conn.StationID)
-	if errors.Is(err, ErrOffline) {
-		return false, nil
-	}
 
-	return err == nil && !sameConnection(route, conn), err
+	switch {
+	case errors.Is(err, ErrOffline):
+		return nil
+	case err == nil && !sameConnection(route, conn):
+		return errLate
+	default:
+		return err
+	}
 }
 
 // A UUID of version 7 starts with the Unix time in milliseconds, in 12

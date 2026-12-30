@@ -792,22 +792,28 @@ func TestHandle_LateConnect(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
+		err    error
 		connID string
-		age    time.Duration
-		want   []string
+		// version is the one of the open connection at the end.
+		version string
+		age     time.Duration
+		want    []string
 	}{
-		"late": {newerConn, connectLimit, []string{opened + firstConn}},
+		"late": {
+			errLate, newerConn, ocpp16, connectLimit,
+			[]string{opened + firstConn},
+		},
 		"in time": {
-			newerConn, connectLimit - time.Millisecond, []string{
+			nil, newerConn, ocpp201, connectLimit - time.Millisecond, []string{
 				opened + firstConn, closed + firstConn, opened + newerConn,
 			},
 		},
 		"repeated": {
-			firstConn, connectLimit,
+			nil, firstConn, ocpp201, connectLimit,
 			[]string{opened + firstConn, opened + firstConn},
 		},
 		"no time in the id": {
-			"b1", connectLimit,
+			nil, "b1", ocpp201, connectLimit,
 			[]string{opened + firstConn, closed + firstConn, opened + "b1"},
 		},
 	} {
@@ -817,12 +823,31 @@ func TestHandle_LateConnect(t *testing.T) {
 			fix := newFixture(t)
 			fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
 
+			fix.server.Engines[ocpp201] = fix.engine
 			fix.server.Now = func() time.Time {
 				return time.UnixMilli(madeAt).Add(test.age)
 			}
-			fix.handle(t, connectMsg(station, test.connID, gatewayA, ocpp16))
+
+			err := fix.server.Handle(t.Context(),
+				connectMsg(station, test.connID, gatewayA, ocpp201))
+			if !errors.Is(err, test.err) {
+				t.Errorf("Handle: %v, want %v", err, test.err)
+			}
+
 			fix.wantMethods(t, test.want...)
+
+			fix.wantVersion(t, test.version)
 		})
+	}
+}
+
+// wantVersion checks the version of the station in the registry.
+func (fix fixture) wantVersion(t *testing.T, want string) {
+	t.Helper()
+
+	got, err := fix.registry.Station(t.Context(), station)
+	if err != nil || got.Subprotocol != want {
+		t.Errorf("registry: %q, %v; want %q", got.Subprotocol, err, want)
 	}
 }
 
@@ -1470,14 +1495,13 @@ func TestRun_finishes(t *testing.T) {
 
 	fix := newFixture(t)
 	ctx, cancel := context.WithCancel(t.Context())
-	stopped := make(chan struct{})
+	started, finish := make(chan struct{}), make(chan struct{})
 
 	fix.server.Work = func(
 		ctx context.Context, _ string, _ []byte,
 	) error {
-		cancel()
-		time.Sleep(quiet)
-		close(stopped)
+		close(started)
+		<-finish
 
 		return ctx.Err()
 	}
@@ -1487,14 +1511,18 @@ func TestRun_finishes(t *testing.T) {
 		t.Fatalf("Post: %v", err)
 	}
 
-	reported := make(chan error, reports)
+	reported, ended := make(chan error, reports), make(chan error, reports)
 
-	err = fix.hub.Run(ctx, reportTo(reported))
+	go func() { ended <- fix.hub.Run(ctx, reportTo(reported)) }()
+
+	<-started
+	cancel()
+	close(finish)
+
+	err = <-ended
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("Run: %v, want context.Canceled", err)
 	}
-
-	<-stopped
 
 	select {
 	case err = <-reported:

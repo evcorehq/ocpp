@@ -1,4 +1,4 @@
-//go:build !functional && !integration
+//go:build !unit && !integration
 
 package main
 
