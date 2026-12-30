@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Installs the Helm chart on the current cluster and checks it with a
 # simulated station: first the default install, then an upgrade that adds
-# ocpp-proxy.
+# ocpp-proxy and a second core, then an install after an uninstall. It also
+# checks who can reach the queue.
 #
 #   packaging/test/check-chart.sh [helm option...]
 #
@@ -57,16 +58,44 @@ check() {
   stop_forwards
 }
 
+fail() {
+  echo "$*" >&2
+  exit 1
+}
+
+# expect <text> <command...>: the output of the command has the text.
+expect() {
+  local want="$1" got
+  shift
+  got="$("$@" 2>&1)" || true
+  [[ "${got}" == *"${want}"* ]] || fail "$*: got ${got}, want ${want}"
+}
+
 echo "== The default install"
 check "$@"
 first="${token}"
 
-echo "== With ocpp-proxy"
-check "$@" --set proxy.enabled=true
+echo "== The queue wants a password, and other pods do not reach it"
+queue=(kubectl exec "${release}-queue-0" --)
+expect NOAUTH "${queue[@]}" valkey-cli ping
+# shellcheck disable=SC2016 # The shell of the pod reads the variable.
+expect PONG "${queue[@]}" sh -c \
+  'REDISCLI_AUTH="${QUEUE_PASSWORD}" valkey-cli ping'
+expect "no answer" kubectl run stranger --rm --stdin --restart Never \
+  --image valkey/valkey:9 --command -- sh -c \
+  "timeout 5 valkey-cli -h ${release}-queue ping || echo no answer"
 
-if [[ "${token}" != "${first}" ]]; then
-  echo "The upgrade changed the API token." >&2
-  exit 1
-fi
+echo "== With ocpp-proxy and two cores"
+check "$@" --set proxy.enabled=true,core.replicas=2
+[[ "${token}" == "${first}" ]] || fail "The upgrade changed the API token."
+
+# 40 for each of the two cores and for a third during an update, and 20 more.
+expect 140 kubectl exec "${release}-database-0" -- \
+  psql -U ocpp -d ocpp -tAc "SHOW max_connections"
+
+echo "== Again, after an uninstall"
+helm uninstall "${release}" --wait
+check "$@"
+[[ "${token}" == "${first}" ]] || fail "The new install has other secrets."
 
 echo "The chart works."

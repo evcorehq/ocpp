@@ -1,0 +1,15 @@
+{{- if .Values.networkPolicy }}
+{{- if .Values.queue.enabled }}
+---
+{{- include "ocpp.ingress" (dict "root" . "part" "queue" "port" "redis" "from" (list "core" "gateway")) }}
+{{- end }}
+{{- if .Values.database.enabled }}
+---
+{{- include "ocpp.ingress" (dict "root" . "part" "database" "port" "postgresql" "from" (list "core" "proxy")) }}
+{{- end }}
+{{- if .Values.proxy.enabled }}
+---
+# The admin port has no login. The checks of the node still reach it.
+{{- include "ocpp.ingress" (dict "root" . "part" "proxy" "port" "stations") }}
+{{- end }}
+{{- end }}

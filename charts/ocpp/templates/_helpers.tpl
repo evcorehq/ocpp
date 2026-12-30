@@ -58,7 +58,57 @@ securityContext:
     drop: [ALL]
 {{- end -}}
 
+{{- /* The database and the queue run as the user of their image, who owns the
+files on the volume. */ -}}
+{{- define "ocpp.serverSecurity" -}}
+automountServiceAccountToken: false
+securityContext:
+  runAsNonRoot: true
+  runAsUser: {{ .user }}
+  runAsGroup: {{ .user }}
+  fsGroup: {{ .user }}
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+{{- end -}}
+
+{{- /* The connections that the clients of the database can open: 40 for each
+core, also for the ones that an update runs beside the old ones (maxSurge, 25%
+rounded up), 5 for the proxy, and 15 for PostgreSQL itself and for you. */ -}}
+{{- define "ocpp.maxConnections" -}}
+{{- $cores := int .Values.core.replicas }}
+{{- $surge := div (add $cores 3) 4 }}
+{{- max 100 (add (mul 40 (add $cores $surge)) 20) }}
+{{- end -}}
+
 {{- /* The pods start again when the secret of the chart changes. */ -}}
 {{- define "ocpp.checksum" -}}
-checksum/urls: {{ printf "%s|%s|%s" .Values.existingSecret .Values.database.url .Values.queue.url | sha256sum }}
+checksum/urls: {{ printf "%s|%s|%s|%t" .Values.existingSecret .Values.database.url .Values.queue.url .Values.queue.enabled | sha256sum }}
+{{- end -}}
+
+{{- /* A policy that opens one port of a part, to the parts in from. Without
+from, it opens the port to everyone. */ -}}
+{{- define "ocpp.ingress" }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ocpp.name" . }}
+  labels:
+    {{- include "ocpp.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ocpp.selector" . | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - port: {{ .port }}
+      {{- with .from }}
+      from:
+        {{- range . }}
+        - podSelector:
+            matchLabels:
+              {{- include "ocpp.selector" (dict "root" $.root "part" .) | nindent 14 }}
+        {{- end }}
+      {{- end }}
 {{- end -}}

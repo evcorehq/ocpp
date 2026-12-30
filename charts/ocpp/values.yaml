@@ -58,8 +58,10 @@ proxy:
 # token, and keeps it in an upgrade.
 #
 # Your own Secret has the keys api-token, database-url and queue-url, the key
-# database-password when database.enabled is true, and the key
-# proxy-database-url when proxy.enabled is true. Use one when you render the
+# database-password when database.enabled is true, the key queue-password when
+# queue.enabled is true, and the key proxy-database-url when proxy.enabled is
+# true. queue-url then holds the same password:
+# redis://:<queue-password>@<release>-queue:6379/0. Use one when you render the
 # chart without a cluster, for example with Argo CD: the chart cannot read the
 # token that it made before.
 existingSecret: ""
@@ -69,6 +71,8 @@ database:
   enabled: true
   url: ""
   image: postgres:19
+  # The id of the user postgres in the image. It is 70 in an Alpine image.
+  user: 999
   storage: 8Gi
   # Empty: the default class of the cluster.
   storageClass: ""
@@ -80,9 +84,18 @@ queue:
   enabled: true
   url: ""
   image: valkey/valkey:9
+  # The id of the user valkey in the image.
+  user: 999
   storage: 1Gi
   storageClass: ""
   resources: {}
+
+# true: only the core and the gateway reach the queue, only the core and the
+# proxy reach the database, and nothing in the cluster reaches the admin port of
+# the proxy. The network of your cluster must support NetworkPolicy. For another
+# client, such as a gateway that you run elsewhere, add a policy of your own:
+# Kubernetes adds the policies up.
+networkPolicy: true
 
 # debug, info, warn or error.
 logLevel: info
