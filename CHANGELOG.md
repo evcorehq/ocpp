@@ -19,6 +19,8 @@ with the section names of Conventional Changelog. The project follows
   every platform.
 - `scripts/release.sh` does not fuzz again: Full tests did it for the same files.
 - `tools/template` has the same workflows.
+- By default, `make test-fuzz` runs each target for a number of inputs, not for
+  a time. With a time, Go can fail when no input failed.
 
 ## [v0.10.0] - 2026-12-30
 
