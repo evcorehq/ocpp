@@ -176,12 +176,6 @@ func (r *Runner) Work(
 		return r.wake(ctx, stationID, task)
 	}
 
-	if r.config.Now().After(task.Until) {
-		return r.reply(ctx, task.Caller, failed(
-			fmt.Errorf(wrapStation, stationID, ErrNotSent),
-		))
-	}
-
 	err = r.enqueue(ctx, stationID, task)
 	if err == nil || errors.Is(err, ocppcore.ErrConflict) {
 		return err
@@ -230,7 +224,21 @@ func (r *Runner) enqueue(
 		return nil
 	}
 
-	current, err = r.config.Engine().Send(ctx, r.expire(ctx, current), call)
+	if r.config.Now().After(task.Until) {
+		return fmt.Errorf(wrapStation, stationID, ErrNotSent)
+	}
+
+	return r.queue(ctx, current, call, taken)
+}
+
+// queue puts call in the outbox of current, and saves that it was taken.
+func (r *Runner) queue(
+	ctx context.Context,
+	current ocppcore.Session,
+	call engine.Message,
+	taken ocppcore.MessageKey,
+) error {
+	current, err := r.config.Engine().Send(ctx, r.expire(ctx, current), call)
 	if err != nil {
 		return fmt.Errorf(wrapSession, err)
 	}
@@ -238,7 +246,7 @@ func (r *Runner) enqueue(
 	err = r.saveAndFlush(ctx, connectionOf(current), current, taken)
 	if err != nil {
 		// The caller gets the error, so the CALL must not go out later.
-		return errors.Join(err, r.unqueue(ctx, stationID, call.ID))
+		return errors.Join(err, r.unqueue(ctx, current.Identity, call.ID))
 	}
 
 	r.wakeLater(ctx, current)

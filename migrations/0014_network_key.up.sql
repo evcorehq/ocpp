@@ -19,7 +19,11 @@ ALTER TABLE station_session
 -- of the event stay readable. So the hash gives the idTag of a deleted station
 -- back, which docs/adr/0033 rules out.
 UPDATE event SET source = NULL
-WHERE identity_key LIKE 'deleted-%' AND source IS NOT NULL;
+FROM station
+WHERE station.operator_id = event.operator_id
+    AND station.identity_key = event.identity_key
+    AND station.deleted_at IS NOT NULL
+    AND event.source IS NOT NULL;
 
 -- The history of a station is read in the order of its event ids.
 DROP INDEX event_identity;

@@ -28,8 +28,14 @@ func TestUp_ForgetsTheSourceOfDeletedStations(t *testing.T) {
 	execute(ctx, t, database, `
 		INSERT INTO event (operator_id, identity_key, subprotocol, source,
 			payload)
-		VALUES ('o', 'deleted-abc', 'ocpp1.6', 'gone', ''),
-			('o', 'cs001', 'ocpp1.6', 'kept', '')`)
+		SELECT operator_id, identity, 'ocpp1.6', source, ''
+		FROM operator, (VALUES ('deleted-abc', 'gone'), ('deleted-1', 'kept'))
+			AS station (identity, source)`)
+	execute(ctx, t, database, `
+		INSERT INTO station (operator_id, identity_key, identity, deleted_at)
+		SELECT operator_id, lower(identity), identity, deleted_at
+		FROM operator, (VALUES ('deleted-abc', now()), ('deleted-1', NULL))
+			AS station (identity, deleted_at)`)
 
 	err = Up(ctx, database)
 	if err != nil {

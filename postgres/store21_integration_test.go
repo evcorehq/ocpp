@@ -144,7 +144,10 @@ func fill21(t *testing.T, target store.Store) {
 				fmt.Sprintf(variable21, "SecurityCtrlr", "Identity", value),
 				fmt.Sprintf(variable21, "Clock", "TimeSource", value),
 				fmt.Sprintf(variable21, "CLOCK", "TimeSource", value+"x"),
-				fmt.Sprintf(variable21, "Null", "Value", `a\u0000b`),
+				strings.ReplaceAll(
+					fmt.Sprintf(variable21, "Null", "Value", "a_b"),
+					"_", `\u0000`,
+				),
 			}, ","))
 		check(t, target.SaveReport(
 			ctx, station.Identity(), request.ReportData(),
