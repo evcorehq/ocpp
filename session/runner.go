@@ -558,6 +558,12 @@ func (r *Runner) saveAndFlush(
 	return r.saveWithout(ctx, conn, current, nil, taken...)
 }
 
+// notSavedError is the error of saveAndFlush when no frame went out, because
+// the session could not be saved.
+type notSavedError struct{ error }
+
+func (n notSavedError) Unwrap() error { return n.error }
+
 // saveWithout is saveAndFlush for a session that lost the unsent CALLs. Once it
 // is saved, they can no longer go out, and their changes end.
 func (r *Runner) saveWithout(
@@ -571,7 +577,7 @@ func (r *Runner) saveWithout(
 
 	current, err := r.save(ctx, current, taken...)
 	if err != nil {
-		return err
+		return notSavedError{err}
 	}
 
 	if slices.ContainsFunc(ready, isCall) {

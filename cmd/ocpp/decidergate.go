@@ -101,15 +101,31 @@ func (g *deciderGate) wait(ctx context.Context) bool {
 		case <-timer.C:
 		}
 
-		rest := g.rest()
+		rest := g.patience()
 		if rest <= noTime {
-			g.stuck.Store(true)
-
 			return false
 		}
 
 		timer.Reset(rest)
 	}
+}
+
+// patience is rest, and marks the gate as stuck when no time is left.
+func (g *deciderGate) patience() time.Duration {
+	rest := g.rest()
+	if rest > noTime {
+		return rest
+	}
+
+	g.stuck.Store(true)
+
+	// An answer that came just now can have ended stuck before it began.
+	rest = g.rest()
+	if rest > noTime {
+		g.stuck.Store(false)
+	}
+
+	return rest
 }
 
 // noTime is a wait that is over.

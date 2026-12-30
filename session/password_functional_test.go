@@ -125,26 +125,48 @@ func TestCall_PasswordSent(t *testing.T) {
 	fix.wantChanges(t, oneChange)
 }
 
-// The station may also have the password of a CALL that another core expired
-// while the first one still sent it.
-func TestCall_PasswordExpired(t *testing.T) {
+// The station may also have the password of a CALL that another core expired,
+// or whose connection it replaced, while the first core still sent it.
+func TestCall_PasswordSentLate(t *testing.T) {
 	t.Parallel()
 
-	fix := newFixture16(t)
-	fix.sent.after = func() error {
-		current, err := fix.store.Load(t.Context(), station)
-		if err != nil {
-			return err //nolint:wrapcheck // the test shows it
-		}
+	for name, change := range map[string]func(*testing.T, fixture) error{
+		"expired": func(t *testing.T, fix fixture) error {
+			t.Helper()
 
-		current, _ = current.Expire(time.Now().Add(time.Hour))
+			current, err := fix.store.Load(t.Context(), station)
+			if err != nil {
+				return err //nolint:wrapcheck // the test shows it
+			}
 
-		_, err = fix.store.Save(t.Context(), current)
+			current, _ = current.Expire(time.Now().Add(time.Hour))
+			_, err = fix.store.Save(t.Context(), current)
 
-		return errors.Join(err, errBroken)
+			return err
+		},
+		"replaced": func(t *testing.T, fix fixture) error {
+			t.Helper()
+
+			config := noConfig()
+			config.Engine = func() *engine.Engine { return fix.rules }
+			config.Store, config.Sender = fix.store, fix.sent
+
+			return session.New(config).Open(
+				t.Context(), connection("conn-2", engine.OCPP16),
+			)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fix := newFixture16(t)
+			fix.sent.after = func() error {
+				return errors.Join(change(t, fix), errBroken)
+			}
+
+			wantBroken(t, fix.call(t, keyCall))
+			fix.wantChanges(t, oneChange)
+			fix.sent.want(t, keyCall)
+		})
 	}
-
-	wantBroken(t, fix.call(t, keyCall))
-	fix.wantChanges(t, oneChange)
-	fix.sent.want(t, keyCall)
 }
