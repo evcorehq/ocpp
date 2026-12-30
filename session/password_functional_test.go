@@ -4,11 +4,12 @@ package session_test
 
 import (
 	"context"
-	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/evcorehq/ocpp/session"
+	"github.com/evcorehq/ocppcore"
 	"github.com/evcorehq/ocppcore/engine"
 )
 
@@ -130,38 +131,17 @@ func TestCall_PasswordSent(t *testing.T) {
 func TestCall_PasswordSentLate(t *testing.T) {
 	t.Parallel()
 
-	for name, change := range map[string]func(*testing.T, fixture) error{
-		"expired": func(t *testing.T, fix fixture) error {
-			t.Helper()
-
-			current, err := fix.store.Load(t.Context(), station)
-			if err != nil {
-				return err //nolint:wrapcheck // the test shows it
-			}
-
-			current, _ = current.Expire(time.Now().Add(time.Hour))
-			_, err = fix.store.Save(t.Context(), current)
-
-			return err
-		},
-		"replaced": func(t *testing.T, fix fixture) error {
-			t.Helper()
-
-			config := noConfig()
-			config.Engine = func() *engine.Engine { return fix.rules }
-			config.Store, config.Sender = fix.store, fix.sent
-
-			return session.New(config).Open(
-				t.Context(), connection("conn-2", engine.OCPP16),
-			)
-		},
+	for name, change := range map[string]func(fixture, *testing.T){
+		"expired": fixture.expire, "replaced": fixture.replace,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			fix := newFixture16(t)
 			fix.sent.after = func() error {
-				return errors.Join(change(t, fix), errBroken)
+				change(fix, t)
+
+				return errBroken
 			}
 
 			wantBroken(t, fix.call(t, keyCall))
@@ -169,4 +149,76 @@ func TestCall_PasswordSentLate(t *testing.T) {
 			fix.sent.want(t, keyCall)
 		})
 	}
+}
+
+// expire ends the CALL in flight, as another core does after its timeout.
+func (fix fixture) expire(t *testing.T) {
+	t.Helper()
+
+	current, err := fix.store.Load(t.Context(), station)
+	if err != nil {
+		t.Errorf("Load: %v", err)
+	}
+
+	current, _ = current.Expire(time.Now().Add(time.Hour))
+
+	_, err = fix.store.Save(t.Context(), current)
+	if err != nil {
+		t.Errorf("Save: %v", err)
+	}
+}
+
+// replace opens a new connection of the station on another core.
+func (fix fixture) replace(t *testing.T) {
+	t.Helper()
+
+	err := fix.otherCore().Open(
+		t.Context(), connection("conn-2", engine.OCPP16),
+	)
+	if err != nil {
+		t.Errorf(openFailed, err)
+	}
+}
+
+// Two cores can take the same CALL, when the first one lost its place in the
+// queue. The one that saves it later leaves the change to the other.
+func TestCall_PasswordSavedByOther(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture16(t)
+	fix.store.before = func() {
+		current, err := fix.store.Load(t.Context(), station)
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+
+		_, err = fix.store.MemoryStore.Save(
+			t.Context(), current, ocppcore.MessageKey{
+				Identity: current.Identity, ConnectionId: current.ConnectionId,
+				Sender: ocppcore.CSMSToStation, MessageId: "key-1",
+			},
+		)
+		if err != nil {
+			t.Fatalf("Save: %v", err)
+		}
+	}
+
+	// The error comes back over the queue, as text.
+	err := fix.call(t, keyCall)
+	if err == nil ||
+		!strings.Contains(err.Error(), ocppcore.ErrDuplicateMessageId.Error()) {
+		t.Errorf(wantFault, err, ocppcore.ErrDuplicateMessageId)
+	}
+
+	fix.wantChanges(t, oneChange)
+	fix.sent.want(t)
+}
+
+// otherCore returns the Runner of another core with the same stores.
+func (fix fixture) otherCore() *session.Runner {
+	config := noConfig()
+	config.Engine = func() *engine.Engine { return fix.rules }
+	config.Store, config.Sender = fix.store, fix.sent
+
+	return session.New(config)
 }
