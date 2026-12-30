@@ -4,6 +4,7 @@ package session_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -36,6 +37,8 @@ const (
 	unlockCall   = `[2,"unlock-1","UnlockConnector",{"connectorId":1}]`
 	unlockResult = `[3,"unlock-1",{"status":"Unlocked"}]`
 	clearID      = "clear-1"
+	bootCall     = `[2,"b","BootNotification",{"reason":"PowerUp",` +
+		`"chargingStation":{"model":"M","vendorName":"V"}}]`
 )
 
 var (
@@ -110,9 +113,11 @@ const (
 	openFailed = "Open: %v"
 	// defaultTimeout leaves the timeout of a CALL to the Runner.
 	defaultTimeout = 0
+	wantFault      = "error = %v, want %v"
 	allSaves       = -1
 	noSaves        = 0
 	// twice is how often a test does what must work once.
+	once  = 1
 	twice = 2
 )
 
@@ -300,21 +305,22 @@ func wantError(t *testing.T, got, want error) {
 	t.Helper()
 
 	if !errors.Is(got, want) {
-		t.Errorf("error = %v, want %v", got, want)
+		t.Errorf(wantFault, got, want)
 	}
 }
 
-// OCPP-J section 4.1.1: the CSMS answers each CALL of the station. The time of
-// receipt is the one of the frame.
+// OCPP-J section 4.1.1: the CSMS answers each CALL of the station.
 func TestFrame_AnswersCall(t *testing.T) {
 	t.Parallel()
 
 	fix := newFixture16(t)
 	fix.frame(t, heartbeat)
-	fix.sent.want(t, answered+`"2013-02-01T20:53:32Z"}]`)
+	fix.sent.want(t, answered)
 }
 
-// The queue delivers a frame at least once. A repeat gets no second answer.
+// The queue delivers a frame at least once. A repeat gets no second answer in
+// OCPP 1.6, where a station needs a new message ID for each CALL (OCPP-J 1.6
+// section 4.1.4).
 func TestFrame_RepeatedCall(t *testing.T) {
 	t.Parallel()
 
@@ -322,6 +328,21 @@ func TestFrame_RepeatedCall(t *testing.T) {
 	fix.frame(t, heartbeat)
 	fix.frame(t, heartbeat)
 	fix.sent.want(t, answered)
+}
+
+// A station of OCPP 2.1 may send a CALL again with the same message ID (Part 4,
+// section 4.1.4), and then waits for its answer again.
+func TestFrame_RetriedCall(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t, engine.OCPP21, noConfig())
+	fix.frame(t, bootCall)
+	fix.frame(t, bootCall)
+
+	got := fix.sent.all()
+	if len(got) != twice || len(slices.Compact(got)) != once {
+		t.Errorf("sent %q, want the same answer twice", got)
+	}
 }
 
 // A frame shows that its connection is open, also when the store lost the
@@ -340,21 +361,103 @@ func TestFrame_WithoutSession(t *testing.T) {
 	fix.sent.want(t, answered)
 }
 
-// A late frame of a connection that a newer one replaced has no effect.
-func TestFrame_OfReplacedConnection(t *testing.T) {
+// The caller gives only frames of the open connection. So a frame ends the
+// session of another connection, that a late Open left: else no frame of the
+// station would ever be handled.
+func TestFrame_ReplacesSession(t *testing.T) {
 	t.Parallel()
 
 	fix := newFixture16(t)
+	fix.frame(t, heartbeat)
 
-	err := fix.runner.Open(
-		t.Context(), connection(newerConn, engine.OCPP16),
+	results := fix.callAsync(t.Context(), t, clearCall)
+	fix.sent.want(t, answered, clearCall)
+
+	fix.conn = connection(newerConn, engine.OCPP16)
+	fix.frame(t, heartbeat)
+	fix.sent.want(t, answered, clearCall, answered)
+	wantError(t, (<-results).err, session.ErrNoAnswer)
+
+	// The message IDs of the replaced connection are gone.
+	seen, err := fix.store.Seen(t.Context(), ocppcore.MessageKey{
+		Identity: station, ConnectionId: firstConn,
+		Sender: ocppcore.StationToCSMS, MessageId: "19223201",
+	})
+	if err != nil || seen {
+		t.Errorf("Seen = %t, %v, want false", seen, err)
+	}
+}
+
+// An answer that breaks the frame format ends its CALL, and the next one goes
+// out.
+func TestFrame_InvalidAnswer(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture16(t)
+	first := fix.callAsync(t.Context(), t, clearCall)
+	fix.sent.want(t, clearCall)
+
+	second := fix.callAsync(t.Context(), t, unlockCall)
+	fix.wantQueued(t)
+
+	const unknown, invalid = `[3,"other"]`, `[3,"clear-1"]`
+
+	wantError(t, fix.take(t, unknown), session.ErrHandled)
+	fix.sent.want(t, clearCall)
+	wantError(t, fix.take(t, invalid), session.ErrHandled)
+	wantError(t, (<-first).err, session.ErrInvalidAnswer)
+	fix.sent.want(t, clearCall, unlockCall)
+	fix.frame(t, unlockResult)
+	wantAnswer(t, second, unlockResult)
+}
+
+// While a Charge Point is Pending, the CSMS starts no transaction (OCPP 1.6
+// section 4.2), also when the CALL waited in the outbox before.
+func TestFrame_BootDropsQueuedCall(t *testing.T) {
+	t.Parallel()
+
+	const (
+		boot = `[2,"b","BootNotification",` +
+			`{"chargePointVendor":"V","chargePointModel":"M"}]`
+		start = `[2,"s","RemoteStartTransaction",{"idTag":"TAG1"}]`
 	)
-	if err != nil {
-		t.Fatalf(openFailed, err)
+
+	fix := newFixture16(t)
+	first := fix.callAsync(t.Context(), t, clearCall)
+	fix.sent.want(t, clearCall)
+
+	queued := fix.callAsync(t.Context(), t, start)
+	fix.wantQueued(t)
+	fix.frame(t, boot)
+	wantError(t, (<-queued).err, engine.ErrNotAccepted)
+	fix.frame(t, clearResult)
+	wantAnswer(t, first, clearResult)
+	fix.sent.want(t, clearCall, `[3,"b",`)
+}
+
+// The caller of Frame closes the connection of a station with a wrong serial
+// number (OCPP 2.0.1 and 2.1, B01.FR.12). When it cannot, the frame comes
+// again and must give the same fault.
+func TestFrame_WrongSerialNumberAgain(t *testing.T) {
+	t.Parallel()
+
+	config := noConfig()
+	config.Receive = func(
+		ctx context.Context,
+		_ session.Connection,
+		_ engine.Message,
+		handle func(context.Context) (engine.Step, error),
+	) (engine.Step, error) {
+		step, err := handle(ctx)
+		step.Fault = engine.ErrWrongSerialNumber
+
+		return step, err
 	}
 
-	wantError(t, fix.take(t, heartbeat), session.ErrOffline)
-	fix.sent.want(t)
+	fix := newFixture(t, engine.OCPP21, config)
+	for range twice {
+		wantError(t, fix.take(t, bootCall), engine.ErrWrongSerialNumber)
+	}
 }
 
 // A message with an unknown type is ignored (OCPP-J section 4.1.3), and so is
@@ -520,6 +623,37 @@ func TestOpen_Repeated(t *testing.T) {
 	wantAnswer(t, results, clearResult)
 }
 
+// A newer connection ends the wait of the callers of the older one, and a late
+// Closed of the older one ends nothing.
+func TestOpen_Replaces(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture16(t)
+	older := fix.conn
+	first := fix.callAsync(t.Context(), t, clearCall)
+	fix.sent.want(t, clearCall)
+
+	fix.conn = connection(newerConn, engine.OCPP16)
+
+	err := fix.runner.Open(t.Context(), fix.conn)
+	if err != nil {
+		t.Fatalf(openFailed, err)
+	}
+
+	wantError(t, (<-first).err, session.ErrNoAnswer)
+
+	second := fix.callAsync(t.Context(), t, unlockCall)
+	fix.sent.want(t, clearCall, unlockCall)
+
+	err = fix.runner.Closed(t.Context(), older)
+	if err != nil {
+		t.Fatalf(closedFailed, err)
+	}
+
+	fix.frame(t, unlockResult)
+	wantAnswer(t, second, unlockResult)
+}
+
 // The CSMS sends one CALL at a time (OCPP-J section 4.1.1), and the next one
 // after the answer.
 func TestCall_OneInFlight(t *testing.T) {
@@ -630,6 +764,64 @@ func TestCall_NoAnswer(t *testing.T) {
 	wantAnswer(t, results, unlockResult)
 }
 
+// A CALL that has no turn goes out when the one before it times out, although
+// the station sends nothing. Its caller gave up later.
+func TestCall_AfterTimeout(t *testing.T) {
+	t.Parallel()
+
+	config := noConfig()
+	config.Timeout = time.Second
+
+	fix := newFixture(t, engine.OCPP16, config)
+
+	// The caller stops waiting, and the CALL stays on the wire.
+	ctx, cancel := context.WithTimeout(t.Context(), shortWait)
+	defer cancel()
+
+	first := fix.callAsync(ctx, t, clearCall)
+	fix.sent.want(t, clearCall)
+	wantError(t, (<-first).err, context.DeadlineExceeded)
+
+	second := fix.callAsync(t.Context(), t, unlockCall)
+	fix.wantQueued(t)
+	fix.sent.want(t, clearCall, unlockCall)
+	fix.frame(t, unlockResult)
+	wantAnswer(t, second, unlockResult)
+}
+
+// The caller of a CALL that never had a turn hears that it did not go out.
+func TestCall_NotSent(t *testing.T) {
+	t.Parallel()
+
+	var guard sync.Mutex
+
+	now := receivedAt
+	config := noConfig()
+	config.Timeout = shortWait
+	config.Now = func() time.Time {
+		guard.Lock()
+		defer guard.Unlock()
+
+		return now
+	}
+
+	fix := newFixture(t, engine.OCPP16, config)
+
+	// The clock stands still, so the first CALL stays on the wire.
+	first := fix.callAsync(t.Context(), t, clearCall)
+	fix.sent.want(t, clearCall)
+	wantError(t, fix.call(t, unlockCall), session.ErrNotSent)
+	wantError(t, (<-first).err, session.ErrNoAnswer)
+
+	guard.Lock()
+
+	now = now.Add(time.Hour)
+
+	guard.Unlock()
+	fix.frame(t, heartbeat)
+	fix.sent.want(t, clearCall, answered)
+}
+
 // A CALL that times out in the store ends the wait of its caller at once.
 func TestCall_Expired(t *testing.T) {
 	t.Parallel()
@@ -657,7 +849,13 @@ func TestCall_Expired(t *testing.T) {
 
 	guard.Unlock()
 	fix.frame(t, heartbeat)
-	wantError(t, (<-results).err, session.ErrNoAnswer)
+
+	select {
+	case got := <-results:
+		wantError(t, got.err, session.ErrNoAnswer)
+	case <-time.After(longWait):
+		t.Error("the caller still waits")
+	}
 }
 
 // A CALL that waits in the outbox when its caller gives up never goes out.
@@ -710,12 +908,59 @@ func TestCall_SendFails(t *testing.T) {
 
 	err := fix.call(t, clearCall)
 	if err == nil || !strings.Contains(err.Error(), errBroken.Error()) {
-		t.Errorf("error = %v, want %v", err, errBroken)
+		t.Errorf(wantFault, err, errBroken)
 	}
 }
 
-// closedFailed reports an error of Closed.
-const closedFailed = "Closed: %v"
+// The fault of an earlier CALL ends the wait of a caller. Its own CALL then
+// never goes out, because the caller may send the command again.
+func TestCall_OtherSendFails(t *testing.T) {
+	t.Parallel()
+
+	const reset = `[2,"reset-1","Reset",{"type":"Hard"}]`
+
+	var guard sync.Mutex
+
+	now := receivedAt
+	later := func(by time.Duration) {
+		guard.Lock()
+		defer guard.Unlock()
+
+		now = now.Add(by)
+	}
+	config := noConfig()
+	config.Now = func() time.Time {
+		guard.Lock()
+		defer guard.Unlock()
+
+		return now
+	}
+
+	fix := newFixture(t, engine.OCPP16, config)
+	fix.callAsync(t.Context(), t, clearCall)
+	fix.sent.want(t, clearCall)
+	fix.callAsync(t.Context(), t, unlockCall)
+	fix.wantQueued(t)
+
+	later(ocppcore.ResponseTimeout)
+	fix.sent.fail(errBroken)
+
+	err := fix.call(t, reset)
+	if err == nil || !strings.Contains(err.Error(), errBroken.Error()) {
+		t.Errorf(wantFault, err, errBroken)
+	}
+
+	later(ocppcore.ResponseTimeout)
+	fix.sent.fail(nil)
+	fix.frame(t, heartbeat)
+	fix.sent.want(t, clearCall, answered)
+}
+
+// closedFailed and workFailed report an error of Closed and Work.
+const (
+	closedFailed = "Closed: %v"
+	workFailed   = "Work: %v"
+)
 
 // firstWork is the place of the first work that was posted.
 const firstWork = 0
@@ -801,7 +1046,7 @@ func TestCall_AcrossInstances(t *testing.T) {
 	// The queue can deliver the work twice. The CALL goes out once.
 	err := worker.runner.Work(t.Context(), station, link.posted[firstWork])
 	if err != nil {
-		t.Errorf("Work: %v", err)
+		t.Errorf(workFailed, err)
 	}
 
 	worker.frame(t, clearResult)
@@ -816,6 +1061,61 @@ func TestCall_AcrossInstances(t *testing.T) {
 	wantError(t, fix.call(t, unlockCall), session.ErrOffline)
 }
 
+// late returns work, a posted clearCall, with frame in its place, as if its
+// caller had given up.
+func late(t *testing.T, work []byte, frame string) []byte {
+	t.Helper()
+
+	var fields map[string]any
+
+	err := json.Unmarshal(work, &fields)
+	if err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+
+	fields["until"] = "2013-02-01T20:53:32Z"
+	fields["frame"] = []byte(frame)
+
+	changed, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+
+	return changed
+}
+
+// The queue can deliver the work of a CALL after its deadline. A CALL that went
+// out before keeps its caller, and a new one does not go out.
+func TestWork_AfterDeadline(t *testing.T) {
+	t.Parallel()
+
+	for frame, want := range map[string]error{
+		clearCall: nil, unlockCall: session.ErrNotSent,
+	} {
+		worker, callers, link := newShared(t)
+		fix := worker
+		fix.runner = callers
+
+		results := fix.callAsync(t.Context(), t, clearCall)
+		worker.sent.want(t, clearCall)
+
+		err := worker.runner.Work(
+			t.Context(), station, late(t, link.posted[firstWork], frame),
+		)
+		if err != nil {
+			t.Errorf(workFailed, err)
+		}
+
+		worker.frame(t, clearResult)
+
+		if got := <-results; !errors.Is(got.err, want) {
+			t.Errorf("%s: error = %v, want %v", frame, got.err, want)
+		}
+
+		worker.sent.want(t, clearCall)
+	}
+}
+
 // A CALL whose caller has given up never goes out, however long its work
 // waited in the queue. Work that nobody can read is dropped.
 func TestWork_TooLate(t *testing.T) {
@@ -826,7 +1126,7 @@ func TestWork_TooLate(t *testing.T) {
 	err := fix.runner.Work(t.Context(), station,
 		[]byte(`{"until":"2013-02-01T20:53:32Z","subprotocol":"ocpp1.6"}`))
 	if err != nil {
-		t.Errorf("Work: %v", err)
+		t.Errorf(workFailed, err)
 	}
 
 	wantError(t, fix.runner.Work(t.Context(), station, []byte("{")),

@@ -68,8 +68,7 @@ func anonymize(
 
 	for _, step := range []func(context.Context) error{
 		work.boot, work.statuses, work.connectorValues,
-		work.transactions, work.transactionValues, work.transactionEvents,
-		work.events,
+		work.transactions, work.transactionValues, work.events,
 	} {
 		err := step(ctx)
 		if err != nil {
@@ -211,6 +210,11 @@ func (a anonymizer) transactionBatch(
 			return err
 		}
 
+		err = a.transactionEvents(ctx, row.Position)
+		if err != nil {
+			return err
+		}
+
 		next.AfterSubprotocol = row.Subprotocol
 		next.AfterID = row.TransactionID
 	}
@@ -235,10 +239,8 @@ func (a anonymizer) transaction(
 
 	err := a.queries.SetTransactionMessages(
 		ctx, gen.SetTransactionMessagesParams{
-			OperatorID:   a.queries.operatorID,
 			StartRequest: row.StartRequest, StartResponse: row.StartResponse,
-			StopRequest: row.StopRequest, IdentityKey: a.station,
-			Subprotocol: row.Subprotocol, TransactionID: row.TransactionID,
+			StopRequest: row.StopRequest, Position: row.Position,
 		},
 	)
 	if err != nil {
@@ -281,12 +283,15 @@ func (a anonymizer) transactionValues(ctx context.Context) error {
 	return nil
 }
 
-// transactionEvents cleans the Updated events of OCPP 2.0.1 and 2.1.
-func (a anonymizer) transactionEvents(ctx context.Context) error {
+// transactionEvents cleans the Updated events of OCPP 2.0.1 and 2.1 of the
+// transaction at position.
+func (a anonymizer) transactionEvents(
+	ctx context.Context,
+	position int64,
+) error {
 	next := gen.ListTransactionEventsParams{
-		OperatorID:  a.queries.operatorID,
-		IdentityKey: a.station, AfterPosition: newestTransaction,
-		AfterSeqNo: beforeFirstSeqNo, MaxCount: anonymizeBatch,
+		TransactionPosition: position, AfterSeqNo: beforeFirstSeqNo,
+		MaxCount: anonymizeBatch,
 	}
 
 	for {
@@ -321,14 +326,13 @@ func (a anonymizer) transactionEventBatch(
 
 		err = a.queries.SetTransactionEvent(ctx, gen.SetTransactionEventParams{
 			Request:             request,
-			TransactionPosition: row.TransactionPosition,
+			TransactionPosition: next.TransactionPosition,
 			SeqNo:               row.SeqNo,
 		})
 		if err != nil {
 			return fmt.Errorf("set transaction event: %w", err)
 		}
 
-		next.AfterPosition = row.TransactionPosition
 		next.AfterSeqNo = row.SeqNo
 	}
 

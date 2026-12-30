@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/evcorehq/ocppcore"
@@ -33,7 +34,9 @@ type Command struct {
 // no open connection with the OCPP version of the CALL, or later when the
 // connection closes before the CALL went out. The error wraps [ErrNoAnswer]
 // when no answer comes within the timeout, or when the connection closes after
-// the CALL went out. It wraps the error of ctx when ctx ends first.
+// the CALL went out. It wraps [ErrNotSent] when the CALL still waits in the
+// outbox after the timeout, and [ErrInvalidAnswer] when the answer is no valid
+// OCPP-J message. It wraps the [context.Cause] of ctx when ctx ends first.
 //
 // After the timeout, and when ctx ends, the Runner takes back a CALL that still
 // waits in the outbox, so the station does not act on a command that nobody
@@ -64,12 +67,49 @@ func (r *Runner) Call(
 	case body := <-replies:
 		return r.answer(command, body)
 	case <-timer.C:
-		err = fmt.Errorf("session: %s: %w", command.Call.Action, ErrNoAnswer)
+		return r.giveUp(ctx, command, address, replies)
 	case <-ctx.Done():
-		err = fmt.Errorf(wrapSession, ctx.Err())
+		return engine.Message{}, errors.Join(
+			fmt.Errorf(wrapSession, context.Cause(ctx)),
+			r.takeBack(ctx, command, nobody),
+		)
+	}
+}
+
+// nobody is the address of a caller that no longer waits.
+const nobody = ""
+
+// giveUp takes the CALL back after the timeout, and waits for a reply that
+// tells whether it went out.
+func (r *Runner) giveUp(
+	ctx context.Context,
+	command Command,
+	address string,
+	replies <-chan []byte,
+) (engine.Message, error) {
+	late := noAnswer(command.Call.Action)
+
+	err := r.takeBack(ctx, command, address)
+	if err != nil {
+		return engine.Message{}, errors.Join(late, err)
 	}
 
-	return engine.Message{}, errors.Join(err, r.takeBack(ctx, command))
+	timer := time.NewTimer(cancelTimeout)
+	defer timer.Stop()
+
+	select {
+	case body := <-replies:
+		return r.answer(command, body)
+	case <-timer.C:
+	case <-ctx.Done():
+	}
+
+	return engine.Message{}, late
+}
+
+// noAnswer returns the ErrNoAnswer of a CALL with the Action.
+func noAnswer(action string) error {
+	return fmt.Errorf(wrapSession, fmt.Errorf("%s: %w", action, ErrNoAnswer))
 }
 
 // answer returns what the reply body says about command.
@@ -94,21 +134,25 @@ func (r *Runner) answer(command Command, body []byte) (engine.Message, error) {
 	return message, nil
 }
 
-// takeBack asks for the end of a CALL that nobody waits for. It works also
-// after ctx has ended.
-func (r *Runner) takeBack(ctx context.Context, command Command) error {
+// takeBack asks for the end of a CALL whose caller stops waiting, with a reply
+// to address. It works also after ctx has ended.
+func (r *Runner) takeBack(
+	ctx context.Context,
+	command Command,
+	address string,
+) error {
 	ctx, stop := context.WithTimeout(
 		context.WithoutCancel(ctx), cancelTimeout,
 	)
 	defer stop()
 
 	return r.post(ctx, command.StationID, work{
-		Until: time.Time{}, Subprotocol: "", Caller: "",
+		Until: time.Time{}, Subprotocol: "", Caller: address,
 		Cancel: command.Call.ID, Frame: nil,
 	})
 }
 
-// Work does what [Runner.Call] of any instance posted for the station with
+// Work does what a Runner of any instance posted for the station with
 // [Exchange.Post]. The same work twice has one effect.
 //
 // A fault of the CALL goes to its caller, and not into the error. After an
@@ -128,12 +172,8 @@ func (r *Runner) Work(
 	release := r.stations.hold(stationID)
 	defer release()
 
-	if task.Cancel != "" {
-		return r.cancel(ctx, stationID, task.Cancel)
-	}
-
-	if r.config.Now().After(task.Until) {
-		return nil
+	if task.Frame == nil {
+		return r.wake(ctx, stationID, task)
 	}
 
 	err = r.enqueue(ctx, stationID, task)
@@ -184,41 +224,117 @@ func (r *Runner) enqueue(
 		return nil
 	}
 
-	current, err = r.config.Engine().Send(ctx, r.expire(ctx, current), call)
+	if r.config.Now().After(task.Until) {
+		return fmt.Errorf(wrapStation, stationID, ErrNotSent)
+	}
+
+	return r.queue(ctx, current, call, taken)
+}
+
+// queue puts call in the outbox of current, and saves that it was taken.
+func (r *Runner) queue(
+	ctx context.Context,
+	current ocppcore.Session,
+	call engine.Message,
+	taken ocppcore.MessageKey,
+) error {
+	current, err := r.config.Engine().Send(ctx, r.expire(ctx, current), call)
 	if err != nil {
 		return fmt.Errorf(wrapSession, err)
 	}
 
-	return r.saveAndFlush(ctx, connectionOf(current), current, taken)
+	err = r.saveAndFlush(ctx, connectionOf(current), current, taken)
+	if err != nil {
+		// The caller gets the error, so the CALL must not go out later.
+		return errors.Join(err, r.unqueue(ctx, current.Identity, call.ID))
+	}
+
+	r.wakeLater(ctx, current)
+
+	return nil
 }
 
-// cancel takes a CALL that nobody waits for out of the outbox. It changes
-// nothing when the CALL is on the wire already, or when the station has gone.
-func (r *Runner) cancel(
+// unqueue takes a CALL out of the outbox, if it is there.
+func (r *Runner) unqueue(
 	ctx context.Context,
 	stationID, messageID string,
 ) error {
 	current, err := r.load(ctx, stationID)
+	if err != nil {
+		return err
+	}
+
+	current, err = current.Cancel(messageID)
+	if err != nil {
+		return nil //nolint:nilerr // The CALL is not in the outbox.
+	}
+
+	_, err = r.save(ctx, current)
+
+	return err
+}
+
+// wake ends the CALLs that timed out, and sends the CALL that waits behind
+// them. It takes the CALL that task names out of the outbox, and tells its
+// caller whether it went out.
+//
+// A CALL on the wire stays until its answer or its deadline, also when its
+// caller has gone: only then may the next one go out (OCPP-J section 4.1.1).
+func (r *Runner) wake(
+	ctx context.Context,
+	stationID string,
+	task work,
+) error {
+	current, err := r.load(ctx, stationID)
 	if errors.Is(err, ErrOffline) {
-		return nil
+		return r.reply(ctx, task.Caller, failed(err))
 	}
 
 	if err != nil {
 		return err
 	}
 
-	current, err = current.Cancel(messageID)
-	if errors.Is(err, ocppcore.ErrNoPendingCall) {
-		return nil
-	}
+	outcome := ErrNotSent
 
+	current, err = r.expire(ctx, current).Cancel(task.Cancel)
 	if err != nil {
-		return fmt.Errorf(wrapSession, err)
+		outcome = ErrNoAnswer
 	}
 
-	_, err = r.save(ctx, current)
+	err = r.reply(ctx, task.Caller, failed(
+		fmt.Errorf(wrapStation, stationID, outcome),
+	))
+	if err != nil {
+		return err
+	}
 
-	return err
+	return r.saveAndFlush(ctx, connectionOf(current), current)
+}
+
+// wakeLater wakes the session when the CALL in flight times out, if another
+// CALL waits behind it. A timer of an instance that stops is lost: then the
+// CALL waits for the next message of the station or the next command.
+func (r *Runner) wakeLater(ctx context.Context, current ocppcore.Session) {
+	if current.ToStation.IsZero() ||
+		!slices.ContainsFunc(current.Outbox, isCall) {
+		return
+	}
+
+	time.AfterFunc(
+		current.ToStation.Deadline.Sub(r.config.Now()),
+		func() {
+			ctx, stop := context.WithTimeout(
+				context.WithoutCancel(ctx), cancelTimeout,
+			)
+			defer stop()
+
+			// After an error, the next event of the station does the work.
+			_ = r.post(ctx, current.Identity, work{
+				Until: time.Time{}, Subprotocol: "", Caller: nobody,
+				Cancel: "", Frame: nil,
+			})
+		},
+	)
 }
 
 // load returns the session of the station, or ErrOffline.

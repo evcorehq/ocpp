@@ -66,9 +66,12 @@ SELECT
     $1,
     lower($2::text),
     $3,
-    item ->> 'key',
-    item -> 'report'
-FROM json_array_elements($4::json) AS item
+    variable.key,
+    variable.report
+FROM ROWS FROM (
+    json_array_elements_text($4::json),
+    json_array_elements($5::json)
+) AS variable (key, report)
 ON CONFLICT (operator_id, identity_key, subprotocol, variable_key) DO UPDATE
 SET report = excluded.report
 WHERE kept.report::text IS DISTINCT FROM excluded.report::text
@@ -78,17 +81,21 @@ type PutVariablesParams struct {
 	OperatorID  string
 	Identity    string
 	Subprotocol string
-	Variables   json.RawMessage
+	Keys        json.RawMessage
+	Reports     json.RawMessage
 }
 
-// PutVariables takes a JSON list of {"key": "...", "report": {...}} with each
-// key once, because one report of a station can hold hundreds of variables.
+// PutVariables takes a JSON list of keys, each one once, and a JSON list with
+// their reports, because one report of a station can hold hundreds of variables.
+// The lists are apart because the text of a key would decode a report beside it,
+// and PostgreSQL has no text with U+0000, which a value can hold.
 func (q *Queries) PutVariables(ctx context.Context, arg PutVariablesParams) error {
 	_, err := q.db.ExecContext(ctx, putVariables,
 		arg.OperatorID,
 		arg.Identity,
 		arg.Subprotocol,
-		arg.Variables,
+		arg.Keys,
+		arg.Reports,
 	)
 	return err
 }

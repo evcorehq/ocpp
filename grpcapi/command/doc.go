@@ -19,9 +19,10 @@
 //     or a value that the version of the station cannot express, or names no
 //     station, or the Caller returned [ErrInvalidCall]. Nothing was sent.
 //   - FailedPrecondition: the version of the station does not have the
-//     command, or the Caller returned [ErrNotAccepted]. Nothing was sent.
-//   - Unavailable: the Caller returned [ErrNotConnected]. Nothing was sent, and
-//     nothing is kept for later.
+//     command, or the Caller returned [ErrNotAccepted] or
+//     [ErrAlreadyAccepted]. Nothing was sent.
+//   - Unavailable: the Caller returned [ErrNotConnected] or [ErrNotSent].
+//     Nothing was sent, and nothing is kept for later.
 //   - DeadlineExceeded: the Caller returned [ErrNoAnswer], because the station
 //     did not answer in time or its connection closed first, or ctx ended
 //     before the station answered. The station may have run the command.

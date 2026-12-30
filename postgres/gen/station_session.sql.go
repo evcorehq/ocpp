@@ -50,7 +50,8 @@ func (q *Queries) AddMessageId(ctx context.Context, arg AddMessageIdParams) (int
 const addSession = `-- name: AddSession :one
 INSERT INTO station_session (
     identity_key, identity, connection_id, subprotocol, connected_at,
-    call_timeout_ms, to_station, from_station, outbox, operator_id, revision
+    call_timeout_ms, to_station, from_station, outbox, sent, operator_id,
+    revision
 )
 VALUES (
     lower($1::text),
@@ -63,6 +64,7 @@ VALUES (
     $7,
     $8,
     $9,
+    $10,
     nextval('station_session_revision_seq')
 )
 ON CONFLICT (operator_id, identity_key) DO NOTHING
@@ -78,6 +80,7 @@ type AddSessionParams struct {
 	ToStation     json.RawMessage
 	FromStation   json.RawMessage
 	Outbox        json.RawMessage
+	Sent          json.RawMessage
 	OperatorID    string
 }
 
@@ -91,6 +94,7 @@ func (q *Queries) AddSession(ctx context.Context, arg AddSessionParams) (int64, 
 		arg.ToStation,
 		arg.FromStation,
 		arg.Outbox,
+		arg.Sent,
 		arg.OperatorID,
 	)
 	var revision int64
@@ -140,7 +144,7 @@ func (q *Queries) DeleteSession(ctx context.Context, arg DeleteSessionParams) (i
 const getSession = `-- name: GetSession :one
 SELECT
     identity, connection_id, subprotocol, connected_at, call_timeout_ms,
-    to_station, from_station, outbox, revision
+    to_station, from_station, outbox, sent, revision
 FROM station_session
 WHERE operator_id = $1
     AND identity_key = lower($2::text)
@@ -160,6 +164,7 @@ type GetSessionRow struct {
 	ToStation     json.RawMessage
 	FromStation   json.RawMessage
 	Outbox        json.RawMessage
+	Sent          json.RawMessage
 	Revision      int64
 }
 
@@ -175,6 +180,7 @@ func (q *Queries) GetSession(ctx context.Context, arg GetSessionParams) (GetSess
 		&i.ToStation,
 		&i.FromStation,
 		&i.Outbox,
+		&i.Sent,
 		&i.Revision,
 	)
 	return i, err
@@ -223,10 +229,11 @@ SET identity = $1,
     to_station = $6,
     from_station = $7,
     outbox = $8,
+    sent = $9,
     revision = nextval('station_session_revision_seq')
-WHERE operator_id = $9
+WHERE operator_id = $10
     AND identity_key = lower($1::text)
-    AND revision = $10
+    AND revision = $11
 RETURNING revision
 `
 
@@ -239,6 +246,7 @@ type ReplaceSessionParams struct {
 	ToStation     json.RawMessage
 	FromStation   json.RawMessage
 	Outbox        json.RawMessage
+	Sent          json.RawMessage
 	OperatorID    string
 	Revision      int64
 }
@@ -253,6 +261,7 @@ func (q *Queries) ReplaceSession(ctx context.Context, arg ReplaceSessionParams) 
 		arg.ToStation,
 		arg.FromStation,
 		arg.Outbox,
+		arg.Sent,
 		arg.OperatorID,
 		arg.Revision,
 	)

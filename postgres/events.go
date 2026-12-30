@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/evcorehq/ocpp/grpcapi/events"
 	"github.com/evcorehq/ocpp/postgres/gen"
@@ -284,13 +285,19 @@ type messageKey struct{}
 // the log already is then not added again. One with another content is, such as
 // a StartTransaction that gets a second transaction id, because the station can
 // have the second answer.
+//
+// The log keeps a message ID that holds the character U+0000 in hexadecimal
+// digits, because PostgreSQL text refuses the character.
 func WithMessage(
 	ctx context.Context,
 	connectionID, messageID string,
 ) context.Context {
-	return context.WithValue(
-		ctx, messageKey{}, connectionID+" "+messageID,
-	)
+	source := connectionID + " " + messageID
+	if strings.Contains(messageID, "\x00") {
+		source = fmt.Sprintf("%s/%x", connectionID, messageID)
+	}
+
+	return context.WithValue(ctx, messageKey{}, source)
 }
 
 // addEvent adds an event to the outbox. With the message of [WithMessage], it

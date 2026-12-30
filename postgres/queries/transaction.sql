@@ -30,9 +30,11 @@ WHERE operator_id = sqlc.arg(operator_id)
 ORDER BY length(transaction_id) DESC, transaction_id COLLATE "C" DESC
 LIMIT sqlc.arg(max_count);
 
--- A transaction starts once, so only the stop can change.
+-- A transaction starts once, so only the stop can change. A JSON null leaves the
+-- stop that is stored: a late save of a core that lost the station does not open
+-- the transaction again.
 -- name: PutTransaction :exec
-INSERT INTO transaction (
+INSERT INTO transaction AS kept (
     operator_id, identity_key, identity, subprotocol, transaction_id,
     start_request, start_response, stop_request
 )
@@ -49,7 +51,10 @@ VALUES (
 ON CONFLICT (
     operator_id, identity_key, subprotocol, lower(transaction_id)
 ) DO UPDATE
-SET stop_request = excluded.stop_request;
+SET stop_request = CASE excluded.stop_request::text
+        WHEN 'null' THEN kept.stop_request
+        ELSE excluded.stop_request
+    END;
 
 -- name: ListTransactionMeterValues :many
 SELECT request

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
 	"github.com/evcorehq/ocppcore/registry"
@@ -42,6 +43,10 @@ func (s *Stations) Station(
 	ctx context.Context,
 	identity string,
 ) (registry.Station, error) {
+	if strings.Contains(identity, nul) {
+		return registry.Station{}, unknownStation(identity)
+	}
+
 	row, err := s.queries().GetStation(ctx, gen.GetStationParams{
 		OperatorID: s.operatorID,
 		Identity:   identity,
@@ -100,6 +105,8 @@ func (s *Stations) Create(
 		ProfileChanges:       row.ProfileChanges,
 		SerialNumber:         row.SerialNumber,
 		OrganizationName:     row.OrganizationName,
+		NetworkKeys:          row.NetworkKeys,
+		ActiveSlot:           row.ActiveSlot,
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: add station: %w", err)
@@ -120,6 +127,10 @@ func (s *Stations) Update(
 	identity string,
 	change func(registry.Station) registry.Station,
 ) error {
+	if strings.Contains(identity, nul) {
+		return unknownStation(identity)
+	}
+
 	return s.inTransaction(ctx, func(queries scopedQueries) error {
 		locked, err := queries.LockStation(ctx, gen.LockStationParams{
 			OperatorID: queries.operatorID,
@@ -159,6 +170,8 @@ func setStation(
 		ProfileChanges:       row.ProfileChanges,
 		SerialNumber:         row.SerialNumber,
 		OrganizationName:     row.OrganizationName,
+		NetworkKeys:          row.NetworkKeys,
+		ActiveSlot:           row.ActiveSlot,
 		Identity:             identity,
 	})
 	if err != nil {
@@ -173,6 +186,10 @@ func setStation(
 // personal data. The connection, the session and the password go. Nothing
 // links the pseudonym to the identity, so this cannot be undone.
 func (s *Stations) Delete(ctx context.Context, identity string) error {
+	if strings.Contains(identity, nul) {
+		return unknownStation(identity)
+	}
+
 	return s.inTransaction(ctx, func(queries scopedQueries) error {
 		pseudonym := newPseudonym()
 
@@ -185,9 +202,7 @@ func (s *Stations) Delete(ctx context.Context, identity string) error {
 		}
 
 		if deleted == noRows {
-			return fmt.Errorf(
-				wrapStation, identity, registry.ErrUnknownStation,
-			)
+			return unknownStation(identity)
 		}
 
 		err = queries.MoveStationData(ctx, gen.MoveStationDataParams{
@@ -205,21 +220,36 @@ func (s *Stations) Delete(ctx context.Context, identity string) error {
 // stationError returns the error of a query for one station.
 func stationError(identity string, err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf(wrapStation, identity, registry.ErrUnknownStation)
+		return unknownStation(identity)
 	}
 
 	return fmt.Errorf("postgres: get station: %w", err)
 }
 
+// unknownStation returns the error of an identity that the registry does not
+// have. An identity with U+0000 is one: Create cannot store it.
+func unknownStation(identity string) error {
+	return fmt.Errorf(wrapStation, identity, registry.ErrUnknownStation)
+}
+
+// networkKey is the stored form of a registry.NetworkKey.
+type networkKey struct {
+	Slot    string `json:"slot"`
+	KeyHash string `json:"keyHash"`
+}
+
 // keyChange is the stored form of a registry.KeyChange.
 type keyChange struct {
-	MessageID string `json:"messageId"`
-	KeyHash   string `json:"keyHash"`
+	MessageID  string `json:"messageId"`
+	Slot       string `json:"slot,omitempty"`
+	ActiveSlot string `json:"activeSlot,omitempty"`
+	KeyHash    string `json:"keyHash"`
 }
 
 // profileChange is the stored form of a registry.ProfileChange.
 type profileChange struct {
 	MessageID string `json:"messageId"`
+	Slot      string `json:"slot,omitempty"`
 	Profile   int    `json:"profile"`
 }
 
@@ -234,21 +264,29 @@ func encodeStation(station registry.Station) (gen.GetStationRow, error) {
 	keys := make([]keyChange, len(station.KeyChanges))
 	for index, change := range station.KeyChanges {
 		keys[index] = keyChange{
-			MessageID: change.MessageID, KeyHash: change.Key.String(),
+			MessageID: change.MessageID, Slot: change.Slot,
+			ActiveSlot: change.ActiveSlot, KeyHash: change.Key.String(),
 		}
 	}
 
 	profiles := make([]profileChange, len(station.ProfileChanges))
 	for index, change := range station.ProfileChanges {
 		profiles[index] = profileChange{
-			MessageID: change.MessageID, Profile: int(change.Profile),
+			MessageID: change.MessageID, Slot: change.Slot,
+			Profile: int(change.Profile),
 		}
 	}
 
+	network := make([]networkKey, len(station.NetworkKeys))
+	for index, key := range station.NetworkKeys {
+		network[index] = networkKey{Slot: key.Slot, KeyHash: key.Key.String()}
+	}
+
+	networkKeys, networkErr := json.Marshal(network)
 	keyChanges, keyErr := json.Marshal(keys)
 	profileChanges, profileErr := json.Marshal(profiles)
 
-	err := errors.Join(keyErr, profileErr)
+	err := errors.Join(networkErr, keyErr, profileErr)
 	if err != nil {
 		return gen.GetStationRow{}, fmt.Errorf(
 			wrapStation, station.Identity, err,
@@ -270,12 +308,15 @@ func encodeStation(station registry.Station) (gen.GetStationRow, error) {
 		ProfileChanges:       profileChanges,
 		SerialNumber:         station.CertificateSubject.SerialNumber,
 		OrganizationName:     station.CertificateSubject.OrganizationName,
+		NetworkKeys:          networkKeys,
+		ActiveSlot:           station.ActiveSlot,
 	}, nil
 }
 
 func decodeStation(row gen.GetStationRow) (registry.Station, error) {
 	station := registry.New(row.Identity)
 	station.Subprotocol = row.Subprotocol
+	station.ActiveSlot = row.ActiveSlot
 	station.SecurityProfile = ocppsecurity.Profile(row.SecurityProfile)
 	station.CertificateSubject = ocppsecurity.StationSubject{
 		SerialNumber:     row.SerialNumber,
@@ -290,21 +331,44 @@ func decodeStation(row gen.GetStationRow) (registry.Station, error) {
 	}
 
 	var (
+		networkErr error
 		keyErr     error
 		profileErr error
 	)
 
+	station.NetworkKeys, networkErr = decodeNetworkKeys(row.NetworkKeys)
 	station.KeyChanges, keyErr = decodeKeyChanges(row.KeyChanges)
 	station.ProfileChanges, profileErr = decodeProfileChanges(
 		row.ProfileChanges,
 	)
 
-	err := errors.Join(hashErr, keyErr, profileErr)
+	err := errors.Join(hashErr, networkErr, keyErr, profileErr)
 	if err != nil {
 		return registry.Station{}, fmt.Errorf(wrapStation, row.Identity, err)
 	}
 
 	return station, nil
+}
+
+func decodeNetworkKeys(text json.RawMessage) ([]registry.NetworkKey, error) {
+	var stored []networkKey
+
+	err := json.Unmarshal(text, &stored)
+	if err != nil {
+		return nil, fmt.Errorf("network keys: %w", err)
+	}
+
+	keys := make([]registry.NetworkKey, len(stored))
+	for index, key := range stored {
+		hash, err := ocppsecurity.ParseKeyHash(key.KeyHash)
+		if err != nil {
+			return nil, fmt.Errorf("network keys: %w", err)
+		}
+
+		keys[index] = registry.NetworkKey{Slot: key.Slot, Key: hash}
+	}
+
+	return keys, nil
 }
 
 func decodeKeyChanges(text json.RawMessage) ([]registry.KeyChange, error) {
@@ -323,7 +387,8 @@ func decodeKeyChanges(text json.RawMessage) ([]registry.KeyChange, error) {
 		}
 
 		changes[index] = registry.KeyChange{
-			MessageID: change.MessageID, Key: hash,
+			MessageID: change.MessageID, Slot: change.Slot,
+			ActiveSlot: change.ActiveSlot, Key: hash,
 		}
 	}
 
@@ -344,6 +409,7 @@ func decodeProfileChanges(
 	for index, change := range stored {
 		changes[index] = registry.ProfileChange{
 			MessageID: change.MessageID,
+			Slot:      change.Slot,
 			Profile:   ocppsecurity.Profile(change.Profile),
 		}
 	}

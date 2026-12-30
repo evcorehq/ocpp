@@ -18,6 +18,10 @@ var (
 	// open connection. The server answers Unavailable at once: a command to an
 	// offline station fails, and nothing is kept for later.
 	ErrNotConnected = errors.New("command: station not connected")
+	// ErrNotSent is the error a [Caller] returns when the CALL had no turn on
+	// the connection in time, because an earlier one waits for its answer
+	// (OCPP-J section 4.1.1). The server answers Unavailable: nothing was sent.
+	ErrNotSent = errors.New("command: not sent in time")
 	// ErrNoAnswer is the error a [Caller] returns when the station sent no
 	// answer in time (OCPP-J section 4.1.1), or its connection closed before
 	// it answered. The server answers DeadlineExceeded: the station may have
@@ -31,6 +35,10 @@ var (
 	// the CALL, because the CSMS has not accepted the station (OCPP 2.0.1 and
 	// 2.1, B02.FR.05 and B03.FR.03). The server answers FailedPrecondition.
 	ErrNotAccepted = errors.New("command: station not accepted")
+	// ErrAlreadyAccepted is the error a [Caller] returns when it refuses to ask
+	// for a BootNotification.req, because the CSMS has accepted the station
+	// (OCPP 1.6 errata v4.0, item 3.40). The server answers FailedPrecondition.
+	ErrAlreadyAccepted = errors.New("command: station already accepted")
 )
 
 // Caller sends a CALL to a connected station and waits for its answer. The core
@@ -54,6 +62,9 @@ type Caller interface {
 	//     was sent.
 	//   - ErrNotAccepted: the CSMS has not accepted the station, and nothing
 	//     was sent.
+	//   - ErrAlreadyAccepted: the CSMS has accepted the station, and nothing
+	//     was sent.
+	//   - ErrNotSent: the CALL had no turn in time, and nothing was sent.
 	//   - ErrNoAnswer: the CALL went out, and the station sent no answer in
 	//     time, or its connection closed first.
 	//   - ctx.Err(): ctx ended first.
@@ -218,9 +229,9 @@ func callFailed(err error) error {
 	switch {
 	case errors.Is(err, ErrInvalidCall):
 		return status.Error(codes.InvalidArgument, err.Error())
-	case errors.Is(err, ErrNotAccepted):
+	case errors.Is(err, ErrNotAccepted), errors.Is(err, ErrAlreadyAccepted):
 		return status.Error(codes.FailedPrecondition, err.Error())
-	case errors.Is(err, ErrNotConnected):
+	case errors.Is(err, ErrNotConnected), errors.Is(err, ErrNotSent):
 		return status.Error(codes.Unavailable, err.Error())
 	case errors.Is(err, ErrNoAnswer):
 		return status.Error(codes.DeadlineExceeded, err.Error())

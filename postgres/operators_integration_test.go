@@ -104,6 +104,85 @@ func TestOperators_Delete(t *testing.T) {
 	}
 }
 
+// Delete takes every row of the operator, and none of another one.
+func TestOperators_DeleteEveryRow(t *testing.T) {
+	t.Parallel()
+
+	ctx, database := t.Context(), testdb.Pool(t)
+	gone, kept := addOperator(t, database, acme),
+		addOperator(t, database, otherCPO)
+
+	fillOperator(t, database, gone)
+	fillOperator(t, database, kept)
+
+	before := stateOf(t, database, kept)
+	events := len(rowsOf(t, database, "transaction_event"))
+
+	// The rows of the live station stay, so that each table has some.
+	_, err := database.ExecContext(ctx,
+		"UPDATE station SET deleted_at = now() WHERE operator_id = $1", gone)
+	check(t, err)
+	check(t, postgres.NewOperators(database).Delete(ctx, gone))
+
+	if after := stateOf(t, database, kept); after != before {
+		t.Errorf("state of the other operator:\n%s\nwas:\n%s", after, before)
+	}
+
+	for _, table := range operatorTables(t, database) {
+		wantNoRowOf(t, database, table, gone)
+	}
+
+	const operators = 2
+
+	left := len(rowsOf(t, database, "transaction_event"))
+	if left*operators != events {
+		t.Errorf("%d of %d transaction events left", left, events)
+	}
+}
+
+// wantNoRowOf checks that no row of table names the operator.
+func wantNoRowOf(t *testing.T, database *sql.DB, table, owner string) {
+	t.Helper()
+
+	for _, row := range rowsOf(t, database, table) {
+		if strings.Contains(row, owner) {
+			t.Errorf("%s still has %s", table, row)
+		}
+	}
+}
+
+// Delete waits for a station that is being added, and then refuses.
+func TestOperators_DeleteWaitsForAStation(t *testing.T) {
+	t.Parallel()
+
+	ctx, database := t.Context(), testdb.Pool(t)
+	owner := addOperator(t, database, acme)
+
+	adding, err := database.BeginTx(ctx, nil)
+	check(t, err)
+
+	_, err = adding.ExecContext(ctx, `INSERT INTO station
+		(operator_id, identity_key, identity, security_profile)
+		VALUES ($1, 'cs1', 'cs1', 0)`, owner)
+	check(t, err)
+
+	deleted := make(chan error, oneRow)
+
+	go func() {
+		deleted <- postgres.NewOperators(database).Delete(ctx, owner)
+	}()
+
+	for waiting := false; !waiting; time.Sleep(time.Millisecond) {
+		check(t, database.QueryRowContext(ctx, `SELECT EXISTS (
+			SELECT FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'
+		)`).Scan(&waiting))
+	}
+
+	check(t, adding.Commit())
+	wantError(t, <-deleted, operator.ErrHasStations)
+}
+
 // OnNode gives each operator once, and only the ones with an open connection
 // on the node.
 func TestOperators_OnNode(t *testing.T) {

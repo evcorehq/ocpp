@@ -246,33 +246,22 @@ func (q *Queries) ListStatusRequests(ctx context.Context, arg ListStatusRequests
 }
 
 const listTransactionEvents = `-- name: ListTransactionEvents :many
-SELECT transaction_position, seq_no, transaction_event.request
+SELECT transaction_position, seq_no, request
 FROM transaction_event
-JOIN transaction ON transaction.position = transaction_position
-WHERE operator_id = $1
-    AND identity_key = $2
-    AND (transaction_position, seq_no)
-        > ($3::bigint, $4::integer)
-ORDER BY transaction_position, seq_no
-LIMIT $5
+WHERE transaction_position = $1
+    AND seq_no > $2
+ORDER BY seq_no
+LIMIT $3
 `
 
 type ListTransactionEventsParams struct {
-	OperatorID    string
-	IdentityKey   string
-	AfterPosition int64
-	AfterSeqNo    int32
-	MaxCount      int32
+	TransactionPosition int64
+	AfterSeqNo          int32
+	MaxCount            int32
 }
 
 func (q *Queries) ListTransactionEvents(ctx context.Context, arg ListTransactionEventsParams) ([]TransactionEvent, error) {
-	rows, err := q.db.QueryContext(ctx, listTransactionEvents,
-		arg.OperatorID,
-		arg.IdentityKey,
-		arg.AfterPosition,
-		arg.AfterSeqNo,
-		arg.MaxCount,
-	)
+	rows, err := q.db.QueryContext(ctx, listTransactionEvents, arg.TransactionPosition, arg.AfterSeqNo, arg.MaxCount)
 	if err != nil {
 		return nil, err
 	}
@@ -296,7 +285,8 @@ func (q *Queries) ListTransactionEvents(ctx context.Context, arg ListTransaction
 
 const listTransactionMessages = `-- name: ListTransactionMessages :many
 SELECT
-    subprotocol, transaction_id, start_request, start_response, stop_request
+    position, subprotocol, transaction_id, start_request, start_response,
+    stop_request
 FROM transaction
 WHERE operator_id = $1
     AND identity_key = $2
@@ -315,6 +305,7 @@ type ListTransactionMessagesParams struct {
 }
 
 type ListTransactionMessagesRow struct {
+	Position      int64
 	Subprotocol   string
 	TransactionID string
 	StartRequest  json.RawMessage
@@ -338,6 +329,7 @@ func (q *Queries) ListTransactionMessages(ctx context.Context, arg ListTransacti
 	for rows.Next() {
 		var i ListTransactionMessagesRow
 		if err := rows.Scan(
+			&i.Position,
 			&i.Subprotocol,
 			&i.TransactionID,
 			&i.StartRequest,
@@ -474,20 +466,14 @@ UPDATE transaction
 SET start_request = $1,
     start_response = $2,
     stop_request = $3
-WHERE operator_id = $4
-    AND identity_key = $5
-    AND subprotocol = $6
-    AND transaction_id = $7
+WHERE position = $4
 `
 
 type SetTransactionMessagesParams struct {
 	StartRequest  json.RawMessage
 	StartResponse json.RawMessage
 	StopRequest   json.RawMessage
-	OperatorID    string
-	IdentityKey   string
-	Subprotocol   string
-	TransactionID string
+	Position      int64
 }
 
 func (q *Queries) SetTransactionMessages(ctx context.Context, arg SetTransactionMessagesParams) error {
@@ -495,10 +481,7 @@ func (q *Queries) SetTransactionMessages(ctx context.Context, arg SetTransaction
 		arg.StartRequest,
 		arg.StartResponse,
 		arg.StopRequest,
-		arg.OperatorID,
-		arg.IdentityKey,
-		arg.Subprotocol,
-		arg.TransactionID,
+		arg.Position,
 	)
 	return err
 }

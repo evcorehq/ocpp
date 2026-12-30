@@ -619,7 +619,7 @@ func TestHandle_ConnectRecordsStation(t *testing.T) {
 	added, header := protected(t)
 	fix := newFixture(t)
 	fix.add(t, added.SetProfile(ocppsecurity.ProfileBasic).
-		ProposeProfile("change-1", ocppsecurity.ProfileTLSBasic))
+		ProposeProfile("change-1", "", ocppsecurity.ProfileTLSBasic))
 	fix.handle(t, secureConnect(header, true))
 
 	got, err := fix.registry.Station(context.Background(), secured)

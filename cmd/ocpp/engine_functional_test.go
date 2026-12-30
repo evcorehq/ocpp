@@ -322,7 +322,10 @@ func TestCommandError(t *testing.T) {
 	for from, want := range map[error]error{
 		engine.ErrInvalidCall:      command.ErrInvalidCall,
 		engine.ErrNotAccepted:      command.ErrNotAccepted,
+		engine.ErrAlreadyAccepted:  command.ErrAlreadyAccepted,
 		registry.ErrUnknownStation: command.ErrNotConnected,
+		session.ErrNotSent:         command.ErrNotSent,
+		session.ErrInvalidAnswer:   session.ErrInvalidAnswer,
 		context.Canceled:           context.Canceled,
 		errStoreFault:              errStoreFault,
 	} {

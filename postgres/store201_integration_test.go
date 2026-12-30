@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -142,9 +143,15 @@ func fill201(t *testing.T, target store.Store) {
 
 	for _, value := range []string{"1", "2"} {
 		request := request201[notifyreport.Request](t, reportRequest201,
-			fmt.Sprintf(variable201, "SecurityCtrlr", "Identity", value)+","+
-				fmt.Sprintf(variable201, "Clock", "TimeSource", value)+","+
-				fmt.Sprintf(variable201, "CLOCK", "TimeSource", value+"x"))
+			strings.Join([]string{
+				fmt.Sprintf(variable201, "SecurityCtrlr", "Identity", value),
+				fmt.Sprintf(variable201, "Clock", "TimeSource", value),
+				fmt.Sprintf(variable201, "CLOCK", "TimeSource", value+"x"),
+				strings.ReplaceAll(
+					fmt.Sprintf(variable201, "Null", "Value", "a_b"),
+					"_", `\u0000`,
+				),
+			}, ","))
 		check(t, target.SaveReport(
 			ctx, station.Identity(), request.ReportData(),
 		))
@@ -255,7 +262,7 @@ func TestEventLog_messageTwice(t *testing.T) {
 	record := connected201(t)
 
 	const (
-		first, second = "m1", "m2"
+		first, second = "m\x001", "m\x002"
 		empty, cost   = `{}`, `{"totalCost":1}`
 	)
 
