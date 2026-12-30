@@ -95,6 +95,8 @@ with the section names of Conventional Changelog. The project follows
   counts as no answer. The engine changed the time and sent it.
 - The example `csms201` answers a Plug and Charge request with `CertChainError`
   (C07.FR.17). It answered CALLERROR.
+- A message of OCPP 2.0.1 with an integer such as `1e9223372036854775807` gets a
+  CALLERROR. It stopped the core.
 
 ### Performance Improvements
 
