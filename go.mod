@@ -6,25 +6,25 @@ toolchain go1.26.12
 
 require (
 	github.com/coder/websocket v1.8.17
-	github.com/evcorehq/ocpp16 v0.3.1-0.20261230123638-d0d284545806
-	github.com/evcorehq/ocpp16j v1.2.2-0.20261230134555-999662c0671a
-	github.com/evcorehq/ocpp16messages v1.3.2-0.20261230121551-9c4e6e77fcef
-	github.com/evcorehq/ocpp16types v1.2.2-0.20261230084050-bbd6d8fb4e62
-	github.com/evcorehq/ocpp201 v0.6.1-0.20261230123710-e421f942c4f3
-	github.com/evcorehq/ocpp201j v1.2.2-0.20261230134621-52ea96787dbf
-	github.com/evcorehq/ocpp201messages v1.1.2-0.20261230121547-80f7acfd3130
-	github.com/evcorehq/ocpp201types v1.2.2-0.20261230122916-7f7b2df9970c
-	github.com/evcorehq/ocpp21 v0.6.1-0.20261230123706-ce8e87b1cce8
-	github.com/evcorehq/ocpp21j v1.2.1-0.20261230134559-5be71029a280
-	github.com/evcorehq/ocpp21messages v1.2.1-0.20261230120252-beeaaa37142b
-	github.com/evcorehq/ocpp21types v1.1.2-0.20261230084539-b0a70a5491c8
-	github.com/evcorehq/ocppapi v0.9.1-0.20261230122301-7a8eb92bedf1
-	github.com/evcorehq/ocppcore v0.5.1-0.20261230131142-c658da747792
-	github.com/evcorehq/ocppgateway v0.2.1-0.20261230084844-67357dc232ec
-	github.com/evcorehq/ocppqueue v0.1.1-0.20261230084042-7d3a293fe469
-	github.com/evcorehq/ocppsecurity v0.2.1-0.20261230083616-f9b8705e6be8
-	github.com/evcorehq/ocppws v0.3.1-0.20261230083244-7905b59b8460
-	github.com/evcorehq/testkit v0.1.1-0.20261230084046-b882943144b2
+	github.com/evcorehq/ocpp16 v0.4.0
+	github.com/evcorehq/ocpp16j v1.2.2
+	github.com/evcorehq/ocpp16messages v1.3.2
+	github.com/evcorehq/ocpp16types v1.2.1
+	github.com/evcorehq/ocpp201 v0.7.0
+	github.com/evcorehq/ocpp201j v1.2.2
+	github.com/evcorehq/ocpp201messages v1.1.2
+	github.com/evcorehq/ocpp201types v1.2.1
+	github.com/evcorehq/ocpp21 v0.7.0
+	github.com/evcorehq/ocpp21j v1.2.1
+	github.com/evcorehq/ocpp21messages v1.2.1
+	github.com/evcorehq/ocpp21types v1.1.2
+	github.com/evcorehq/ocppapi v0.10.0
+	github.com/evcorehq/ocppcore v0.6.0
+	github.com/evcorehq/ocppgateway v0.3.0
+	github.com/evcorehq/ocppqueue v0.1.1
+	github.com/evcorehq/ocppsecurity v0.2.1
+	github.com/evcorehq/ocppws v0.3.1
+	github.com/evcorehq/testkit v0.1.1
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.35.0
 	github.com/jackc/pgx/v5 v5.14.0
