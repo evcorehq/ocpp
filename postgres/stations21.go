@@ -302,13 +302,9 @@ func bootedStation21(
 		}
 	}
 
-	var triggered []chargingstation.Instruction
-
-	err = json.Unmarshal(row.Triggered, &triggered)
+	triggered, err := decodeTriggers[chargingstation.Instruction](row.Triggered)
 	if err != nil {
-		return chargingstation.ChargingStation{}, fmt.Errorf(
-			"postgres: decode triggers: %w", err,
-		)
+		return chargingstation.ChargingStation{}, err
 	}
 
 	for _, instruction := range triggered {

@@ -38,7 +38,8 @@ calls do not wait any more until it answers again. A call without a turn counts
 as no answer. So a Decider that hangs stops the stations of the other operators
 for 5 seconds at most.
 
-The core tries again to reach a Decider that is away after 2 seconds at most.
+The core tries again and again to reach a Decider that is away. The pause between
+two attempts grows to about 2 seconds, and one attempt can take 5 seconds.
 When 3 calls in a row reach their deadline without an answer, the core opens a
 new connection: the old one can be dead without a sign.
 

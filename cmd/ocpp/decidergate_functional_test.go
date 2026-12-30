@@ -8,7 +8,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -19,14 +18,7 @@ func ask(
 	ctx context.Context, gate *deciderGate, invoke func(context.Context) error,
 ) (codes.Code, time.Duration) {
 	start := time.Now()
-	err := gate.call(ctx, "Authorize", nil, nil, nil,
-		func(
-			ctx context.Context, _ string, _, _ any,
-			_ *grpc.ClientConn, _ ...grpc.CallOption,
-		) error {
-			return invoke(ctx)
-		},
-	)
+	err := gate.call(ctx, func() error { return invoke(ctx) })
 
 	return status.Code(err), time.Since(start)
 }

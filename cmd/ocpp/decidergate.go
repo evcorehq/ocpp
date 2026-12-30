@@ -5,7 +5,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -42,24 +41,17 @@ func newDeciderGate() *deciderGate {
 	return gate
 }
 
-// call is a [grpc.UnaryClientInterceptor].
-func (g *deciderGate) call(
-	ctx context.Context,
-	method string,
-	request, reply any,
-	conn *grpc.ClientConn,
-	invoke grpc.UnaryInvoker,
-	options ...grpc.CallOption,
-) error {
+// call runs invoke, a call to the Decider, when there is a place for it.
+func (g *deciderGate) call(ctx context.Context, invoke func() error) error {
 	if !g.enter(ctx) {
-		//nolint:wrapcheck // an interceptor returns a status as it is.
+		//nolint:wrapcheck // the client reads the status.
 		return status.Error(
 			codes.ResourceExhausted, "too many calls wait for the Decider",
 		)
 	}
 	defer g.leave()
 
-	err := invoke(ctx, method, request, reply, conn, options...)
+	err := invoke()
 	if hasAnswered(err) {
 		g.answered.Store(new(time.Now()))
 		g.stuck.Store(false)

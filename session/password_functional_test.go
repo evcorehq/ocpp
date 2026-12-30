@@ -4,7 +4,9 @@ package session_test
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/evcorehq/ocpp/session"
 	"github.com/evcorehq/ocppcore/engine"
@@ -121,4 +123,28 @@ func TestCall_PasswordSent(t *testing.T) {
 
 	wantError(t, (<-sent).err, session.ErrNoAnswer)
 	fix.wantChanges(t, oneChange)
+}
+
+// The station may also have the password of a CALL that another core expired
+// while the first one still sent it.
+func TestCall_PasswordExpired(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture16(t)
+	fix.sent.after = func() error {
+		current, err := fix.store.Load(t.Context(), station)
+		if err != nil {
+			return err //nolint:wrapcheck // the test shows it
+		}
+
+		current, _ = current.Expire(time.Now().Add(time.Hour))
+
+		_, err = fix.store.Save(t.Context(), current)
+
+		return errors.Join(err, errBroken)
+	}
+
+	wantBroken(t, fix.call(t, keyCall))
+	fix.wantChanges(t, oneChange)
+	fix.sent.want(t, keyCall)
 }

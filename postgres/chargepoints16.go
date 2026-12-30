@@ -270,13 +270,9 @@ func withTriggers(
 	chargePoint chargepoint.ChargePoint,
 	stored json.RawMessage,
 ) (chargepoint.ChargePoint, error) {
-	var triggered []chargepoint.Instruction
-
-	err := json.Unmarshal(stored, &triggered)
+	triggered, err := decodeTriggers[chargepoint.Instruction](stored)
 	if err != nil {
-		return chargepoint.ChargePoint{}, fmt.Errorf(
-			"postgres: decode triggers: %w", err,
-		)
+		return chargepoint.ChargePoint{}, err
 	}
 
 	for _, instruction := range triggered {

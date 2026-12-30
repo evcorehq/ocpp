@@ -254,7 +254,7 @@ func (r *Runner) queue(
 	err = r.saveAndFlush(ctx, connectionOf(current), current, taken)
 	if err != nil {
 		// The caller gets the error, so the CALL must not go out later.
-		return errors.Join(err, r.unqueue(ctx, current.Identity, call.ID))
+		return errors.Join(err, r.unqueue(ctx, taken))
 	}
 
 	r.wakeLater(ctx, current)
@@ -262,31 +262,34 @@ func (r *Runner) queue(
 	return nil
 }
 
-// unqueue takes a CALL out of the outbox, if it is there, and ends the change
-// of a password that it carries. A CALL in flight stays: the station may have
-// it.
-func (r *Runner) unqueue(
-	ctx context.Context,
-	stationID, messageID string,
-) error {
-	current, err := r.load(ctx, stationID)
+// unqueue takes the CALL that was taken with the key out of the outbox, if it
+// is there, and ends the change of a password that it carries. The change of a
+// CALL that went out stays, also when the CALL has timed out since: the station
+// may have it.
+func (r *Runner) unqueue(ctx context.Context, taken ocppcore.MessageKey) error {
+	current, err := r.load(ctx, taken.Identity)
 	if err != nil {
 		return err
 	}
 
-	if current.ToStation.MessageId == messageID {
-		return nil
-	}
-
-	without, err := current.Cancel(messageID)
+	without, err := current.Cancel(taken.MessageId)
 	if err == nil {
 		_, err = r.save(ctx, without)
-		if err != nil {
-			return err
+	} else {
+		var saved bool
+
+		// A CALL that was saved and does not wait any more went out.
+		saved, err = r.config.Store.Seen(ctx, taken)
+		if saved {
+			return nil
 		}
 	}
 
-	return r.discard(ctx, stationID, []string{messageID})
+	if err != nil {
+		return fmt.Errorf(wrapSession, err)
+	}
+
+	return r.discard(ctx, taken.Identity, []string{taken.MessageId})
 }
 
 // wake ends the CALLs that timed out, and sends the CALL that waits behind

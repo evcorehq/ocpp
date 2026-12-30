@@ -16,8 +16,12 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// askTimeout is the deadline of a call in these tests.
-const askTimeout = 200 * time.Millisecond
+const (
+	// askTimeout is the deadline of a call that gets no answer.
+	askTimeout = 200 * time.Millisecond
+	// enough is the deadline of a call that gets one.
+	enough = 10 * time.Second
+)
 
 // listen returns a listener on a free port of this host.
 func listen(t *testing.T) net.Listener {
@@ -47,9 +51,8 @@ func serveDecider(t *testing.T, listener net.Listener) {
 	t.Cleanup(server.Stop)
 }
 
-// askThrough returns a function that asks the Decider at address through one
-// link, and returns the code of the answer.
-func askThrough(t *testing.T, address string) func() codes.Code {
+// linkTo returns a link to the Decider at address.
+func linkTo(t *testing.T, address string) *deciderLink {
 	t.Helper()
 
 	link, err := newDeciderLink(address)
@@ -59,16 +62,46 @@ func askThrough(t *testing.T, address string) func() codes.Code {
 
 	t.Cleanup(func() { _ = link.Close() })
 
-	client := deciderpb.NewDeciderServiceClient(link)
+	return link
+}
 
-	return func() codes.Code {
-		ctx, stop := context.WithTimeout(t.Context(), askTimeout)
-		defer stop()
+// askOn asks the Decider through link, and returns the code of the answer.
+func askOn(
+	t *testing.T, link *deciderLink, timeout time.Duration,
+) codes.Code {
+	t.Helper()
 
-		_, err := client.Authorize(ctx, new(deciderpb.AuthorizeRequest))
+	ctx, stop := context.WithTimeout(t.Context(), timeout)
+	defer stop()
 
-		return status.Code(err)
+	_, err := deciderpb.NewDeciderServiceClient(link).Authorize(
+		ctx, new(deciderpb.AuthorizeRequest),
+	)
+
+	return status.Code(err)
+}
+
+// deadLink returns a link whose connection carried one answer and is dead now.
+// The next connection works.
+func deadLink(t *testing.T) *deciderLink {
+	t.Helper()
+
+	behind := listen(t)
+	serveDecider(t, behind)
+
+	between := new(proxy)
+	between.front, between.address = listen(t), behind.Addr().String()
+
+	go between.serve(t.Context())
+
+	link := linkTo(t, between.front.Addr().String())
+	if got := askOn(t, link, enough); got != codes.Unimplemented {
+		t.Fatalf("before: %s", got)
 	}
+
+	between.dead.Store(true)
+
+	return link
 }
 
 // proxy passes the connections of front on to address. The first one carries
@@ -124,31 +157,41 @@ func pass(target io.Writer, source io.Reader, dead *atomic.Bool) {
 func TestDeciderLink_deadConnection(t *testing.T) {
 	t.Parallel()
 
-	behind := listen(t)
-	serveDecider(t, behind)
-
-	between := new(proxy)
-	between.front, between.address = listen(t), behind.Addr().String()
-
-	go between.serve(t.Context())
-
-	ask := askThrough(t, between.front.Addr().String())
-	if got := ask(); got != codes.Unimplemented {
-		t.Fatalf("before: %s", got)
-	}
-
-	between.dead.Store(true)
+	link := deadLink(t)
 
 	for range maxSilent {
-		if got := ask(); got != codes.DeadlineExceeded {
+		if got := askOn(t, link, askTimeout); got != codes.DeadlineExceeded {
 			t.Errorf("dead connection: %s, want %s",
 				got, codes.DeadlineExceeded)
 		}
 	}
 
-	if got := ask(); got != codes.Unimplemented {
+	if got := askOn(t, link, enough); got != codes.Unimplemented {
 		t.Errorf("new connection: %s, want the answer of the Decider", got)
 	}
+}
+
+// A call that waits for a place while the connection is dead goes out on the
+// new one.
+func TestDeciderLink_waitingCall(t *testing.T) {
+	t.Parallel()
+
+	link := deadLink(t)
+
+	for range maxDeciderCalls {
+		link.gate.places <- struct{}{}
+	}
+
+	waiting := make(chan codes.Code)
+	go func() { waiting <- askOn(t, link, enough) }()
+
+	old := link.current()
+	for range maxSilent {
+		link.note(old, codes.DeadlineExceeded)
+	}
+
+	link.gate.leave()
+	wantCode(t, waiting, codes.Unimplemented)
 }
 
 // The link asks a Decider that was away again soon after it is back.
