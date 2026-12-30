@@ -171,6 +171,23 @@ func TestDeciderLink_deadConnection(t *testing.T) {
 	}
 }
 
+// waitingContext tells waits when a call starts to wait for its end, which the
+// gate does only for a call without a place.
+type waitingContext struct {
+	context.Context //nolint:containedctx // it changes one method
+
+	waits chan struct{}
+}
+
+func (c waitingContext) Done() <-chan struct{} {
+	select {
+	case c.waits <- struct{}{}:
+	default:
+	}
+
+	return c.Context.Done()
+}
+
 // A call that waits for a place while the connection is dead goes out on the
 // new one.
 func TestDeciderLink_waitingCall(t *testing.T) {
@@ -182,8 +199,22 @@ func TestDeciderLink_waitingCall(t *testing.T) {
 		link.gate.places <- struct{}{}
 	}
 
-	waiting := make(chan codes.Code)
-	go func() { waiting <- askOn(t, link, enough) }()
+	limited, stop := context.WithTimeout(t.Context(), enough)
+	defer stop()
+
+	ctx := waitingContext{
+		Context: limited, waits: make(chan struct{}, maxSilent),
+	}
+	answer := make(chan codes.Code)
+
+	go func() {
+		_, err := deciderpb.NewDeciderServiceClient(link).Authorize(
+			ctx, new(deciderpb.AuthorizeRequest),
+		)
+		answer <- status.Code(err)
+	}()
+
+	<-ctx.waits
 
 	old := link.current()
 	for range maxSilent {
@@ -191,7 +222,7 @@ func TestDeciderLink_waitingCall(t *testing.T) {
 	}
 
 	link.gate.leave()
-	wantCode(t, waiting, codes.Unimplemented)
+	wantCode(t, answer, codes.Unimplemented)
 }
 
 // The link asks a Decider that was away again soon after it is back.
