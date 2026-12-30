@@ -45,6 +45,9 @@ const (
 	newerConn = "019b4000-0000-7000-8000-000000000003"
 )
 
+// madeAt is the time in the connection ids, in Unix milliseconds.
+const madeAt = 0x019b40000000
+
 // heartbeat is a CALL in the layout of OCPP-J 1.6 section 4.2.1. The
 // server passes it on unread.
 const heartbeat = `[2,"19223201","Heartbeat",{}]`
@@ -61,7 +64,7 @@ const (
 	frameNumber   = 7
 	quiet         = 50 * time.Millisecond
 	reports       = 2
-	wait          = time.Second
+	longest       = time.Second
 )
 
 // Engine methods, as fixture.methods names them.
@@ -227,7 +230,7 @@ func newFixture(t *testing.T) fixture {
 		Registry: fix.registry,
 		Routes:   new(MemoryRoutes),
 		Engines:  map[string]Engine{ocpp16: fix.engine},
-		Now:      nil,
+		Now:      func() time.Time { return time.UnixMilli(madeAt) },
 		Operator: "",
 	}
 	fix.hub = &Hub{
@@ -333,7 +336,7 @@ func (fix fixture) handle(t *testing.T, msg *gateway.GatewayMessage) {
 func (fix fixture) next(t *testing.T, node string) *gateway.CoreMessage {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	ctx, cancel := context.WithTimeout(context.Background(), longest)
 	defer cancel()
 
 	delivery, err := fix.broker.Open().Receive(
@@ -783,6 +786,57 @@ func TestHandle_LatestConnectWins(t *testing.T) {
 	fix.wantMethods(t, opened+newerConn, closed+newerConn, opened+firstConn)
 }
 
+// A Connect whose upgrade the gateway refused long ago leaves the open
+// connection of the station alone.
+func TestHandle_LateConnect(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		connID string
+		age    time.Duration
+		want   []string
+	}{
+		"late": {newerConn, connectLimit, []string{opened + firstConn}},
+		"in time": {
+			newerConn, connectLimit - time.Millisecond, []string{
+				opened + firstConn, closed + firstConn, opened + newerConn,
+			},
+		},
+		"repeated": {
+			firstConn, connectLimit,
+			[]string{opened + firstConn, opened + firstConn},
+		},
+		"no time in the id": {
+			"b1", connectLimit,
+			[]string{opened + firstConn, closed + firstConn, opened + "b1"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fix := newFixture(t)
+			fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+			fix.server.Now = func() time.Time {
+				return time.UnixMilli(madeAt).Add(test.age)
+			}
+			fix.handle(t, connectMsg(station, test.connID, gatewayA, ocpp16))
+			fix.wantMethods(t, test.want...)
+		})
+	}
+}
+
+// Without an open connection, a late Connect opens one: the clock of the
+// gateway can be wrong.
+func TestHandle_LateConnectOfOfflineStation(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.server.Now = time.Now
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+	wantAccepted(t, fix.next(t, gatewayA), ocpp16)
+}
+
 // A Connect of a connection that already closed keeps it closed.
 func TestHandle_ConnectOfClosedConnection(t *testing.T) {
 	t.Parallel()
@@ -858,6 +912,33 @@ func TestHandle_FrameRefused(t *testing.T) {
 	fix.wantMethods(
 		t, opened+firstConn, framed+firstConn, closed+firstConn,
 	)
+}
+
+// The Close of a refused station does not reach the queue. The Frame comes
+// again, and the connection is still open, so the server closes it then.
+func TestHandle_FrameRefusedAgain(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+	fix.next(t, gatewayA)
+
+	fix.engine.frameErr = ErrRefused
+	fix.queue.publishErr = errBroken
+
+	refused := frameMsg(station, firstConn, gatewayA)
+
+	err := fix.server.Handle(t.Context(), refused)
+	if !errors.Is(err, errBroken) {
+		t.Fatalf(wantBroken, err)
+	}
+
+	fix.queue.publishErr = nil
+	fix.handle(t, refused)
+
+	if got := fix.next(t, gatewayA); got.GetClose() == nil {
+		t.Errorf("got %v, want Close", got)
+	}
 }
 
 // docs/adr/0030 section 4: the server rebuilds a connection it does not
@@ -1214,6 +1295,34 @@ func TestHandle_Errors(t *testing.T) {
 	}
 }
 
+// brokenRegistry is a registry that cannot find a station.
+type brokenRegistry struct {
+	registry.Store
+}
+
+func (brokenRegistry) Station(
+	context.Context, string,
+) (registry.Station, error) {
+	return registry.Station{}, errBroken
+}
+
+// A fault of the registry is no answer to the station: the Connect comes again.
+func TestHandle_RegistryFails(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.server.Registry = brokenRegistry{Store: fix.registry}
+
+	err := fix.server.Handle(
+		t.Context(), connectMsg(station, firstConn, gatewayA, ocpp16),
+	)
+	if !errors.Is(err, errBroken) {
+		t.Errorf(wantBroken, err)
+	}
+
+	fix.none(t)
+}
+
 // wantLastFails handles msgs on a new fixture that prepare changed, and
 // checks that the last message fails with errBroken once the engine
 // fails.
@@ -1325,6 +1434,75 @@ func TestRun(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("Run: %v, want context.Canceled", err)
 	}
+}
+
+// Run waits longer after each failure in a row, so a lasting fault does not
+// keep the receivers busy.
+func TestRun_pauses(t *testing.T) {
+	t.Parallel()
+
+	const (
+		atLeast = 2
+		atMost  = 10
+	)
+
+	fix := newFixture(t)
+	fix.engine.err = errBroken
+	publishTo(t, fix, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	ctx, cancel := context.WithTimeout(t.Context(), longest/reports)
+	defer cancel()
+
+	_ = fix.hub.Run(ctx, nil)
+
+	if got := len(fix.methods()); got < atLeast || got > atMost {
+		t.Errorf("handled %d times, want %d to %d", got, atLeast, atMost)
+	}
+
+	// The message is back on the queue.
+	fix.engine.err = nil
+	fix.wantTaken(t, oneMessage)
+}
+
+// Run finishes the message in work after its context ended, for a while.
+func TestRun_finishes(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	stopped := make(chan struct{})
+
+	fix.server.Work = func(
+		ctx context.Context, _ string, _ []byte,
+	) error {
+		cancel()
+		time.Sleep(quiet)
+		close(stopped)
+
+		return ctx.Err()
+	}
+
+	err := fix.server.Post(t.Context(), station, nil)
+	if err != nil {
+		t.Fatalf("Post: %v", err)
+	}
+
+	reported := make(chan error, reports)
+
+	err = fix.hub.Run(ctx, reportTo(reported))
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Run: %v, want context.Canceled", err)
+	}
+
+	<-stopped
+
+	select {
+	case err = <-reported:
+		t.Errorf("report %v, want none", err)
+	default:
+	}
+
+	fix.nothingWaits(t)
 }
 
 // reportTo returns a report function for Run that puts each error on

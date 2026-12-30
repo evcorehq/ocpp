@@ -21,14 +21,15 @@ The gateway program reads its node name from `OCPP_GATEWAY_ID`.
 | --------------- | ------- | -------- |
 | Gateway node id | Gateway | No       |
 
-When it is empty, the node name is the host name.
+When it is empty, the node name is the host name with the listen address, so two
+gateways on one host have different names.
 
 ## Consequences
 
 - The closed list of ADR 0022 gains one row. [docs/design.md](../design.md)
   holds the environment variable.
 - Install keeps one required setting, the database URL.
-- A node that restarts with the same host name keeps its name, for example in
-  Docker Compose or a Kubernetes StatefulSet. Where the host name changes on each
-  restart, the operator sets `OCPP_GATEWAY_ID`.
+- A node that restarts with the same host name and listen address keeps its
+  name, for example in Docker Compose or a Kubernetes StatefulSet. Where the
+  host name changes on each restart, the operator sets `OCPP_GATEWAY_ID`.
 - It changes infrastructure only, never protocol behaviour.

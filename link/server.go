@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/evcorehq/ocppapi/gateway"
@@ -17,9 +19,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// closeNormal is the WebSocket close code of a connection that a newer
-// one of the same station replaced (RFC 6455 section 7.4.1,
-// docs/adr/0013).
+// closeNormal is the WebSocket close code of a connection that a newer one of
+// the same station replaced (docs/adr/0013), and of a station that was removed
+// (RFC 6455 section 7.4.1).
 const closeNormal = 1000
 
 // closePolicy is the WebSocket close code of a connection that broke a rule
@@ -243,6 +245,16 @@ func (s *Server) connect(
 		return s.publish(ctx, conn, accepted(""))
 	}
 
+	late, err := s.isLate(ctx, conn)
+	if err != nil || late {
+		return err
+	}
+
+	return s.accept(ctx, conn)
+}
+
+// accept makes conn the connection of its station, and tells the gateway.
+func (s *Server) accept(ctx context.Context, conn Conn) error {
 	taken, err := s.takeOver(ctx, conn, true, nil)
 	if err != nil {
 		return err
@@ -261,6 +273,53 @@ func (s *Server) connect(
 	}
 
 	return s.publish(ctx, conn, accepted(conn.Subprotocol))
+}
+
+// connectLimit is the age from which a Connect has no upgrade behind it: the
+// gateway has refused that one. It waits 10 seconds for the answer. The rest
+// allows for clocks that differ.
+const connectLimit = 20 * time.Second
+
+// isLate reports whether conn asks to replace an open connection, although its
+// upgrade ended long ago, for example because no core ran. The open connection
+// then stays. The gateway sends a Closed for conn too, which changes nothing.
+//
+// Without an open connection the Connect is handled as any other: there is
+// nothing to lose, and the clock of the gateway can be wrong.
+func (s *Server) isLate(ctx context.Context, conn Conn) (bool, error) {
+	made, ok := timeOf(conn.ConnectionID)
+	if !ok || now(s.Now).Sub(made) < connectLimit {
+		return false, nil
+	}
+
+	route, err := s.Route(ctx, conn.StationID)
+	if errors.Is(err, ErrOffline) {
+		return false, nil
+	}
+
+	return err == nil && !sameConnection(route, conn), err
+}
+
+// A UUID of version 7 starts with the Unix time in milliseconds, in 12
+// hexadecimal digits, and then its version (RFC 9562 section 5.7).
+const (
+	timeDigits  = 12
+	timeVersion = "7"
+	hexadecimal = 16
+	timeBits    = 64
+)
+
+// timeOf returns when a UUID of version 7 was made.
+func timeOf(uuid string) (time.Time, bool) {
+	digits := strings.ReplaceAll(uuid, "-", "")
+	if len(digits) < timeDigits ||
+		!strings.HasPrefix(digits[timeDigits:], timeVersion) {
+		return time.Time{}, false
+	}
+
+	made, err := strconv.ParseInt(digits[:timeDigits], hexadecimal, timeBits)
+
+	return time.UnixMilli(made), err == nil
 }
 
 // toFrame returns the frame as the engine takes it, with the time the
@@ -405,8 +464,8 @@ func (s *Server) takeOver(
 //
 // The newest connection is the one whose Connect came last in queue
 // order (docs/adr/0030 section 4, docs/adr/0013). So a Connect always
-// takes over, while a Frame or Closed takes over only when the server has
-// no record of the station at all.
+// takes over, while a Frame takes over only when the server has no record of
+// the station at all.
 func (s *Server) leave(
 	ctx context.Context,
 	conn Conn,
@@ -430,8 +489,8 @@ func (s *Server) leave(
 	}
 }
 
-// leaveNone is leave for a Frame or Closed of a station without any record. A
-// Frame can come from a station that was removed: then its socket must close.
+// leaveNone is leave for a Frame of a station without any record. The Frame can
+// come from a station that was removed: then its socket must close.
 func (s *Server) leaveNone(ctx context.Context, conn Conn) (int, error) {
 	known, err := s.knows(ctx, conn.StationID)
 	if err != nil {

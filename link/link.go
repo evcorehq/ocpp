@@ -52,10 +52,11 @@ type Frame struct {
 // of the connections whose subprotocol it serves. It sends frames to the
 // station through [Server.Send].
 //
-// Each method is called for one station at a time, in the order of the
-// station's messages. A method can be called twice with the same input,
-// because the queue delivers at least once and the server calls Open
-// again for a repeated Connect. Each method must apply its input once.
+// Open and Frame are called for one station at a time, in the order of the
+// station's messages. Closed can come beside them, because [Hub.CheckNodes]
+// does not wait for the turn of the station. A method can be called twice with
+// the same input, because the queue delivers at least once and the server calls
+// Open again for a repeated Connect. Each method must apply its input once.
 type Engine interface {
 	// Allows reports whether the OCPP version of the engine allows the
 	// station identity. The server refuses a station with another one with

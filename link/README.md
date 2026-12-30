@@ -25,10 +25,11 @@ It refuses a station of an unknown operator with HTTP 404. The hub also ends the
 connections of a gateway node that is gone, which it knows from the heartbeats
 in a [Nodes] store.
 
-The queue hands out one message of a station at a time. So everything that
-changes a station goes through it, also what another instance of the core wants:
+The queue hands out one message of a station at a time. So what changes a
+station goes through it, also what another instance of the core wants:
 [Server.Post] and [Server.Remove] put work there, any instance does it, and
-[Replies] brings the result back.
+[Replies] brings the result back. Only [Hub.CheckNodes] ends connections without
+a turn, since their gateway node sends nothing any more.
 
 A Server has the stations of one operator, so two operators can use the same
 station identity. It:
@@ -257,6 +258,7 @@ then run `make readmes`._
 
 [Engine]: https://pkg.go.dev/github.com/evcorehq/ocpp/link#Engine
 [ErrRefused]: https://pkg.go.dev/github.com/evcorehq/ocpp/link#ErrRefused
+[Hub.CheckNodes]: https://pkg.go.dev/github.com/evcorehq/ocpp/link#Hub.CheckNodes
 [Hub]: https://pkg.go.dev/github.com/evcorehq/ocpp/link#Hub
 [MemoryNodes]: https://pkg.go.dev/github.com/evcorehq/ocpp/link#MemoryNodes
 [MemoryRoutes]: https://pkg.go.dev/github.com/evcorehq/ocpp/link#MemoryRoutes

@@ -18,8 +18,7 @@ import (
 // messages of the station.
 const removeTimeout = 30 * time.Second
 
-// errGivenUp reports work that failed and that nobody does again, because its
-// caller knows of the failure.
+// errGivenUp reports work that failed and that nobody does again.
 var errGivenUp = errors.New("work given up")
 
 // errRemove reports a removal that failed. The instance that did the work has
@@ -69,7 +68,8 @@ func (s *Server) Post(
 // the registry, in the order of the messages of the station. What stays of its
 // history is the choice of the registry's store: see [registry.Store]. It
 // returns an error that wraps [registry.ErrUnknownStation] when there is no
-// such station.
+// such station. After an error that wraps [context.DeadlineExceeded], the
+// station may be gone.
 func (s *Server) Remove(ctx context.Context, stationID string) error {
 	address, replies, stop := s.Replies.Expect()
 	defer stop()
@@ -147,13 +147,16 @@ func (s *Server) do(ctx context.Context, task work) error {
 	default:
 	}
 
-	replyErr := s.Replies.Reply(ctx, task.RemoveFor, []byte(reply))
+	err = errors.Join(
+		err, s.Replies.Reply(ctx, task.RemoveFor, []byte(reply)),
+	)
 	if err == nil {
-		return replyErr
+		return nil
 	}
 
-	// The caller knows that it failed, so nobody does the work again.
-	return errors.Join(fmt.Errorf(wrapKind, errGivenUp, err), replyErr)
+	// Nobody does the work again: the caller knows that it failed. When the
+	// reply is lost, a second removal would find no station and say so.
+	return fmt.Errorf(wrapKind, errGivenUp, err)
 }
 
 // removeNow closes the connection of the station and deletes the station.
