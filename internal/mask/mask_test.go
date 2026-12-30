@@ -117,6 +117,10 @@ func looseTests() map[string]jsonTest {
 			`{"location":"ftp://user:PASS/WORD-7@PASSWORD-7@host/a b@c"}`,
 			`{"location":"ftp://***@host/a b@c"}`,
 		},
+		"password that looks like a parameter": {
+			`{"location":"ftp://user:PASSWORD-7&sig=PASSWORD-7@host/a"}`,
+			`{"location":"ftp://***@host/a"}`,
+		},
 		"parameter with an at sign": {
 			`{"location":"https://host/a?password=PASSWORD-7@PASSWORD-7"}`,
 			`{"location":"https://host/a?password=***"}`,
