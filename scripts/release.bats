@@ -374,7 +374,7 @@ EOF
   release v1.2.0
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"done: released v1.2.0"* ]]
-  grep -qx 'make lint test' "${LOG}"
+  grep -qx 'make lint test-coverage' "${LOG}"
   grep -qx 'gpg sign' "${LOG}"
   [ "$(git cat-file -t v1.2.0)" = "tag" ]
   [ "$(git -C "${ORIGIN}" cat-file -t v1.2.0)" = "tag" ]

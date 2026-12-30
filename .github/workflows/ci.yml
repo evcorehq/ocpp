@@ -20,10 +20,54 @@ concurrency:
 permissions: {}
 
 jobs:
+  # A merge of an up-to-date pull request gives main the files that the pull
+  # request already tested. The other jobs then skip their work. They still run
+  # when main has no Go cache for this week or for the current dependencies,
+  # because pull requests read the cache of main.
+  tested:
+    name: Tested files
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      skip: ${{ steps.tested.outputs.skip }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Look for a pull request that passed with the same files
+        id: tested
+        env:
+          HASH: ${{ hashFiles('go.mod', 'go.sum') }}
+        run: |
+          set -euo pipefail
+          run_id="$(bash scripts/tested-run.sh)"
+          if [[ -z "${run_id}" ]]; then
+            echo "::notice::No pull request passed with these files."
+            exit 0
+          fi
+          for job in checks test lint compose chart packages; do
+            key="go-${job}-$(date -u +%G-%V)-${HASH}"
+            count="$(gh api "repos/{owner}/{repo}/actions/caches?key=${key}&ref=${GITHUB_REF}" --jq .total_count)"
+            if [[ "${count}" == 0 ]]; then
+              echo "::notice::main has no cache ${key}, so every job runs."
+              exit 0
+            fi
+          done
+          echo "::notice::Run ${run_id} passed with these files."
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+
   # The short checks share one runner, because each job waits for its own.
   # A failed check does not stop the ones after it.
   checks:
     name: Checks
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -34,10 +78,9 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/setup-go
         with:
-          go-version-file: go.mod
-          cache: false
+          job: checks
 
       - name: Create reports directory
         run: mkdir -p reports
@@ -232,6 +275,8 @@ jobs:
 
   test:
     name: Test
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -241,10 +286,9 @@ jobs:
 
       # The version in go.mod, which also builds the release.
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/setup-go
         with:
-          go-version-file: go.mod
-          cache: false
+          job: test
 
       # Every level once, under -race, each package held to its coverage
       # floor (docs/testing.md section 8). The integration tests start
@@ -261,6 +305,19 @@ jobs:
           total="$(go tool cover -func=reports/coverage.out | tail -n 1 | awk '{print $NF}')"
           echo "::notice::Total coverage: ${total}"
 
+      # Known vulnerabilities also depend on the standard library, so this runs
+      # with the latest stable Go. The Security workflow repeats it every week.
+      - name: Set up the latest Go
+        if: ${{ !cancelled() }}
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Run govulncheck
+        if: ${{ !cancelled() }}
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest -test ./...
+
       - name: Upload test artifacts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -271,6 +328,8 @@ jobs:
 
   golangci-lint:
     name: golangci-lint
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -279,10 +338,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/setup-go
         with:
-          go-version-file: go.mod
-          cache: false
+          job: lint
 
       - name: Create reports directory
         run: mkdir -p reports
@@ -320,6 +378,8 @@ jobs:
 
   compose:
     name: Compose file
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -333,10 +393,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/setup-go
         with:
-          go-version-file: go.mod
-          cache: false
+          job: compose
 
       - name: Start the engine with tcsms
         run: docker compose up --build --detach --wait
@@ -384,6 +443,8 @@ jobs:
 
   chart:
     name: Helm chart
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -393,10 +454,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/setup-go
         with:
-          go-version-file: go.mod
-          cache: false
+          job: chart
 
       - name: Lint the chart
         run: helm lint --strict charts/ocpp
@@ -426,6 +486,8 @@ jobs:
   # with PostgreSQL 19 and Redis (ADR 0035).
   packages:
     name: Packages
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -437,10 +499,9 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/setup-go
         with:
-          go-version-file: go.mod
-          cache: false
+          job: packages
 
       - name: Lint the scripts
         run: shellcheck packaging/scripts/*.sh packaging/test/*.sh
@@ -448,17 +509,34 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # A pull request installs the Linux packages for amd64, so it builds only
+      # these. A release branch builds every platform, as the release does.
+      - name: Build only the platform of this runner
+        if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/') }}
+        run: |
+          yq --inplace 'explode(.)
+            | .builds[].goos = ["linux"]
+            | .builds[].goarch = ["amd64"]
+            | .dockers_v2[].platforms = ["linux/amd64"]' .goreleaser.yaml
+
       - name: Build the release files
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: v2.20.7
           args: release --snapshot --clean --skip=sign
 
-      - name: Test the .deb on Debian 13
-        run: packaging/test/test-package.sh dist/*_linux_amd64.deb debian:13
-
-      - name: Test the .deb on Ubuntu 24.04
-        run: packaging/test/test-package.sh dist/*_linux_amd64.deb ubuntu:24.04
-
-      - name: Test the .rpm on Rocky Linux 9
-        run: packaging/test/test-package.sh dist/*_linux_amd64.rpm rockylinux/rockylinux:9
+      # The hosts are containers, so this runner tests them at the same time.
+      - name: Test the packages on Debian 13, Ubuntu 24.04 and Rocky Linux 9
+        run: |
+          pids=()
+          packaging/test/test-package.sh dist/*_linux_amd64.deb debian:13 > debian.log 2>&1 & pids+=($!)
+          packaging/test/test-package.sh dist/*_linux_amd64.deb ubuntu:24.04 > ubuntu.log 2>&1 & pids+=($!)
+          packaging/test/test-package.sh dist/*_linux_amd64.rpm rockylinux/rockylinux:9 > rocky.log 2>&1 & pids+=($!)
+          failed=0
+          for pid in "${pids[@]}"; do wait "${pid}" || failed=1; done
+          for host in debian ubuntu rocky; do
+            echo "::group::${host}"
+            cat "${host}.log"
+            echo "::endgroup::"
+          done
+          exit "${failed}"

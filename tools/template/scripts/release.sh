@@ -104,8 +104,9 @@ if ! grep -qxF "$(git rev-parse 'HEAD^{tree}')" <<<"${full_test_trees}"; then
   exit 1
 fi
 
-echo "running quality gates (make lint test)..." >&2
-make lint test
+# Full tests ran the fuzz targets for these files, so they do not run again.
+echo "running quality gates (make lint test-coverage)..." >&2
+make lint test-coverage
 
 echo "creating signed tag '${tag}'..." >&2
 git tag -s "${tag}" -m "${tag_message}"

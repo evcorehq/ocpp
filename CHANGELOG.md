@@ -8,6 +8,18 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Build System
+
+- CI keeps the Go modules and the compiled code between runs, and skips its jobs
+  on `main` when a pull request passed with the same files.
+- `govulncheck` runs in the Test job of a pull request. The Security workflow
+  runs every Sunday only.
+- A pull request builds the Linux packages for amd64 only, and CI tests them on
+  the three Linux systems at the same time. A `release/` branch still builds
+  every platform.
+- `scripts/release.sh` does not fuzz again: Full tests did it for the same files.
+- `tools/template` has the same workflows.
+
 ## [v0.10.0] - 2026-12-30
 
 ### ⚠ BREAKING CHANGES
