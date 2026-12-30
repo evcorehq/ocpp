@@ -96,8 +96,13 @@ GORELEASE ?= go run golang.org/x/exp/cmd/gorelease@latest
 api-diff: ## List exported API changes compared with API_BASE (a git ref, default origin/main). Reports only.
 	@mkdir -p reports
 	@git worktree remove --force reports/api-base >/dev/null 2>&1 || true
-	@git worktree add --quiet --detach reports/api-base $(API_BASE)
-	@(cd reports/api-base && $(APIDIFF) -m -w ../api-base.export $(MODULE)); \
+	@git worktree add --quiet --detach reports/api-base $(API_BASE) || exit $$?; \
+	if [ ! -f reports/api-base/go.mod ]; then \
+		echo "$(API_BASE) has no go.mod, so it has no API to compare with."; \
+		git worktree remove --force reports/api-base; \
+		exit 0; \
+	fi; \
+	(cd reports/api-base && $(APIDIFF) -m -w ../api-base.export $(MODULE)); \
 	status=$$?; \
 	if [ $$status -eq 0 ]; then $(APIDIFF) -m reports/api-base.export $(MODULE); status=$$?; fi; \
 	git worktree remove --force reports/api-base; \
