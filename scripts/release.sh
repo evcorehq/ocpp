@@ -114,18 +114,16 @@ echo "pushing tag '${tag}'..." >&2
 if ! git push origin "refs/tags/${tag}"; then
   # Without the tag on origin nothing is released, so remove the local tag: it
   # would stop the next run. Ask the addresses that the push went to; they can
-  # differ from the one that fetch uses. ls-remote exits 2 when an address does
-  # not have the tag.
+  # differ from the one that fetch uses. ls-remote compares the end of a name,
+  # so look for the full name in its answer.
   push_urls="$(git remote get-url --push --all origin)"
   on_origin=no
   while IFS= read -r url; do
-    found=0
-    git ls-remote --exit-code "${url}" "refs/tags/${tag}" >/dev/null || found=$?
-    if [[ "${found}" -eq 0 ]]; then
+    if ! refs="$(git ls-remote "${url}" "refs/tags/${tag}")"; then
+      on_origin=unknown
+    elif [[ "${refs}"$'\n' == *$'\t'"refs/tags/${tag}"$'\n'* ]]; then
       on_origin=yes
       break
-    elif [[ "${found}" -ne 2 ]]; then
-      on_origin=unknown
     fi
   done <<<"${push_urls}"
 

@@ -331,6 +331,17 @@ EOF
   [ "$(git -C "${STATE}/push.git" tag --list)" = "v1.2.0" ]
 }
 
+@test "a branch of origin with the name of the tag is not the tag" {
+  # ls-remote compares the end of a name, so it also finds this branch.
+  git -C "${ORIGIN}" update-ref refs/heads/refs/tags/v1.2.0 main
+  printf '#!/bin/sh\nexit 1\n' > "${ORIGIN}/hooks/pre-receive"
+  chmod +x "${ORIGIN}/hooks/pre-receive"
+  release v1.2.0
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"origin does not have the tag 'v1.2.0'"* ]]
+  [ -z "$(git tag --list)" ]
+}
+
 @test "a release runs the quality gates, signs and pushes the tag, and publishes the notes" {
   release v1.2.0
   [ "${status}" -eq 0 ]
