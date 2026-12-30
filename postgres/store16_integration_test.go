@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -422,4 +423,93 @@ func TestStore16_ClosedDatabase(t *testing.T) {
 
 	_, err = charge.Transactions(ctx, identity, nil, firstTransactionId)
 	wantFault(t, err)
+}
+
+// A pending Charge Point may still send the messages that the Central System
+// asked for, after another instance loads it (OCPP 1.6, section 4.2).
+func TestStore16_Triggered(t *testing.T) {
+	t.Parallel()
+
+	charge := postgres.NewStore16(testdb.Pool(t), operator.DefaultID)
+
+	pending, _, err := chargepoint.New(identity).Boot(
+		message[bootnotification.Req](t, bootReq),
+		message[bootnotification.Conf](t, strings.Replace(
+			bootConf, "Accepted", "Pending", oneRow,
+		)),
+	)
+	check(t, err)
+
+	want, _ := pending.Trigger(chargepoint.Instruction{
+		MessageId: askedID, Message: chargepoint.Message{
+			Action:      ocpp16j.ActionStatusNotification,
+			ConnectorId: new(firstEvse),
+		},
+		Once: true, Accepted: false,
+	}).Trigger(chargepoint.Instruction{
+		MessageId: otherID, Message: chargepoint.Message{
+			Action: ocpp16j.ActionMeterValues, ConnectorId: nil,
+		},
+		Once: false, Accepted: false,
+	}).Accept(otherID)
+	check(t, charge.SaveChargePoint(t.Context(), want))
+	wantChargePoint(t, charge, identity, want)
+}
+
+// The engine applies a message again when it could not save the session. The
+// transaction gets its meter values once.
+func TestStore16_MeterValuesTwice(t *testing.T) {
+	t.Parallel()
+
+	charge := postgres.NewStore16(testdb.Pool(t), operator.DefaultID)
+
+	started, _ := transaction.Start(identity,
+		message[starttransaction.Req](t, startReq),
+		message[starttransaction.Conf](t, startConf),
+	)
+	check(t, charge.SaveTransaction(t.Context(), started))
+
+	for _, messageID := range []string{"m1", "m1", "m2"} {
+		found, err := charge.Transaction(
+			t.Context(), identity, started.TransactionId(),
+		)
+		check(t, err)
+
+		recorded, event, err := found.RecordMeterValues(
+			message[metervalues.Req](t, lateValues),
+		)
+		check(t, err)
+		check(t, charge.SaveTransaction(
+			postgres.WithMessage(t.Context(), connectionOne, messageID),
+			recorded, record(t, event),
+		))
+	}
+
+	const messages = 2
+
+	got, err := charge.Transaction(
+		t.Context(), identity, started.TransactionId(),
+	)
+	check(t, err)
+
+	if values := got.MeterValues(); len(values) != messages {
+		t.Errorf("%d meter values, want %d", len(values), messages)
+	}
+}
+
+// PostgreSQL refuses the character U+0000. No station has it in its identity.
+func TestStore16_NulIdentity(t *testing.T) {
+	t.Parallel()
+
+	charge := postgres.NewStore16(testdb.Pool(t), operator.DefaultID)
+
+	_, err := charge.Transaction(
+		t.Context(), "CS\x001", integer(t, firstTransactionId),
+	)
+	wantError(t, err, store.ErrNotFound)
+
+	found, err := charge.Transactions(t.Context(), "CS\x001", nil, all)
+	if err != nil || found != nil {
+		t.Errorf("Transactions = %v, %v, want none", found, err)
+	}
 }

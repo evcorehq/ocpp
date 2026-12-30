@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/evcorehq/ocpp/apiserver"
@@ -27,14 +28,19 @@ const nodeCheckInterval = 10 * time.Second
 // receivers is how many receivers take messages from the queue at once. The
 // queue keeps the order of each station across receivers.
 //
-// A receiver holds its message while the Decider answers. One operator can have
-// maxDeciderCalls of them, so that its Decider stops no station of another
-// operator, and no message that needs no Decider.
+// A receiver holds its message while the Decider answers, and while the call
+// waits for its turn. A Decider that hangs holds the receivers for at most
+// deciderPatience. After that its calls do not wait, so that at most
+// maxDeciderCalls receivers wait for it, and the others take the messages of
+// the other operators.
 const receivers = 64
 
 // queuePause is the wait before the core asks the queue server again after a
 // fault. The driver has tried a few times before it reports one.
 const queuePause = time.Second
+
+// oneFault is one more in queueFaults.
+const oneFault = 1
 
 // repliers is how many receivers take the replies to this instance.
 const repliers = 1
@@ -59,7 +65,9 @@ type core struct {
 	// endStreams ends the event streams, and endCommands the commands that
 	// wait for a station.
 	endStreams, endCommands context.CancelFunc
-	logger                  *slog.Logger
+	// queueFaults counts the times that the queue did not answer.
+	queueFaults atomic.Uint64
+	logger      *slog.Logger
 }
 
 // endings tells the API services of a core that stops when to end a request.
@@ -128,6 +136,7 @@ func newCore(config coreConfig) *core {
 		endStreams:  endStreams,
 		endCommands: endCommands,
 		logger:      config.Logger,
+		queueFaults: atomic.Uint64{},
 	}
 }
 
@@ -196,6 +205,7 @@ func (c *core) serve(ctx context.Context) error {
 		case errors.Is(err, ocppqueue.ErrClosed):
 			return fmt.Errorf("queue: %w", err)
 		default:
+			c.queueFaults.Add(oneFault)
 			c.logger.WarnContext(
 				ctx, "the queue does not answer", slog.Any(errorKey, err),
 			)
@@ -242,28 +252,38 @@ func (c *core) beginStop() {
 //
 // The first check waits until a node that runs has sent a heartbeat again. The
 // ones that came while no core ran are still in the queue, so an old one says
-// nothing yet.
+// nothing yet. The same is true after a fault of the queue or of the database,
+// which keeps the heartbeats.
 func (c *core) watchNodes(ctx context.Context) {
-	wait := link.NodeTimeout
+	wait, seen := link.NodeTimeout, c.queueFaults.Load()
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(wait):
-			c.checkNodes(ctx)
+		}
 
-			wait = nodeCheckInterval
+		faults := c.queueFaults.Load()
+		if faults != seen {
+			wait, seen = link.NodeTimeout, faults
+
+			continue
+		}
+
+		wait = nodeCheckInterval
+		if c.checkNodes(ctx) != nil {
+			wait = link.NodeTimeout
 		}
 	}
 }
 
 // checkNodes ends the connections of gateway nodes that stopped beating
-// or restarted, and logs a failure.
-func (c *core) checkNodes(ctx context.Context) {
+// or restarted. It logs a failure, and returns it.
+func (c *core) checkNodes(ctx context.Context) error {
 	const name = "check gateway nodes"
 
-	_ = background(ctx, c.record.Tracers, name,
+	return background(ctx, c.record.Tracers, name,
 		func(ctx context.Context) error {
 			err := c.link.CheckNodes(ctx)
 			if err != nil {

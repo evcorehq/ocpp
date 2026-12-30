@@ -1,0 +1,35 @@
+// Package fault keeps the text of an internal fault, such as the error of a
+// database, from the callers of the APIs. The program logs the text.
+package fault
+
+import (
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+// fault is an error with two texts: its own one for the log, and the one of
+// its status for the caller.
+type fault struct {
+	error
+
+	answer *status.Status
+}
+
+// New returns err with the status that the caller of an API gets instead: code
+// and text. gRPC sends the status, and Error gives the text of err.
+func New(err error, code codes.Code, text string) error {
+	return fault{error: err, answer: status.New(code, text)}
+}
+
+// Is reports whether err hides its text from the caller.
+func Is(err error) bool {
+	_, hidden := err.(fault) //nolint:errorlint // gRPC does not unwrap either
+
+	return hidden
+}
+
+// GRPCStatus returns what the caller gets.
+func (f fault) GRPCStatus() *status.Status { return f.answer }
+
+// Unwrap returns the hidden error.
+func (f fault) Unwrap() error { return f.error }

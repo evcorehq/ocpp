@@ -14,18 +14,13 @@ From proto to OCPP it checks every value with the constructors of ocpp16types,
 so a value that breaks the spec becomes an error. From OCPP to proto it copies:
 the values are already checked.
 
-An enum of ocppapi lists UNSPECIFIED as 0 and then the spec values in the spec's
-order, numbered from 1 (ocppapi checks this in its contract test). So a proto
-enum number n is the spec value at index n-1 of the spec's list.
+Each value of an enum of ocppapi has the text of the spec in the option
+spec_value. [SpecValue] and [ProtoValue] use it. UNSPECIFIED has none.
 
 ## Reference
 
 | Name | What it is |
 | --- | --- |
-| [`ChargePointErrorCode`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#ChargePointErrorCode) | ChargePointErrorCode returns the proto value of a ChargePointErrorCode (section 7.6). |
-| [`ChargePointStatus`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#ChargePointStatus) | ChargePointStatus returns the proto value of a ChargePointStatus (section 7.7). |
-| [`DataTransferStatus`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#DataTransferStatus) | DataTransferStatus returns the DataTransferStatus of a proto value (section 7.23). |
-| [`DataTransferStatusProto`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#DataTransferStatusProto) | DataTransferStatusProto returns the proto value of a DataTransferStatus (section 7.23). |
 | [`DateTime`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#DateTime) | DateTime returns the dateTime of a proto timestamp, checked by ocpp16types.NewDateTime. |
 | [`IdTag`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#IdTag) | IdTag returns the text of an IdToken (section 7.28). |
 | [`IdTagInfo`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#IdTagInfo) | IdTagInfo returns the IdTagInfo of a proto IdTagInfo (section 7.27), checked by ocpp16types. |
@@ -43,8 +38,6 @@ enum number n is the spec value at index n-1 of the spec's list.
 | [`OptionalTimestamp`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalTimestamp) | OptionalTimestamp returns the proto form of an optional dateTime, or nil. |
 | [`ProtoValue`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#ProtoValue) | ProtoValue returns the proto enum value with the spec value, or UNSPECIFIED when there is none. |
 | [`Reason`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#Reason) | Reason returns the proto value of an optional Reason (section 7.36). |
-| [`RegistrationStatus`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#RegistrationStatus) | RegistrationStatus returns the RegistrationStatus of a proto value (section 7.38). |
-| [`RegistrationStatusProto`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#RegistrationStatusProto) | RegistrationStatusProto returns the proto value of a RegistrationStatus (section 7.38). |
 | [`SpecValue`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#SpecValue) | SpecValue returns the spec value of a proto enum value: its option spec_value. |
 | [`StartTransaction`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#StartTransaction) | StartTransaction returns the proto form of a StartTransaction.req (section 6.45) with its answer (section 6.46). |
 | [`StatusNotification`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#StatusNotification) | StatusNotification returns the proto form of a StatusNotification.req (section 6.47). |
@@ -56,3 +49,6 @@ This package is part of [`ocpp`](../../../README.md).
 
 _This file comes from the Go source: change the package comment or the example,
 then run `make readmes`._
+
+[ProtoValue]: https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#ProtoValue
+[SpecValue]: https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#SpecValue

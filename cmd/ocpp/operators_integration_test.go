@@ -41,7 +41,8 @@ const (
 	resetDone    = `{"status":"Accepted"}`
 )
 
-// answeringCSMS is a CSMS that gives every idTag the same status.
+// answeringCSMS is a CSMS that accepts every station, and gives every idTag the
+// same status.
 type answeringCSMS struct {
 	deciderpb.UnimplementedDeciderServiceServer
 
@@ -55,6 +56,18 @@ func (c answeringCSMS) Authorize(
 	info.Status = c.status
 
 	return &deciderpb.AuthorizeResponse{IdTagInfo: info}, nil
+}
+
+func (answeringCSMS) BootNotification(
+	context.Context, *deciderpb.BootNotificationRequest,
+) (*deciderpb.BootNotificationResponse, error) {
+	const interval = 300
+
+	answer := new(deciderpb.BootNotificationResponse)
+	answer.Status = typespb.RegistrationStatus_REGISTRATION_STATUS_ACCEPTED
+	answer.Interval = interval
+
+	return answer, nil
 }
 
 // serveCSMS serves a CSMS that gives every idTag the status, and returns its

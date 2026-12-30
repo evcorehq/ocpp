@@ -420,8 +420,9 @@ func TestStations_DeleteManyEvents(t *testing.T) {
 }
 
 // Delete works through more transactions, and more events of one transaction,
-// than one batch holds. It reads only a few rows for each one: without the
-// index on the transaction id, it would read all of them each time.
+// than one batch holds. OCPP 2.0.1 allows a negative seqNo. It reads only a few
+// rows for each one: without the index on the transaction id, it would read all
+// of them each time.
 func TestStations_DeleteManyTransactions(t *testing.T) {
 	t.Parallel()
 
@@ -453,7 +454,7 @@ func TestStations_DeleteManyTransactions(t *testing.T) {
 			"timestamp":"2026-12-25T06:00:00Z","triggerReason":"Authorized",
 			"seqNo":1,"transactionInfo":{"transactionId":"T1"},
 			"idToken":{"idToken":"DRIVER-7","type":"Central"}}'
-			FROM started, generate_series(1, $3::int) AS seq_no`,
+			FROM started, generate_series(-1, $3::int) AS seq_no`,
 	} {
 		_, err := database.ExecContext(
 			t.Context(), statement, identity, operator.DefaultID, manyRows,

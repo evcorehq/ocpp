@@ -1572,3 +1572,44 @@ func TestHandle_FrameReceivedAt(t *testing.T) {
 		t.Errorf("frames received at %v, want %v then %v", got, read, taken)
 	}
 }
+
+// racingRegistry raises the security profile of a station between the check of
+// a Connect and its record, as another connection of the station does.
+type racingRegistry struct {
+	registry.Store
+}
+
+func (r racingRegistry) Update(
+	ctx context.Context,
+	stationID string,
+	change func(registry.Station) registry.Station,
+) error {
+	err := r.Store.Update(ctx, stationID,
+		func(station registry.Station) registry.Station {
+			station.SecurityProfile = ocppsecurity.ProfileTLSBasic
+
+			return station
+		},
+	)
+	if err != nil {
+		return err //nolint:wrapcheck // the fake gives the error on.
+	}
+
+	//nolint:wrapcheck // the fake gives the error on.
+	return r.Store.Update(ctx, stationID, change)
+}
+
+// "The CSMS SHALL NOT allow the Charging Station to connect with a lower
+// security profile anymore" (A05.FR.07).
+func TestHandle_ConnectAfterHigherProfile(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.server.Registry = racingRegistry{Store: fix.registry}
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	refused := fix.next(t, gatewayA).GetConnectResult().GetRefused()
+	if refused.GetHttpStatus() != statusUnauthorized {
+		t.Errorf("got %v, want Refused 401", refused)
+	}
+}

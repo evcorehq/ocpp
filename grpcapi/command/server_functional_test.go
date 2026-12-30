@@ -6,10 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/evcorehq/ocpp/grpcapi/command"
 	pb "github.com/evcorehq/ocppapi/command"
@@ -27,6 +30,7 @@ const (
 	// accepted is the payload of a response with the status Accepted.
 	accepted = `{"status":"Accepted"}`
 	reset    = "Reset"
+	resetNow = `{"type":"Immediate"}`
 )
 
 var errBroken = errors.New("broken")
@@ -406,9 +410,38 @@ func TestServer_failures(t *testing.T) {
 
 				_, _, err := run(t,
 					station{version: version, answer: test.answer},
-					reset, `{"type":"Immediate"}`)
+					reset, resetNow)
 				wantCode(t, err, test.want)
 			})
+		}
+	}
+}
+
+// A response with the results of another request tells the CSMS nothing (OCPP
+// 2.0.1 and 2.1, B05.FR.01 to B05.FR.03).
+func TestServer_answerForAnotherRequest(t *testing.T) {
+	t.Parallel()
+
+	const (
+		request = `{"setVariableData":[{"attributeValue":"30",` +
+			`"component":{"name":"OCPPCommCtrlr"},` +
+			`"variable":{"name":"HeartbeatInterval"}}]}`
+		answer = `[3,"1",{"setVariableResult":[{` +
+			`"attributeStatus":"Accepted",` +
+			`"component":{"name":"OCPPCommCtrlr"},` +
+			`"variable":{"name":"WebSocketPingInterval"}}]}]`
+	)
+
+	for _, version := range []translate.Version{
+		translate.OCPP201, translate.OCPP21,
+	} {
+		_, _, err := run(t,
+			station{version: version, answer: says(answer)},
+			"SetVariables", request)
+		wantCode(t, err, codes.Internal)
+
+		if !strings.Contains(status.Convert(err).Message(), "B05.FR.02") {
+			t.Errorf("%s: %v, want the rule B05.FR.02", version, err)
 		}
 	}
 }
@@ -467,7 +500,7 @@ func TestServer_callError(t *testing.T) {
 	for _, version := range allVersions() {
 		_, _, err := run(t, station{version: version, answer: says(
 			`[4,"1","NotSupported","no",{"a":1}]`,
-		)}, reset, `{"type":"Immediate"}`)
+		)}, reset, resetNow)
 		wantCode(t, err, codes.Aborted)
 
 		details := status.Convert(err).Details()
@@ -525,5 +558,61 @@ func TestServer_invalidRequest(t *testing.T) {
 				t.Errorf("got %v, want InvalidArgument", err)
 			}
 		})
+	}
+}
+
+// A status goes out in the header fields of the answer. Many gRPC clients take
+// 8 KiB of them, so a long text is cut, and long errorDetails are left out.
+func TestServer_longStatus(t *testing.T) {
+	t.Parallel()
+
+	const (
+		limit   = 8 << 10
+		tooLong = 6 << 10
+	)
+
+	long := strings.Repeat("é", tooLong)
+
+	for name, test := range map[string]struct {
+		answer func([]byte) ([]byte, error)
+		want   codes.Code
+	}{
+		"refused": {
+			fails(fmt.Errorf("%w: %s", command.ErrInvalidCall, long)),
+			codes.InvalidArgument,
+		},
+		"CALLERROR": {
+			says(`[4,"1","NotSupported","no",{"a":"` + long + `"}]`),
+			codes.Aborted,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, _, err := run(t,
+				station{version: translate.OCPP16, answer: test.answer},
+				reset, resetNow)
+			wantCode(t, err, test.want)
+
+			got := status.Convert(err)
+			if size := proto.Size(got.Proto()); size > limit ||
+				!utf8.ValidString(got.Message()) {
+				t.Errorf("a status of %d bytes: %s", size, got.Message())
+			}
+		})
+	}
+}
+
+// The caller does not get the text of a fault of the core.
+func TestServer_faultWithoutText(t *testing.T) {
+	t.Parallel()
+
+	_, _, err := run(t,
+		station{version: translate.OCPP16, answer: fails(errBroken)},
+		reset, resetNow)
+
+	got := status.Convert(err).Message()
+	if strings.Contains(got, errBroken.Error()) || !errors.Is(err, errBroken) {
+		t.Errorf("status text %q of %v", got, err)
 	}
 }

@@ -29,8 +29,9 @@
 //   - Canceled: ctx was canceled before the station answered.
 //   - Aborted: the station answered with a CALLERROR (OCPP-J section 4.2.3).
 //     The status carries a CallError detail of ocppapi.
-//   - Internal: the answer of the station breaks the spec, or the Caller failed
-//     in another way.
+//   - Internal: the answer of the station breaks the spec, for example because
+//     its results are not those of the request (B05.FR.01), or the Caller
+//     failed in another way. The station may have run the command.
 //
 // [ADR 0044]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0044-one-api-for-every-version.md
 package command

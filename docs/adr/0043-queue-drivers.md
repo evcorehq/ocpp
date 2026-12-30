@@ -103,7 +103,7 @@ nothing left to end.
 socket. The core confirms each frame that it handled, with its number
 (`FrameHandled`), before the Ack. The gateway counts the frames without a
 confirmation, their size and the age of the oldest one. The limits of ADR 0030
-section 2 stay: 30 seconds, 16 frames, 2 MiB.
+section 2 stay: 30 seconds and 2 MiB.
 
 ### 3. A node that starts again
 

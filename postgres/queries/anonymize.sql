@@ -86,15 +86,21 @@ WHERE position = sqlc.arg(position);
 SELECT transaction_position, seq_no, request
 FROM transaction_event
 WHERE transaction_position = sqlc.arg(transaction_position)
-    AND seq_no > sqlc.arg(after_seq_no)
+    AND seq_no > sqlc.arg(after_seq_no)::bigint
 ORDER BY seq_no
 LIMIT sqlc.arg(max_count);
 
--- name: SetTransactionEvent :exec
-UPDATE transaction_event
-SET request = sqlc.arg(request)
-WHERE transaction_position = sqlc.arg(transaction_position)
-    AND seq_no = sqlc.arg(seq_no);
+-- SetTransactionEvents takes a JSON list of seqNos and a JSON list with their
+-- requests, so that a transaction with many events needs few statements.
+-- name: SetTransactionEvents :exec
+UPDATE transaction_event AS kept
+SET request = changed.request
+FROM ROWS FROM (
+    json_array_elements_text(sqlc.arg(seq_nos)::json),
+    json_array_elements(sqlc.arg(requests)::json)
+) AS changed (seq_no, request)
+WHERE kept.transaction_position = sqlc.arg(transaction_position)
+    AND kept.seq_no = changed.seq_no::integer;
 
 -- name: ListStationEvents :many
 SELECT event_id, subprotocol, payload

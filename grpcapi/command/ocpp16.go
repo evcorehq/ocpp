@@ -92,8 +92,8 @@ func on16[R outbound.Request](action ocpp16j.Action) message {
 
 			return encode(call)
 		},
-		check: func(payload json.RawMessage) error {
-			_, err := outbound.DecodeConf(action, payload)
+		check: func(_, response json.RawMessage) error {
+			_, err := outbound.DecodeConf(action, response)
 
 			return err
 		},

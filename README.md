@@ -121,7 +121,7 @@ services wait. Install the missing server, or set `OCPP_DATABASE_URL` or
 | Change a setting | Edit `/etc/ocpp/ocpp.env`, then `sudo systemctl restart ocpp ocpp-gateway` |
 | Read the log | `journalctl -u ocpp -u ocpp-gateway -u ocpp-queue` |
 | Open the API to other hosts | Set `OCPP_API_LISTEN_ADDRESS` and the two `OCPP_API_TLS_` files. The API listens on `127.0.0.1:8080` until then |
-| Upgrade | Install the new package. It keeps the settings and the data, and restarts both services, so the stations connect again |
+| Upgrade | Install the new package. It keeps the settings and the data, and restarts the queue, the core and the gateway, so the stations connect again |
 | Remove | `sudo dpkg -r ocpp` or `sudo rpm -e ocpp`. The settings stay; `sudo dpkg --purge ocpp` deletes them. The database always stays |
 
 A release also has archives with both programs for Linux, macOS and Windows,
@@ -295,8 +295,9 @@ curl -H "$auth" -X POST localhost:8080/v1/operators \
 - **The Decider** is the one of the operator's CSMS. Without it, the stations get
   the fallback answers of the spec.
 - **The certificate.** Each subdomain needs one of its own, because the spec
-  refuses wildcards. Put it in the folder `OCPP_TLS_CERT_DIR` of the gateway.
-  You also make the DNS record.
+  refuses wildcards. It names the operator of the CSMS as its organizationName
+  (A00.FR.509), so one from Let's Encrypt does not work. Put it in the folder
+  `OCPP_TLS_CERT_DIR` of the gateway. You also make the DNS record.
 
 An operator has no limits yet, so a busy one can slow down the others. The link
 to the Decider has no TLS: keep it on a private network.

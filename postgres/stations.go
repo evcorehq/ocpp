@@ -238,7 +238,8 @@ type networkKey struct {
 	KeyHash string `json:"keyHash"`
 }
 
-// keyChange is the stored form of a registry.KeyChange.
+// keyChange is the stored form of a registry.KeyChange. KeyHash is empty for a
+// slot that gets no password.
 type keyChange struct {
 	MessageID  string `json:"messageId"`
 	Slot       string `json:"slot,omitempty"`
@@ -265,7 +266,7 @@ func encodeStation(station registry.Station) (gen.GetStationRow, error) {
 	for index, change := range station.KeyChanges {
 		keys[index] = keyChange{
 			MessageID: change.MessageID, Slot: change.Slot,
-			ActiveSlot: change.ActiveSlot, KeyHash: change.Key.String(),
+			ActiveSlot: change.ActiveSlot, KeyHash: encodeHash(change.Key),
 		}
 	}
 
@@ -293,17 +294,12 @@ func encodeStation(station registry.Station) (gen.GetStationRow, error) {
 		)
 	}
 
-	hash := noHash
-	if station.HasKey() {
-		hash = station.Key.String()
-	}
-
 	return gen.GetStationRow{
 		Identity:    station.Identity,
 		Subprotocol: station.Subprotocol,
 		//nolint:gosec // a valid profile is 0 to 3
 		SecurityProfile:      int16(station.SecurityProfile),
-		AuthorizationKeyHash: hash,
+		AuthorizationKeyHash: encodeHash(station.Key),
 		KeyChanges:           keyChanges,
 		ProfileChanges:       profileChanges,
 		SerialNumber:         station.CertificateSubject.SerialNumber,
@@ -323,19 +319,14 @@ func decodeStation(row gen.GetStationRow) (registry.Station, error) {
 		OrganizationName: row.OrganizationName,
 	}
 
-	var hashErr error
-	if row.AuthorizationKeyHash != noHash {
-		station.Key, hashErr = ocppsecurity.ParseKeyHash(
-			row.AuthorizationKeyHash,
-		)
-	}
-
 	var (
+		hashErr    error
 		networkErr error
 		keyErr     error
 		profileErr error
 	)
 
+	station.Key, hashErr = decodeHash(row.AuthorizationKeyHash)
 	station.NetworkKeys, networkErr = decodeNetworkKeys(row.NetworkKeys)
 	station.KeyChanges, keyErr = decodeKeyChanges(row.KeyChanges)
 	station.ProfileChanges, profileErr = decodeProfileChanges(
@@ -348,6 +339,25 @@ func decodeStation(row gen.GetStationRow) (registry.Station, error) {
 	}
 
 	return station, nil
+}
+
+// encodeHash returns the stored form of hash. The zero hash means that there is
+// no password.
+func encodeHash(hash ocppsecurity.KeyHash) string {
+	if hash == (ocppsecurity.KeyHash{}) {
+		return noHash
+	}
+
+	return hash.String()
+}
+
+func decodeHash(text string) (ocppsecurity.KeyHash, error) {
+	if text == noHash {
+		return ocppsecurity.KeyHash{}, nil
+	}
+
+	//nolint:wrapcheck // decodeStation names the station.
+	return ocppsecurity.ParseKeyHash(text)
 }
 
 func decodeNetworkKeys(text json.RawMessage) ([]registry.NetworkKey, error) {
@@ -381,7 +391,7 @@ func decodeKeyChanges(text json.RawMessage) ([]registry.KeyChange, error) {
 
 	changes := make([]registry.KeyChange, len(stored))
 	for index, change := range stored {
-		hash, err := ocppsecurity.ParseKeyHash(change.KeyHash)
+		hash, err := decodeHash(change.KeyHash)
 		if err != nil {
 			return nil, fmt.Errorf("key changes: %w", err)
 		}

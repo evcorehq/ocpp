@@ -1,0 +1,124 @@
+//go:build !unit && !integration
+
+package session_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/evcorehq/ocpp/session"
+	"github.com/evcorehq/ocppcore/engine"
+)
+
+const (
+	keyCall = `[2,"key-1","ChangeConfiguration",` +
+		`{"key":"AuthorizationKey",` +
+		`"value":"46454443424139383736353433323130"}]`
+	noChanges = 0
+	oneChange = 1
+)
+
+// wantChanges checks the number of passwords that the station may still accept.
+func (fix fixture) wantChanges(t *testing.T, want int) {
+	t.Helper()
+
+	found, err := fix.stations.Station(t.Context(), station)
+	if err != nil {
+		t.Fatalf("Station: %v", err)
+	}
+
+	if len(found.KeyChanges) != want {
+		t.Errorf("%d open changes, want %d", len(found.KeyChanges), want)
+	}
+}
+
+// A station that never got a new password cannot connect with it: only the
+// CALL that went out opens a change (OCPP 1.6 Security Whitepaper, A01).
+func TestCall_PasswordNeverSent(t *testing.T) {
+	t.Parallel()
+
+	for name, end := range map[string]struct {
+		change func(t *testing.T, fix fixture, stop context.CancelFunc)
+		want   error
+	}{
+		"closed": {func(t *testing.T, fix fixture, _ context.CancelFunc) {
+			t.Helper()
+
+			err := fix.runner.Closed(t.Context(), fix.conn)
+			if err != nil {
+				t.Errorf(closedFailed, err)
+			}
+		}, session.ErrOffline},
+		"replaced": {func(t *testing.T, fix fixture, _ context.CancelFunc) {
+			t.Helper()
+
+			err := fix.runner.Open(
+				t.Context(), connection("conn-2", engine.OCPP16),
+			)
+			if err != nil {
+				t.Errorf(openFailed, err)
+			}
+		}, session.ErrOffline},
+		"taken back": {func(_ *testing.T, _ fixture, stop context.CancelFunc) {
+			stop()
+		}, context.Canceled},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fix := newFixture16(t)
+			first := fix.callAsync(t.Context(), t, clearCall)
+			fix.sent.want(t, clearCall)
+
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+
+			queued := fix.callAsync(ctx, t, keyCall)
+			fix.wantQueued(t)
+			fix.wantChanges(t, oneChange)
+
+			end.change(t, fix, stop)
+			wantError(t, (<-queued).err, end.want)
+			fix.wantChanges(t, noChanges)
+			fix.sent.want(t, clearCall)
+
+			// The first caller waits until the connection closes.
+			err := fix.runner.Closed(t.Context(), fix.conn)
+			if err != nil {
+				t.Errorf(closedFailed, err)
+			}
+
+			<-first
+		})
+	}
+}
+
+// The engine opens the change before it saves the session. When the save fails,
+// the CALL never goes out.
+func TestCall_PasswordNotSaved(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture16(t)
+	fix.store.allow(noSaves)
+	wantBroken(t, fix.call(t, keyCall))
+	fix.wantChanges(t, noChanges)
+	fix.sent.want(t)
+}
+
+// The station may have the password of a CALL that went out, also when it did
+// not answer.
+func TestCall_PasswordSent(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture16(t)
+	sent := fix.callAsync(t.Context(), t, keyCall)
+	fix.sent.want(t, keyCall)
+
+	err := fix.runner.Closed(t.Context(), fix.conn)
+	if err != nil {
+		t.Fatalf(closedFailed, err)
+	}
+
+	wantError(t, (<-sent).err, session.ErrNoAnswer)
+	fix.wantChanges(t, oneChange)
+}

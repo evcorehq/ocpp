@@ -120,9 +120,9 @@ func TestSpecValue_unspecified(t *testing.T) {
 	t.Parallel()
 
 	for _, number := range []pb.DataTransferStatus{unspecified, beyond} {
-		_, err := DataTransferStatus(field, number)
+		_, err := SpecValue[types.DataTransferStatus](field, number)
 		if !errors.Is(err, ErrUnspecified) {
-			t.Errorf("DataTransferStatus(%d) err = %v", number, err)
+			t.Errorf("SpecValue(%d) err = %v", number, err)
 		}
 	}
 }

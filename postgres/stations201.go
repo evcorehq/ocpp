@@ -186,7 +186,7 @@ func toStationState201(
 	}
 
 	triggered, err := json.Marshal(
-		append([]ocpp201j.Action{}, station.Triggered()...),
+		append([]chargingstation.Instruction{}, station.Triggered()...),
 	)
 	if err != nil {
 		return gen.PutStationStateParams{}, fmt.Errorf(
@@ -305,7 +305,7 @@ func bootedStation(
 		}
 	}
 
-	var triggered []ocpp201j.Action
+	var triggered []chargingstation.Instruction
 
 	err = json.Unmarshal(row.Triggered, &triggered)
 	if err != nil {
@@ -314,8 +314,8 @@ func bootedStation(
 		)
 	}
 
-	for _, action := range triggered {
-		station = station.Trigger(action)
+	for _, instruction := range triggered {
+		station = station.Trigger(instruction)
 	}
 
 	return station, nil

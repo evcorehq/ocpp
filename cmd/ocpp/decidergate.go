@@ -14,8 +14,10 @@ const (
 	// maxDeciderCalls is how many calls to the Decider of one operator run at
 	// once. Each one holds a receiver.
 	maxDeciderCalls = receivers / 2
-	// deciderPatience is how long a call waits for a free place.
-	deciderPatience = 500 * time.Millisecond
+	// deciderPatience is how long a Decider with every place taken may give no
+	// answer. It is longer than a slow answer takes, and shorter than the
+	// deadline of a call.
+	deciderPatience = 5 * time.Second
 )
 
 // deciderGate limits the calls that run at once on the Decider of one operator.
@@ -24,7 +26,11 @@ const (
 // (ADR 0017), and the receivers stay free for the others.
 type deciderGate struct {
 	places chan struct{}
-	// stuck is true from the first call that waited in vain until a call ends.
+	// answered is when the Decider answered last. It is nil before the first
+	// answer.
+	answered atomic.Pointer[time.Time]
+	// stuck is true from the first call that waited in vain until the Decider
+	// answers.
 	stuck atomic.Bool
 }
 
@@ -53,7 +59,24 @@ func (g *deciderGate) call(
 	}
 	defer g.leave()
 
-	return invoke(ctx, method, request, reply, conn, options...)
+	err := invoke(ctx, method, request, reply, conn, options...)
+	if hasAnswered(err) {
+		g.answered.Store(new(time.Now()))
+		g.stuck.Store(false)
+	}
+
+	return err
+}
+
+// hasAnswered reports whether a call with err got an answer of the Decider.
+func hasAnswered(err error) bool {
+	//nolint:exhaustive // Every other code comes from the Decider.
+	switch status.Code(err) {
+	case codes.DeadlineExceeded, codes.Canceled, codes.Unavailable:
+		return false
+	default:
+		return true
+	}
 }
 
 // enter takes a place. It returns false when none gets free in time.
@@ -68,22 +91,49 @@ func (g *deciderGate) enter(ctx context.Context) bool {
 		return false
 	}
 
+	return g.wait(ctx)
+}
+
+// wait takes the next free place. It gives up when ctx ends, or when the
+// Decider answers no call for deciderPatience.
+func (g *deciderGate) wait(ctx context.Context) bool {
 	timer := time.NewTimer(deciderPatience)
 	defer timer.Stop()
 
-	select {
-	case g.places <- struct{}{}:
-		return true
-	case <-timer.C:
-		g.stuck.Store(true)
-	case <-ctx.Done():
+	for {
+		select {
+		case g.places <- struct{}{}:
+			return true
+		case <-ctx.Done():
+			return false
+		case <-timer.C:
+		}
+
+		rest := g.rest()
+		if rest <= noTime {
+			g.stuck.Store(true)
+
+			return false
+		}
+
+		timer.Reset(rest)
+	}
+}
+
+// noTime is a wait that is over.
+const noTime time.Duration = 0
+
+// rest returns how long the Decider may still give no answer.
+func (g *deciderGate) rest() time.Duration {
+	answered := g.answered.Load()
+	if answered == nil {
+		return noTime
 	}
 
-	return false
+	return deciderPatience - time.Since(*answered)
 }
 
 // leave gives the place back.
 func (g *deciderGate) leave() {
 	<-g.places
-	g.stuck.Store(false)
 }

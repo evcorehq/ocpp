@@ -3,6 +3,7 @@ package command
 import (
 	"encoding/json"
 
+	"github.com/evcorehq/ocpp201/dispatch"
 	"github.com/evcorehq/ocpp201j"
 	"github.com/evcorehq/ocpp201messages/cancelreservation"
 	"github.com/evcorehq/ocpp201messages/certificatesigned"
@@ -198,12 +199,24 @@ func on201[Q ocpp201j.RequestPayload, R ocpp201j.ResponsePayload](
 
 			return encode(call)
 		},
-		check: func(payload json.RawMessage) error {
-			_, err := ocpp201j.DecodeResponse[R](payload)
-
-			return err
+		check: func(request, response json.RawMessage) error {
+			return check201[R](action, request, response)
 		},
 	}
+}
+
+// check201 checks a response of the station on its own, and then against the
+// request.
+func check201[R ocpp201j.ResponsePayload](
+	action ocpp201j.Action,
+	request, response json.RawMessage,
+) error {
+	_, err := ocpp201j.DecodeResponse[R](response)
+	if err != nil {
+		return err
+	}
+
+	return dispatch.CheckAnswer(action, request, response)
 }
 
 // answer201 reads the frame that answers a CALL (Part 4, section 4.2).

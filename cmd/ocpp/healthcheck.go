@@ -1,15 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"net"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/evcorehq/ocpp/settings"
@@ -26,8 +25,13 @@ const healthTimeout = 3 * time.Second
 // every interface.
 const localHost = "localhost"
 
-// errNoCertificate reports a file without a PEM block.
+// errNoCertificate reports a file without a certificate in PEM.
 var errNoCertificate = errors.New("holds no PEM certificate")
+
+// errOtherCertificate reports a server with another certificate than the file.
+var errOtherCertificate = errors.New(
+	"healthcheck: the API has another certificate than its file",
+)
 
 // errNotServing reports a core that answers but does not serve yet.
 var errNotServing = errors.New("core is not serving")
@@ -108,38 +112,47 @@ func localSecurity(certFile string) (credentials.TransportCredentials, error) {
 		return nil, fmt.Errorf("healthcheck: API certificate: %w", err)
 	}
 
-	block, _ := pem.Decode(content)
-	if block == nil {
+	certificate := firstCertificate(content)
+	if certificate == nil {
 		return nil, fmt.Errorf(
 			"healthcheck: %s: %w", certFile, errNoCertificate,
 		)
 	}
 
-	certificate, err := x509.ParseCertificate(block.Bytes)
-	if err != nil {
-		return nil, fmt.Errorf("healthcheck: API certificate: %w", err)
-	}
-
 	config := new(tls.Config)
 	config.MinVersion = tls.VersionTLS12
-	config.RootCAs = x509.NewCertPool()
-	config.RootCAs.AddCert(certificate)
-	config.Time = func() time.Time { return certificate.NotBefore }
-	config.ServerName = hostOf(certificate)
+	// VerifyConnection compares the whole certificate instead.
+	config.InsecureSkipVerify = true
+	config.VerifyConnection = func(state tls.ConnectionState) error {
+		// The handshake fails for a server without a certificate.
+		if !bytes.Equal(state.PeerCertificates[ownCertificate].Raw,
+			certificate) {
+			return errOtherCertificate
+		}
+
+		return nil
+	}
 
 	return credentials.NewTLS(config), nil
 }
 
-// hostOf returns a name that certificate is valid for.
-func hostOf(certificate *x509.Certificate) string {
-	for _, name := range certificate.DNSNames {
-		// A certificate for *.example.com is valid for any.example.com.
-		return strings.ReplaceAll(name, "*", "any")
-	}
+// ownCertificate is the place of the certificate of a server in its chain.
+const ownCertificate = 0
 
-	for _, address := range certificate.IPAddresses {
-		return address.String()
-	}
+// firstCertificate returns the first certificate of a PEM file, which is the
+// one that the core serves with. The file can have its key too. The result is
+// nil when the file has no certificate.
+func firstCertificate(content []byte) []byte {
+	for {
+		block, rest := pem.Decode(content)
+		if block == nil {
+			return nil
+		}
 
-	return ""
+		if block.Type == "CERTIFICATE" {
+			return block.Bytes
+		}
+
+		content = rest
+	}
 }

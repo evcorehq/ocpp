@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
@@ -27,8 +29,9 @@ const (
 	// anonymizeBatch is how many rows anonymize reads at once.
 	anonymizeBatch = 500
 
-	// beforeFirstSeqNo is lower than each seqNo.
-	beforeFirstSeqNo = -1
+	// beforeFirstSeqNo is lower than each seqNo. OCPP 2.0.1 gives the integer
+	// seqNo no lower limit.
+	beforeFirstSeqNo = math.MinInt32 - 1
 
 	// signedData is the ValueFormat of a signed reading (OCPP 1.6 section
 	// 7.42). It can hold the identity of the driver and of the meter.
@@ -318,22 +321,33 @@ func (a anonymizer) transactionEventBatch(
 	rows []gen.TransactionEvent,
 	next *gen.ListTransactionEventsParams,
 ) error {
-	for _, row := range rows {
+	seqNos := make([]int32, len(rows))
+	requests := make([]json.RawMessage, len(rows))
+
+	for index, row := range rows {
 		request, err := a.message(row.Request)
 		if err != nil {
 			return err
 		}
 
-		err = a.queries.SetTransactionEvent(ctx, gen.SetTransactionEventParams{
-			Request:             request,
-			TransactionPosition: next.TransactionPosition,
-			SeqNo:               row.SeqNo,
-		})
-		if err != nil {
-			return fmt.Errorf("set transaction event: %w", err)
-		}
+		seqNos[index], requests[index] = row.SeqNo, request
+		next.AfterSeqNo = int64(row.SeqNo)
+	}
 
-		next.AfterSeqNo = row.SeqNo
+	seqNoList, seqNoErr := json.Marshal(seqNos)
+	requestList, requestErr := json.Marshal(requests)
+
+	err := errors.Join(seqNoErr, requestErr)
+	if err != nil {
+		return fmt.Errorf("encode transaction events: %w", err)
+	}
+
+	err = a.queries.SetTransactionEvents(ctx, gen.SetTransactionEventsParams{
+		SeqNos: seqNoList, Requests: requestList,
+		TransactionPosition: next.TransactionPosition,
+	})
+	if err != nil {
+		return fmt.Errorf("set transaction events: %w", err)
 	}
 
 	return nil

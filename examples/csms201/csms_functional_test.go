@@ -46,7 +46,8 @@ func steps() []step {
 	return []step{
 		{
 			`[2,"1","BootNotification",{"reason":"PowerUp",` +
-				`"chargingStation":{"model":"M","vendorName":"V"}}]`,
+				`"chargingStation":{"model":"M","vendorName":"V",` +
+				`"serialNumber":"S-1"}}]`,
 			`[3,"1",{`,
 		},
 		{

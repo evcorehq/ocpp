@@ -24,9 +24,7 @@ func newChargePoint(chargePoint chargepoint.ChargePoint) *pb.ChargePoint {
 
 	if request, booted := chargePoint.LastBoot(); booted {
 		result.BootNotification = newBootNotification(request)
-		result.RegistrationStatus = pbconv.RegistrationStatusProto(
-			chargePoint.RegistrationStatus(),
-		)
+		result.RegistrationStatus = registrationStatus(chargePoint)
 	}
 
 	for _, connectorId := range chargePoint.Connectors() {
@@ -120,4 +118,14 @@ func withoutMeterValues(listed *pb.Transaction) *pb.Transaction {
 	}
 
 	return listed
+}
+
+// registrationStatus returns what the Central System answered to the last
+// BootNotification.req.
+func registrationStatus(
+	chargePoint chargepoint.ChargePoint,
+) apitypes.RegistrationStatus {
+	return pbconv.ProtoValue[apitypes.RegistrationStatus](
+		chargePoint.RegistrationStatus(),
+	)
 }

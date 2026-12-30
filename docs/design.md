@@ -179,7 +179,7 @@ the test of each case. The maintainer confirmed the recovery part on
 | The core restarts                         | The sockets stay open. Frames wait in the queue, and the core takes them in order when it is back.                                             |
 | The queue drops                           | The sockets stay open. The gateway holds frames in memory, in order, and publishes them when the queue is back.                                |
 | The queue drops, seen from the core       | The core goes on and tries the queue again each second. It says so in the log.                                                                 |
-| Either goes on too long                   | The gateway closes a station's socket with 1011 when its oldest untaken frame is 30 seconds old, or it has 16 frames or 2 MiB untaken.         |
+| Either goes on too long                   | The gateway closes a station's socket with 1011 when its oldest untaken frame is 30 seconds old, or it has 2 MiB untaken.                      |
 | The gateway restarts                      | Its stations reconnect. The node's new boot id tells the core to close the node's old links. A node silent for 30 seconds loses all its links. |
 | A station connects while the core is away | The gateway refuses the upgrade with 503 after 10 seconds without ConnectResult, and at once when the queue does not work.                     |
 | The gateway stops                         | It closes each socket with 1001 and sends Closed for each.                                                                                     |

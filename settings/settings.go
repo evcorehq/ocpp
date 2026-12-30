@@ -172,12 +172,18 @@ func listenAddress(get func(string) string) string {
 
 // loadLogLevel reads the log level. Nothing keeps the default.
 func (c *Core) loadLogLevel(level string) error {
-	if level == "" {
-		return nil
-	}
-
-	err := c.LogLevel.UnmarshalText([]byte(level))
-	if err != nil {
+	switch strings.ToLower(level) {
+	case "":
+		// Keep the default.
+	case "debug":
+		c.LogLevel = slog.LevelDebug
+	case "info":
+		c.LogLevel = slog.LevelInfo
+	case "warn":
+		c.LogLevel = slog.LevelWarn
+	case "error":
+		c.LogLevel = slog.LevelError
+	default:
 		return fmt.Errorf("%s %q: %w", envLogLevel, level, ErrInvalid)
 	}
 

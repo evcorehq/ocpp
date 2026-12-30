@@ -323,11 +323,60 @@ func addEvent(
 		OperatorID:  queries.operatorID,
 		Identity:    event.identity,
 		Subprotocol: event.subprotocol,
-		Source: fmt.Sprintf(
-			"%s %s %x", event.name, message, event.content,
-		),
-		Payload: event.payload,
+		Source:      event.source(message),
+		Payload:     event.payload,
 	})
+}
+
+// source names an event of the message of [WithMessage] in the log.
+func (e storedEvent) source(message string) string {
+	return fmt.Sprintf("%s %s %x", e.name, message, e.content)
+}
+
+// hasEvents reports whether the log has the events of records already, from
+// the same message of [WithMessage]. The save of that message is then complete,
+// because the events are saved with their change.
+func hasEvents[R any](
+	ctx context.Context,
+	queries scopedQueries,
+	records []R,
+	encode func(R) (storedEvent, error),
+) (bool, error) {
+	message, known := ctx.Value(messageKey{}).(string)
+	if !known {
+		return false, nil
+	}
+
+	found := false
+
+	for _, record := range records {
+		event, err := encode(record)
+		if err != nil {
+			return false, err
+		}
+
+		found, err = hasSource(ctx, queries, event.source(message))
+		if err != nil || !found {
+			return false, err
+		}
+	}
+
+	return found, nil
+}
+
+func hasSource(
+	ctx context.Context,
+	queries scopedQueries,
+	source string,
+) (bool, error) {
+	found, err := queries.HasEventSource(ctx, gen.HasEventSourceParams{
+		OperatorID: queries.operatorID, Source: source,
+	})
+	if err != nil {
+		return false, fmt.Errorf("postgres: find event: %w", err)
+	}
+
+	return found, nil
 }
 
 // addEvents adds the events of records to the outbox. It is the last step of

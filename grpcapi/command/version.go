@@ -22,8 +22,8 @@ type message struct {
 	// when the payload breaks the spec.
 	frame func(id string, payload json.RawMessage) ([]byte, error)
 	// check returns an error when the payload of the CALLRESULT breaks the
-	// spec.
-	check  func(payload json.RawMessage) error
+	// spec, or belongs to another request.
+	check  func(request, response json.RawMessage) error
 	action string
 }
 

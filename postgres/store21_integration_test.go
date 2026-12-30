@@ -114,8 +114,21 @@ func station21(t *testing.T) chargingstation.ChargingStation {
 		)
 	}
 
-	return station.Trigger(ocpp21j.ActionNotifyReport).
-		Trigger(ocpp21j.ActionHeartbeat)
+	station, _ = station.Trigger(chargingstation.Instruction{
+		MessageId: askedID, Message: chargingstation.Message{
+			Action: ocpp21j.ActionNotifyReport, RequestId: new(reportID),
+			EvseId: nil, ConnectorId: nil,
+		},
+		Once: false, Accepted: false,
+	}).Trigger(chargingstation.Instruction{
+		MessageId: otherID, Message: chargingstation.Message{
+			Action: ocpp21j.ActionStatusNotification, RequestId: nil,
+			EvseId: new(firstEvse), ConnectorId: new(secondEvse),
+		},
+		Once: true, Accepted: false,
+	}).Accept(otherID)
+
+	return station
 }
 
 // fill21 saves the same state in any store: a Charging Station, a device

@@ -8,6 +8,94 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### ⚠ BREAKING CHANGES
+
+- The gateway needs an organizationName in its certificate (A00.FR.509). It does
+  not start with a domain-validated certificate, for example from Let's Encrypt.
+  Use an organization-validated one, or one of your own CA.
+- A command with a missing or wrong field, or for a message that the CSMS does
+  not send, answers `INVALID_ARGUMENT` in every OCPP version. Nothing is sent.
+- A command whose answer has the results of another request answers `INTERNAL`
+  with the rule that the station broke: SetVariables (B05.FR.01 to B05.FR.03),
+  GetVariables (B06.FR.01 to B06.FR.03), SetVariableMonitoring (N04.FR.01 and
+  N04.FR.02) and ClearVariableMonitoring (N06.FR.05).
+- `OCPP_LOG_LEVEL` takes only `debug`, `info`, `warn` and `error`. The core does
+  not start with another value, such as `info+2`.
+- Helm chart: a Secret in `existingSecret` needs the key `queue-password` when
+  `queue.enabled` is true, and its `queue-url` holds the same password.
+- Helm chart: network policies let only the core and the gateway reach the
+  queue, and only the core and ocpp-proxy reach the database. Set
+  `networkPolicy: false` to turn them off.
+
+### Security
+
+- The traces no longer show the shared secret of a VPN (OCPP 2.1, `VPNKey`).
+- The text of an internal fault goes to the log and not to the client of an API.
+  It could name the host of the database.
+- A station that connects while its security profile goes up no longer keeps a
+  connection with the lower one (A05.FR.07).
+- A password that never went out to the station is no longer valid. The core went
+  on taking the password of a command that was taken back, or that waited when
+  the connection closed.
+- DeleteStation removes the idToken of an Updated event whose `seqNo` is
+  negative too (OCPP 2.0.1 and 2.1).
+- Helm chart: the queue has a password. The containers run without root rights,
+  and with no privilege that they do not need.
+
+### Bug Fixes
+
+- A Charge Point of OCPP 1.6 with the status Pending or Rejected gets
+  SecurityError for a message that it may not send (OCPP-J errata v1.0, item
+  3.8).
+- A station with the status Pending may send a triggered message only after it
+  accepted the command that asks for it, and only for the same connector or
+  report (OCPP 1.6 sections 4.2 and 5.17; OCPP 2.0.1 and 2.1, B02.FR.09 and
+  F06.FR.04). A migration keeps the messages that were asked for before.
+- A leap second in a dateTime is accepted, and a dateTime of OCPP 1.6 keeps
+  every digit of its fraction.
+- The answer to a repeated BootNotification or Heartbeat of OCPP 2.0.1 and 2.1
+  has the current time (G02.FR.03).
+- A station with security profile 3 that reports no serialNumber is closed
+  (B01.FR.11 and B01.FR.12).
+- A 2.1 station can send many SEND messages while its CALL waits (OCPP-J 2.1,
+  section 4.2.4). The gateway closed it after 16 frames.
+- A MeterValues.req that the queue delivers again is stored once in its
+  transaction (OCPP 1.6).
+- After an outage of the database or of the queue, the core gives each gateway
+  time for a new heartbeat. It ended the stations of every gateway.
+- With two cores, a queued command goes out when the one before it times out,
+  also when the clocks of the cores differ.
+- A command does not go out when its caller left while it was being posted.
+- A station can connect again when the session of its old connection was already
+  gone. The core tried the same work again without an end.
+- A Decider that needs more than 0.5 seconds gets every call of a burst of
+  stations. The core gives up on a Decider only when it answers nothing for 5
+  seconds.
+- The core asks a Decider that was away again after 2 seconds at most. It could
+  take two minutes. It also opens a new connection when the old one is dead.
+- A long refusal of a command keeps its status code. Many gRPC clients got
+  `INTERNAL`.
+- The core does not close a CSMS that keeps its event stream alive with pings.
+- The Data API answers `NOT_FOUND` for a station id with U+0000, and
+  `INVALID_ARGUMENT` for a page token with one. It answered `INTERNAL`.
+- DeleteStation of a station with many Updated events is fast. The time grew
+  with the square of their number.
+- The health check works for each certificate that the core serves with, also one
+  without the name `localhost`.
+- `ocpp-setup` reads `/etc/ocpp/ocpp.env` as systemd does: with blanks and
+  quotes, and the last line of a setting counts.
+- Helm chart: a new install after `helm uninstall` works. The Secret stays, with
+  the password of the volumes that stay.
+- Helm chart: the PostgreSQL of the chart takes the connections of every
+  replica of the core, and of the ones that an update adds.
+- Docker Compose runs the gateway that `go.mod` names. It ran v0.2.0.
+- The example `csms201` takes a station that reports its serialNumber.
+
+### Documentation
+
+- The Events API explains how to join the data of a periodic event stream with
+  its monitor (OCPP 2.1, N11.FR.04).
+
 ### Build System
 
 - CI keeps the Go modules and the compiled code between runs, and skips its jobs

@@ -5,7 +5,9 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"strings"
 
+	"github.com/evcorehq/ocpp/internal/fault"
 	pb "github.com/evcorehq/ocppapi/command"
 	"github.com/evcorehq/ocppapi/translate"
 	"google.golang.org/grpc/codes"
@@ -184,7 +186,7 @@ func (d dialect) read(
 	}
 
 	if err == nil {
-		err = d.messages[call.Action].check(payload)
+		err = d.messages[call.Action].check(call.Payload, payload)
 	}
 
 	if err == nil {
@@ -192,8 +194,8 @@ func (d dialect) read(
 	}
 
 	if err != nil {
-		return status.Errorf(codes.Internal,
-			"the station's answer to %s: %v", call.Action, err)
+		return refusal(codes.Internal,
+			fmt.Errorf("the station's answer to %s: %w", call.Action, err))
 	}
 
 	return nil
@@ -203,15 +205,44 @@ func (d dialect) read(
 // cannot express. Nothing was sent.
 func refused(err error) error {
 	if errors.Is(err, translate.ErrAction) {
-		return status.Error(codes.FailedPrecondition, err.Error())
+		return refusal(codes.FailedPrecondition, err)
 	}
 
-	return status.Error(codes.InvalidArgument, err.Error())
+	return refusal(codes.InvalidArgument, err)
+}
+
+// A status goes out in the header fields of the answer, and many gRPC clients
+// take 8 KiB of them. A longer status would reach them as INTERNAL.
+const (
+	maxText    = 1 << 10
+	maxDetails = 4 << 10
+)
+
+// noDetails is the errorDetails of a CALLERROR without details.
+const noDetails = "{}"
+
+// refusal returns a status with the text of err.
+func refusal(code codes.Code, err error) error {
+	return status.Error(code, cut(err.Error()))
+}
+
+// cut returns the first characters of text, up to maxText bytes.
+func cut(text string) string {
+	if len(text) <= maxText {
+		return text
+	}
+
+	return strings.ToValidUTF8(text[:maxText], "") + "…"
 }
 
 // aborted returns the status of a CALLERROR (OCPP-J section 4.2.3), with the
 // CALLERROR as its detail.
 func aborted(callError *pb.CallError) error {
+	callError.ErrorDescription = cut(callError.GetErrorDescription())
+	if len(callError.GetErrorDetails()) > maxDetails {
+		callError.ErrorDetails = noDetails
+	}
+
 	failed := status.New(codes.Aborted,
 		"the station answered CALLERROR "+callError.GetErrorCode())
 
@@ -228,17 +259,18 @@ func aborted(callError *pb.CallError) error {
 func callFailed(err error) error {
 	switch {
 	case errors.Is(err, ErrInvalidCall):
-		return status.Error(codes.InvalidArgument, err.Error())
+		return refusal(codes.InvalidArgument, err)
 	case errors.Is(err, ErrNotAccepted), errors.Is(err, ErrAlreadyAccepted):
-		return status.Error(codes.FailedPrecondition, err.Error())
+		return refusal(codes.FailedPrecondition, err)
 	case errors.Is(err, ErrNotConnected), errors.Is(err, ErrNotSent):
-		return status.Error(codes.Unavailable, err.Error())
+		return refusal(codes.Unavailable, err)
 	case errors.Is(err, ErrNoAnswer):
-		return status.Error(codes.DeadlineExceeded, err.Error())
+		return refusal(codes.DeadlineExceeded, err)
 	case errors.Is(err, context.DeadlineExceeded),
 		errors.Is(err, context.Canceled):
 		return status.FromContextError(err).Err()
 	default:
-		return status.Errorf(codes.Internal, "call: %v", err)
+		return fault.New(fmt.Errorf("call: %w", err), codes.Internal,
+			"the core failed")
 	}
 }

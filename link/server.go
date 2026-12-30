@@ -614,7 +614,7 @@ func (s *Server) admit(
 		return noStatus, nil
 	}
 
-	return noStatus, s.recordAdmission(ctx, conn, request)
+	return s.recordAdmission(ctx, conn, request)
 }
 
 // allows reports whether the version of conn allows its station identity. The
@@ -651,27 +651,38 @@ func clientCertificate(connect *gateway.Connect) *x509.Certificate {
 }
 
 // recordAdmission checks request again on the station as it is now, so it
-// never undoes a change that came in between.
+// never undoes a change that came in between. It refuses the station when the
+// change does not allow the request any more, for example a higher security
+// profile of another connection: "the CSMS SHALL NOT allow the Charging Station
+// to connect with a lower security profile anymore" (A05.FR.07).
 func (s *Server) recordAdmission(
 	ctx context.Context,
 	conn Conn,
 	request registry.Request,
-) error {
+) (uint32, error) {
+	status := uint32(noStatus)
+
 	err := s.Registry.Update(ctx, conn.StationID,
 		func(station registry.Station) registry.Station {
 			admitted, err := station.Admit(request)
 			if err != nil {
+				status = statusUnauthorized
+
 				return station
 			}
 
 			return connectedWith(admitted, conn.Subprotocol)
 		},
 	)
-	if err != nil {
-		return fmt.Errorf(wrapLink, err)
+	if errors.Is(err, registry.ErrUnknownStation) {
+		return statusNotFound, nil
 	}
 
-	return nil
+	if err != nil {
+		return noStatus, fmt.Errorf(wrapLink, err)
+	}
+
+	return status, nil
 }
 
 // connectedWith returns the station after a connection with subprotocol. An

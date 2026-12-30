@@ -57,12 +57,15 @@ func (r *Runner) Call(
 		Caller:      address, Cancel: "", Frame: command.Call.Frame,
 	})
 	if err != nil {
-		// Nobody knows whether the work reached the queue.
 		if ctx.Err() != nil {
 			err = errors.Join(fmt.Errorf(wrapSession, context.Cause(ctx)), err)
 		}
 
-		return engine.Message{}, err
+		// Nobody knows whether the work reached the queue, and the caller gets
+		// an error. So the CALL must not go out later.
+		return engine.Message{}, errors.Join(
+			err, r.takeBack(ctx, command, nobody),
+		)
 	}
 
 	timer := time.NewTimer(r.config.Timeout)
@@ -259,7 +262,9 @@ func (r *Runner) queue(
 	return nil
 }
 
-// unqueue takes a CALL out of the outbox, if it is there.
+// unqueue takes a CALL out of the outbox, if it is there, and ends the change
+// of a password that it carries. A CALL in flight stays: the station may have
+// it.
 func (r *Runner) unqueue(
 	ctx context.Context,
 	stationID, messageID string,
@@ -269,14 +274,19 @@ func (r *Runner) unqueue(
 		return err
 	}
 
-	current, err = current.Cancel(messageID)
-	if err != nil {
-		return nil //nolint:nilerr // The CALL is not in the outbox.
+	if current.ToStation.MessageId == messageID {
+		return nil
 	}
 
-	_, err = r.save(ctx, current)
+	without, err := current.Cancel(messageID)
+	if err == nil {
+		_, err = r.save(ctx, without)
+		if err != nil {
+			return err
+		}
+	}
 
-	return err
+	return r.discard(ctx, stationID, []string{messageID})
 }
 
 // wake ends the CALLs that timed out, and sends the CALL that waits behind
@@ -300,10 +310,12 @@ func (r *Runner) wake(
 	}
 
 	outcome := ErrNotSent
+	unsent := []string{task.Cancel}
 
 	current, err = r.expire(ctx, current).Cancel(task.Cancel)
 	if err != nil {
 		outcome = ErrNoAnswer
+		unsent = nil
 	}
 
 	err = r.reply(ctx, task.Caller, failed(
@@ -313,7 +325,21 @@ func (r *Runner) wake(
 		return err
 	}
 
-	return r.saveAndFlush(ctx, connectionOf(current), current)
+	err = r.saveWithout(ctx, connectionOf(current), current, unsent)
+	if errors.Is(err, ErrOffline) {
+		// The connection closed, and its CALLs with it.
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	// The timer ran on another instance, whose clock can be ahead. Then the
+	// CALL in flight has not timed out here yet.
+	r.wakeLater(ctx, current)
+
+	return nil
 }
 
 // wakeLater wakes the session when the CALL in flight times out, if another

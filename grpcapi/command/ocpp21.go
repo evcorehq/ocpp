@@ -3,6 +3,7 @@ package command
 import (
 	"encoding/json"
 
+	"github.com/evcorehq/ocpp21/dispatch"
 	"github.com/evcorehq/ocpp21j"
 	"github.com/evcorehq/ocpp21messages/adjustperiodiceventstream"
 	"github.com/evcorehq/ocpp21messages/afrrsignal"
@@ -251,12 +252,24 @@ func on21[Q ocpp21j.RequestPayload, R ocpp21j.ResponsePayload](
 
 			return encode(call)
 		},
-		check: func(payload json.RawMessage) error {
-			_, err := ocpp21j.DecodeResponse[R](payload)
-
-			return err
+		check: func(request, response json.RawMessage) error {
+			return check21[R](action, request, response)
 		},
 	}
+}
+
+// check21 checks a response of the station on its own, and then against the
+// request.
+func check21[R ocpp21j.ResponsePayload](
+	action ocpp21j.Action,
+	request, response json.RawMessage,
+) error {
+	_, err := ocpp21j.DecodeResponse[R](response)
+	if err != nil {
+		return err
+	}
+
+	return dispatch.CheckAnswer(action, request, response)
 }
 
 // answer21 reads the frame that answers a CALL (Part 4, section 4.2).

@@ -9,12 +9,21 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"math/big"
+	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
+)
+
+// The files that a certificate manager writes.
+const (
+	certName = "tls.crt"
+	keyName  = "tls.key"
 )
 
 // keyPair is a certificate of the API and its key, as the files have them.
@@ -81,8 +90,8 @@ func TestCertificateFiles_renewal(t *testing.T) {
 		newSerial int64 = 2
 	)
 
-	certFile := filepath.Join(t.TempDir(), "tls.crt")
-	keyFile := filepath.Join(t.TempDir(), "tls.key")
+	certFile := filepath.Join(t.TempDir(), certName)
+	keyFile := filepath.Join(t.TempDir(), keyName)
 	before, after := newKeyPair(t, oldSerial), newKeyPair(t, newSerial)
 
 	write(t, certFile, before.certificate)
@@ -118,8 +127,8 @@ func TestCertificateFiles_race(t *testing.T) {
 		handshakes       = 16
 	)
 
-	certFile := filepath.Join(t.TempDir(), "tls.crt")
-	keyFile := filepath.Join(t.TempDir(), "tls.key")
+	certFile := filepath.Join(t.TempDir(), certName)
+	keyFile := filepath.Join(t.TempDir(), keyName)
 	before, after := newKeyPair(t, oldSerial), newKeyPair(t, newSerial)
 
 	write(t, certFile, before.certificate)
@@ -163,5 +172,89 @@ func wantSerial(t *testing.T, when string, config *tls.Config, want int64) {
 
 	if serial := got.Leaf.SerialNumber.Int64(); serial != want {
 		t.Errorf("%s: serial number %d, want %d", when, serial, want)
+	}
+}
+
+// handshake connects the health check, with certFile, to an API that serves
+// with pair.
+func handshake(t *testing.T, certFile string, pair keyPair) error {
+	t.Helper()
+
+	security, err := localSecurity(certFile)
+	if err != nil {
+		t.Fatalf("localSecurity: %v", err)
+	}
+
+	served, err := tls.X509KeyPair(pair.certificate, pair.key)
+	if err != nil {
+		t.Fatalf("X509KeyPair: %v", err)
+	}
+
+	ours, theirs := net.Pipe()
+
+	t.Cleanup(func() { _ = errors.Join(ours.Close(), theirs.Close()) })
+
+	config := new(tls.Config)
+	config.MinVersion = tls.VersionTLS12
+	config.Certificates = []tls.Certificate{served}
+	config.NextProtos = []string{"h2"}
+
+	go func() { _ = tls.Server(theirs, config).HandshakeContext(t.Context()) }()
+
+	_, _, err = security.ClientHandshake(t.Context(), "127.0.0.1", ours)
+
+	return err //nolint:wrapcheck // The test compares the error.
+}
+
+// The serial numbers of the certificates.
+const (
+	ownSerial   = 1
+	otherSerial = 2
+)
+
+// The health check takes the certificate of its file, whatever names it has,
+// and no other one. The key can stand before the certificate in the file.
+func TestLocalSecurity(t *testing.T) {
+	t.Parallel()
+
+	pair, other := newKeyPair(t, ownSerial), newKeyPair(t, otherSerial)
+
+	for name, test := range map[string]struct {
+		served keyPair
+		want   error
+		file   []byte
+	}{
+		"certificate": {served: pair, want: nil, file: pair.certificate},
+		"key first": {
+			served: pair, want: nil,
+			file: slices.Concat(pair.key, pair.certificate),
+		},
+		"other certificate": {
+			served: other, want: errOtherCertificate, file: pair.certificate,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			certFile := filepath.Join(t.TempDir(), certName)
+			write(t, certFile, test.file)
+
+			err := handshake(t, certFile, test.served)
+			if !errors.Is(err, test.want) {
+				t.Errorf("handshake: %v, want %v", err, test.want)
+			}
+		})
+	}
+}
+
+func TestLocalSecurity_NoCertificate(t *testing.T) {
+	t.Parallel()
+
+	certFile := filepath.Join(t.TempDir(), certName)
+	write(t, certFile, newKeyPair(t, ownSerial).key)
+
+	_, err := localSecurity(certFile)
+	if !errors.Is(err, errNoCertificate) {
+		t.Errorf("localSecurity: %v, want %v", err, errNoCertificate)
 	}
 }

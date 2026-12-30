@@ -44,7 +44,7 @@ const keyField = "key"
 var secretNames = []string{
 	"password", "passwd", "passphrase", "secret", "credential",
 	"authorizationkey", "privatekey", "apikey", "accesstoken", "sharedkey",
-	"simpin", "apitoken", "tokenhash",
+	"simpin", "apitoken", "tokenhash", "vpnkey",
 }
 
 var (
