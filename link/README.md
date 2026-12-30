@@ -246,7 +246,7 @@ send [2,"19223201","Heartbeat",{}]
 | [`Telemetry`](https://pkg.go.dev/github.com/evcorehq/ocpp/link#Telemetry) | Telemetry records what a Hub does with OpenTelemetry (docs/adr/0037). |
 | [`NewTelemetry`](https://pkg.go.dev/github.com/evcorehq/ocpp/link#NewTelemetry) | NewTelemetry returns the Telemetry of a Hub on the providers of the program. |
 | [`NodeTimeout`](https://pkg.go.dev/github.com/evcorehq/ocpp/link#NodeTimeout) | NodeTimeout is how long a gateway node may go without a heartbeat before the core takes it for gone: three missed beats of 10 seconds (docs/adr/0030 section 5). |
-| [`ErrBadMessage`](https://pkg.go.dev/github.com/evcorehq/ocpp/link#ErrBadMessage) | ErrBadMessage reports a gateway message that breaks the gateway contract. |
+| [`ErrBadMessage`](https://pkg.go.dev/github.com/evcorehq/ocpp/link#ErrBadMessage) | ErrBadMessage reports a gateway message that breaks the gateway contract, or that comes too late. |
 | [`ErrOffline`](https://pkg.go.dev/github.com/evcorehq/ocpp/link#ErrOffline) | ErrOffline reports that a station has no open connection. |
 | [`ErrRefused`](https://pkg.go.dev/github.com/evcorehq/ocpp/link#ErrRefused) | ErrRefused reports that a station may not keep its connection. |
 

@@ -29,6 +29,9 @@ const maxLength = 16 << 10
 // cut ends a payload that was too long.
 const cut = "…"
 
+// hiddenInfo takes the place of the user and the password of a URL.
+const hiddenInfo = "://" + Hidden + "@"
+
 // keyField is the field with the name of a value in OCPP 1.6, and with the
 // shared secret of a VPN in OCPP 2.
 const keyField = "key"
@@ -45,9 +48,11 @@ var secretNames = []string{
 }
 
 var (
-	// userInfo is the user and the password of a URL. A password that is not
-	// escaped can hold a slash or an at sign, so it ends at the last one.
-	userInfo = regexp.MustCompile(`://[^\s"]*@`)
+	// userInfo is the user and the password of a URL (RFC 3986, section 3.2).
+	userInfo = regexp.MustCompile(`://[^\s"/?#]*@`)
+	// looseInfo is the same for a password that breaks the RFC, because it
+	// holds a slash that is not escaped. It ends at the last at sign.
+	looseInfo = regexp.MustCompile(`://[^\s"]*@`)
 	// signature is a parameter of a URL that gives access to a file.
 	signature = regexp.MustCompile(
 		`(?i)([?&][^=&\s]*(?:token|sig|signature|password|secret|key|` +
@@ -314,11 +319,12 @@ func text(value string) string {
 		return Hidden
 	}
 
-	// The parameters come first: one can hold an at sign, at which userInfo
-	// would end.
+	// A password can look like a parameter, and a parameter can hold an at
+	// sign, at which looseInfo would end.
+	value = userInfo.ReplaceAllString(value, hiddenInfo)
 	value = signature.ReplaceAllString(value, "${1}"+Hidden)
 
-	return userInfo.ReplaceAllString(value, "://"+Hidden+"@")
+	return looseInfo.ReplaceAllString(value, hiddenInfo)
 }
 
 // isSecret reports whether name tells of a secret.
