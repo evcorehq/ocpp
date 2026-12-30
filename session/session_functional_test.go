@@ -138,13 +138,16 @@ func (s *faultyStore) Save(
 	taken ...ocppcore.MessageKey,
 ) (ocppcore.Session, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	before := s.before
+	s.before = nil
+	s.mu.Unlock()
 
-	if before := s.before; before != nil {
-		s.before = nil
-
+	if before != nil {
 		before()
 	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
 	if s.saves == noSaves {
 		return current, errBroken
