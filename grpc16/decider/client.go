@@ -215,7 +215,9 @@ func (c *Client) DataTransfer(
 		return datatransfer.Conf{}, failed(operation, err)
 	}
 
-	status, err := pbconv.DataTransferStatus(statusField, answer.GetStatus())
+	status, err := pbconv.SpecValue[types.DataTransferStatus](
+		statusField, answer.GetStatus(),
+	)
 	if err != nil {
 		return datatransfer.Conf{}, invalid(operation, err)
 	}
@@ -272,7 +274,9 @@ func bootNotificationConf(
 	answer *pb.BootNotificationResponse,
 	now time.Time,
 ) (bootnotification.Conf, error) {
-	status, err := pbconv.RegistrationStatus(statusField, answer.GetStatus())
+	status, err := pbconv.SpecValue[types.RegistrationStatus](
+		statusField, answer.GetStatus(),
+	)
 	if err != nil {
 		return bootnotification.Conf{}, fmt.Errorf("answer: %w", err)
 	}

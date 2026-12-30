@@ -138,14 +138,36 @@ func TestLoad_QueueURL(t *testing.T) {
 func TestLoad_InvalidLogLevel(t *testing.T) {
 	t.Parallel()
 
-	_, err := Load(lookupFrom(map[string]string{
-		envDatabaseURL: databaseURL,
-		envQueueURL:    queueURL,
-		envAPIToken:    apiToken,
-		envLogLevel:    "verbose",
-	}))
-	if !errors.Is(err, ErrInvalid) {
-		t.Errorf("Load: error %v, want ErrInvalid", err)
+	// slog takes an offset, such as error+100, which hides every error.
+	for _, level := range []string{"verbose", "error+100", "info-1"} {
+		_, err := Load(lookupFrom(map[string]string{
+			envDatabaseURL: databaseURL,
+			envQueueURL:    queueURL,
+			envAPIToken:    apiToken,
+			envLogLevel:    level,
+		}))
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("Load with %s: error %v, want ErrInvalid", level, err)
+		}
+	}
+}
+
+func TestLoad_LogLevels(t *testing.T) {
+	t.Parallel()
+
+	for level, want := range map[string]slog.Level{
+		"debug": slog.LevelDebug, "Info": slog.LevelInfo,
+		"warn": slog.LevelWarn, "ERROR": slog.LevelError,
+	} {
+		got, err := Load(lookupFrom(map[string]string{
+			envDatabaseURL: databaseURL,
+			envQueueURL:    queueURL,
+			envAPIToken:    apiToken,
+			envLogLevel:    level,
+		}))
+		if err != nil || got.LogLevel != want {
+			t.Errorf("%s: %v, %v; want %v", level, got.LogLevel, err, want)
+		}
 	}
 }
 

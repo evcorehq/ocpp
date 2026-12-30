@@ -249,14 +249,14 @@ const listTransactionEvents = `-- name: ListTransactionEvents :many
 SELECT transaction_position, seq_no, request
 FROM transaction_event
 WHERE transaction_position = $1
-    AND seq_no > $2
+    AND seq_no > $2::bigint
 ORDER BY seq_no
 LIMIT $3
 `
 
 type ListTransactionEventsParams struct {
 	TransactionPosition int64
-	AfterSeqNo          int32
+	AfterSeqNo          int64
 	MaxCount            int32
 }
 
@@ -443,21 +443,27 @@ func (q *Queries) SetStatusRequest(ctx context.Context, arg SetStatusRequestPara
 	return err
 }
 
-const setTransactionEvent = `-- name: SetTransactionEvent :exec
-UPDATE transaction_event
-SET request = $1
-WHERE transaction_position = $2
-    AND seq_no = $3
+const setTransactionEvents = `-- name: SetTransactionEvents :exec
+UPDATE transaction_event AS kept
+SET request = changed.request
+FROM ROWS FROM (
+    json_array_elements_text($2::json),
+    json_array_elements($3::json)
+) AS changed (seq_no, request)
+WHERE kept.transaction_position = $1
+    AND kept.seq_no = changed.seq_no::integer
 `
 
-type SetTransactionEventParams struct {
-	Request             json.RawMessage
+type SetTransactionEventsParams struct {
 	TransactionPosition int64
-	SeqNo               int32
+	SeqNos              json.RawMessage
+	Requests            json.RawMessage
 }
 
-func (q *Queries) SetTransactionEvent(ctx context.Context, arg SetTransactionEventParams) error {
-	_, err := q.db.ExecContext(ctx, setTransactionEvent, arg.Request, arg.TransactionPosition, arg.SeqNo)
+// SetTransactionEvents takes a JSON list of seqNos and a JSON list with their
+// requests, so that a transaction with many events needs few statements.
+func (q *Queries) SetTransactionEvents(ctx context.Context, arg SetTransactionEventsParams) error {
+	_, err := q.db.ExecContext(ctx, setTransactionEvents, arg.TransactionPosition, arg.SeqNos, arg.Requests)
 	return err
 }
 

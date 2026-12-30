@@ -20,6 +20,12 @@ import (
 	"github.com/evcorehq/testkit/testdb"
 )
 
+// The instructions of the CSMS for a pending station.
+const (
+	askedID, otherID                = "m-1", "m-2"
+	firstEvse, secondEvse, reportID = int32(1), int32(2), int32(7)
+)
+
 const (
 	identity      = "CS001"
 	identityLower = "cs001"

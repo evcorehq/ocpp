@@ -142,13 +142,22 @@ func toStationState(
 		boot = encoded
 	}
 
+	triggered, err := json.Marshal(
+		append([]chargepoint.Instruction{}, chargePoint.Triggered()...),
+	)
+	if err != nil {
+		return gen.PutStationStateParams{}, fmt.Errorf(
+			"postgres: encode triggers: %w", err,
+		)
+	}
+
 	return gen.PutStationStateParams{
 		OperatorID:         operatorID,
 		Identity:           string(chargePoint.Identity()),
 		Subprotocol:        engine.OCPP16,
 		RegistrationStatus: string(chargePoint.RegistrationStatus()),
 		BootRequest:        boot,
-		Triggered:          json.RawMessage(noTriggers),
+		Triggered:          triggered,
 	}, nil
 }
 
@@ -250,6 +259,28 @@ func bootedChargePoint(
 		return chargepoint.ChargePoint{}, fmt.Errorf(
 			"postgres: registration status: %w", err,
 		)
+	}
+
+	return withTriggers(chargePoint, row.Triggered)
+}
+
+// withTriggers returns chargePoint with the messages that the Central System
+// asked it for.
+func withTriggers(
+	chargePoint chargepoint.ChargePoint,
+	stored json.RawMessage,
+) (chargepoint.ChargePoint, error) {
+	var triggered []chargepoint.Instruction
+
+	err := json.Unmarshal(stored, &triggered)
+	if err != nil {
+		return chargepoint.ChargePoint{}, fmt.Errorf(
+			"postgres: decode triggers: %w", err,
+		)
+	}
+
+	for _, instruction := range triggered {
+		chargePoint = chargePoint.Trigger(instruction)
 	}
 
 	return chargePoint, nil

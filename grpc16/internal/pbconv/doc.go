@@ -6,7 +6,6 @@
 // ocpp16types, so a value that breaks the spec becomes an error. From OCPP to
 // proto it copies: the values are already checked.
 //
-// An enum of ocppapi lists UNSPECIFIED as 0 and then the spec values in the
-// spec's order, numbered from 1 (ocppapi checks this in its contract test).
-// So a proto enum number n is the spec value at index n-1 of the spec's list.
+// Each value of an enum of ocppapi has the text of the spec in the option
+// spec_value. [SpecValue] and [ProtoValue] use it. UNSPECIFIED has none.
 package pbconv

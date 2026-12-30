@@ -444,6 +444,8 @@ func TestServer_refuses(t *testing.T) {
 			"token of no version":      transactions(changed, "3.0 42", zero),
 			"token without id":         transactions(changed, "2.1 ", zero),
 			"token of no transaction":  transactions(changed, "2.1 X", zero),
+			"token with U+0000":        transactions(changed, "2.1 \x00", zero),
+			"token of no text":         transactions(changed, "2.1 \xff", zero),
 			"no base64":                variables(changed, "*"),
 		},
 		codes.OK: {

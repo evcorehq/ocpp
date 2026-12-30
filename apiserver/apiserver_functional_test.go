@@ -175,11 +175,20 @@ func serveOn(
 ) string {
 	tb.Helper()
 
+	return serveAndLog(tb, source, all, access, slog.New(slog.DiscardHandler))
+}
+
+// serveAndLog is serveOn with a logger.
+func serveAndLog(
+	tb testing.TB, source net.Listener,
+	all *apiserver.Services, access apiserver.Access, logger *slog.Logger,
+) string {
+	tb.Helper()
+
 	ctx := tb.Context()
 
 	served, err := apiserver.New(
-		ctx, all, access,
-		slog.New(slog.DiscardHandler),
+		ctx, all, access, logger,
 		apiserver.Telemetry{
 			Tracers: nil, Meters: nil, Payloads: false,
 		},

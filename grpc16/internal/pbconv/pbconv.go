@@ -140,32 +140,6 @@ func IdToken(field, value string) (types.IdToken, error) {
 	return types.NewIdToken(text), nil
 }
 
-// RegistrationStatus returns the RegistrationStatus of a proto value
-// (section 7.38).
-func RegistrationStatus(
-	field string,
-	value pb.RegistrationStatus,
-) (types.RegistrationStatus, error) {
-	return SpecValue[types.RegistrationStatus](field, value)
-}
-
-// DataTransferStatus returns the DataTransferStatus of a proto value
-// (section 7.23).
-func DataTransferStatus(
-	field string,
-	value pb.DataTransferStatus,
-) (types.DataTransferStatus, error) {
-	return SpecValue[types.DataTransferStatus](field, value)
-}
-
-// DataTransferStatusProto returns the proto value of a DataTransferStatus
-// (section 7.23).
-func DataTransferStatusProto(
-	value types.DataTransferStatus,
-) pb.DataTransferStatus {
-	return ProtoValue[pb.DataTransferStatus](value)
-}
-
 // Reason returns the proto value of an optional Reason (section 7.36).
 func Reason(value *types.Reason) pb.Reason {
 	return OptionalProtoValue[pb.Reason](value)
@@ -269,26 +243,4 @@ func IdTagInfoProto(value *types.IdTagInfo) *pb.IdTagInfo {
 		ExpiryDate:  OptionalTimestamp(value.ExpiryDate()),
 		ParentIdTag: parent,
 	}
-}
-
-// RegistrationStatusProto returns the proto value of a RegistrationStatus
-// (section 7.38).
-func RegistrationStatusProto(
-	value types.RegistrationStatus,
-) pb.RegistrationStatus {
-	return ProtoValue[pb.RegistrationStatus](value)
-}
-
-// ChargePointErrorCode returns the proto value of a ChargePointErrorCode
-// (section 7.6).
-func ChargePointErrorCode(
-	value types.ChargePointErrorCode,
-) pb.ChargePointErrorCode {
-	return ProtoValue[pb.ChargePointErrorCode](value)
-}
-
-// ChargePointStatus returns the proto value of a ChargePointStatus (section
-// 7.7).
-func ChargePointStatus(value types.ChargePointStatus) pb.ChargePointStatus {
-	return ProtoValue[pb.ChargePointStatus](value)
 }

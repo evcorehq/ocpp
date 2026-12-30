@@ -23,6 +23,14 @@ VALUES (
 )
 ON CONFLICT (operator_id, source) DO NOTHING;
 
+-- name: HasEventSource :one
+SELECT EXISTS (
+    SELECT 1
+    FROM event
+    WHERE operator_id = sqlc.arg(operator_id)
+        AND source = sqlc.arg(source)::text
+);
+
 -- name: ListEventsAfter :many
 SELECT event_id, subprotocol, payload
 FROM event

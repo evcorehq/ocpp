@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/evcorehq/ocpp/internal/fault"
 	pb "github.com/evcorehq/ocppapi/admin"
 	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/ocppsecurity"
@@ -574,6 +575,6 @@ func failed(err error) error {
 		errors.Is(err, context.DeadlineExceeded):
 		return status.FromContextError(err).Err()
 	default:
-		return status.Error(codes.Internal, err.Error())
+		return fault.New(err, codes.Internal, "the core failed")
 	}
 }

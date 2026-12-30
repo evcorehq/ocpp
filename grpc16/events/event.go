@@ -11,6 +11,7 @@ import (
 	"github.com/evcorehq/ocpp16messages/metervalues"
 	"github.com/evcorehq/ocppapi/events"
 	pb "github.com/evcorehq/ocppapi/ocpp16/events"
+	"github.com/evcorehq/ocppapi/ocpp16/types"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -142,8 +143,10 @@ func bootNotification(event chargepoint.Booted) *events.Event {
 				request.MeterSerialNumber(),
 			),
 			MeterType: pbconv.OptionalText(request.MeterType()),
-			Status:    pbconv.RegistrationStatusProto(event.Response.Status()),
-			Interval:  event.Response.Interval().Value(),
+			Status: pbconv.ProtoValue[types.RegistrationStatus](
+				event.Response.Status(),
+			),
+			Interval: event.Response.Interval().Value(),
 		},
 	}})
 }
@@ -178,7 +181,7 @@ func dataTransfer(event chargepoint.DataTransferred) *events.Event {
 			VendorId:  event.Request.VendorId().Value(),
 			MessageId: pbconv.OptionalText(event.Request.MessageId()),
 			Data:      event.Request.Data(),
-			Status: pbconv.DataTransferStatusProto(
+			Status: pbconv.ProtoValue[types.DataTransferStatus](
 				event.Response.Status(),
 			),
 			ResponseData: event.Response.Data(),

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -37,7 +38,9 @@ const (
 	unlockCall   = `[2,"unlock-1","UnlockConnector",{"connectorId":1}]`
 	unlockResult = `[3,"unlock-1",{"status":"Unlocked"}]`
 	clearID      = "clear-1"
-	bootCall     = `[2,"b","BootNotification",{"reason":"PowerUp",` +
+	// bootAnswer is the start of the CALLRESULT to a boot.
+	bootAnswer = `[3,"b",`
+	bootCall   = `[2,"b","BootNotification",{"reason":"PowerUp",` +
 		`"chargingStation":{"model":"M","vendorName":"V"}}]`
 )
 
@@ -148,11 +151,12 @@ func (s *faultyStore) allow(saves int) {
 
 // fixture is a Runner with one open connection.
 type fixture struct {
-	runner *session.Runner
-	rules  *engine.Engine
-	sent   *sentFrames
-	store  *faultyStore
-	conn   session.Connection
+	runner   *session.Runner
+	rules    *engine.Engine
+	stations *registry.Memory
+	sent     *sentFrames
+	store    *faultyStore
+	conn     session.Connection
 }
 
 // newFixture opens a connection of the subprotocol on a Runner with the given
@@ -162,16 +166,24 @@ func newFixture(
 ) fixture {
 	t.Helper()
 
+	stations := new(registry.Memory)
+
+	err := stations.Create(t.Context(), registry.New(station))
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	fix := fixture{
 		//nolint:exhaustruct_v5 // The versions of the tests, no Decider.
 		rules: engine.New(engine.Config{
-			Stations: new(registry.Memory),
+			Stations: stations,
 			Store16:  memstore16.New(), Store21: memstore21.New(),
 		}),
-		sent:   new(sentFrames),
-		store:  new(faultyStore),
-		runner: nil,
-		conn:   connection(firstConn, subprotocol),
+		stations: stations,
+		sent:     new(sentFrames),
+		store:    new(faultyStore),
+		runner:   nil,
+		conn:     connection(firstConn, subprotocol),
 	}
 	fix.store.allow(allSaves)
 
@@ -180,7 +192,7 @@ func newFixture(
 	config.Sender = fix.sent
 	fix.runner = session.New(config)
 
-	err := fix.runner.Open(t.Context(), fix.conn)
+	err = fix.runner.Open(t.Context(), fix.conn)
 	if err != nil {
 		t.Fatalf(openFailed, err)
 	}
@@ -301,6 +313,15 @@ func wantAnswer(t *testing.T, results <-chan result, frame string) {
 	}
 }
 
+// wantBroken checks an error that crossed the Exchange: only its text did.
+func wantBroken(t *testing.T, got error) {
+	t.Helper()
+
+	if got == nil || !strings.Contains(got.Error(), errBroken.Error()) {
+		t.Errorf(wantFault, got, errBroken)
+	}
+}
+
 func wantError(t *testing.T, got, want error) {
 	t.Helper()
 
@@ -339,10 +360,8 @@ func TestFrame_RetriedCall(t *testing.T) {
 	fix.frame(t, bootCall)
 	fix.frame(t, bootCall)
 
-	got := fix.sent.all()
-	if len(got) != twice || len(slices.Compact(got)) != once {
-		t.Errorf("sent %q, want the same answer twice", got)
-	}
+	// The second answer has the time of now (G02.FR.03).
+	fix.sent.want(t, bootAnswer, bootAnswer)
 }
 
 // A frame shows that its connection is open, also when the store lost the
@@ -432,7 +451,7 @@ func TestFrame_BootDropsQueuedCall(t *testing.T) {
 	wantError(t, (<-queued).err, engine.ErrNotAccepted)
 	fix.frame(t, clearResult)
 	wantAnswer(t, first, clearResult)
-	fix.sent.want(t, clearCall, `[3,"b",`)
+	fix.sent.want(t, clearCall, bootAnswer)
 }
 
 // The caller of Frame closes the connection of a station with a wrong serial
@@ -907,9 +926,7 @@ func TestCall_SendFails(t *testing.T) {
 	fix.sent.fail(errBroken)
 
 	err := fix.call(t, clearCall)
-	if err == nil || !strings.Contains(err.Error(), errBroken.Error()) {
-		t.Errorf(wantFault, err, errBroken)
-	}
+	wantBroken(t, err)
 }
 
 // The fault of an earlier CALL ends the wait of a caller. Its own CALL then
@@ -946,9 +963,7 @@ func TestCall_OtherSendFails(t *testing.T) {
 	fix.sent.fail(errBroken)
 
 	err := fix.call(t, reset)
-	if err == nil || !strings.Contains(err.Error(), errBroken.Error()) {
-		t.Errorf(wantFault, err, errBroken)
-	}
+	wantBroken(t, err)
 
 	later(ocppcore.ResponseTimeout)
 	fix.sent.fail(nil)
@@ -1246,4 +1261,138 @@ func TestRunner_Concurrent(t *testing.T) {
 	}
 
 	group.Wait()
+}
+
+// joined is an Exchange whose work goes to the Runner that next names. After
+// the work is stored, Post returns the error of posted.
+type joined struct {
+	session.Exchange
+
+	next   func() *session.Runner
+	posted func() error
+}
+
+func (j joined) Post(
+	ctx context.Context, stationID string, work []byte,
+) error {
+	err := j.next().Work(context.WithoutCancel(ctx), stationID, work)
+	if err != nil {
+		return err //nolint:wrapcheck // The test compares the error.
+	}
+
+	return j.posted()
+}
+
+// newReplies returns the part of an Exchange that brings the replies back.
+func newReplies() *replies {
+	return &replies{callers: map[string]chan []byte{}, mu: sync.Mutex{}}
+}
+
+// The clocks of two instances differ. The one that wakes the session can find
+// that the CALL in flight has some milliseconds left. It wakes the session
+// again, so the CALL behind it goes out.
+func TestCall_WakeOnASlowerClock(t *testing.T) {
+	t.Parallel()
+
+	const (
+		timeout = 400 * time.Millisecond
+		behind  = 20 * time.Millisecond
+		// commands is how much of the work comes from the two callers.
+		commands = 2
+	)
+
+	var (
+		ahead, slow *session.Runner
+		posts       atomic.Int64
+	)
+
+	config := noConfig()
+	config.Timeout, config.Now = timeout, time.Now
+	config.Exchange = joined{
+		Exchange: newReplies(),
+		next: func() *session.Runner {
+			if posts.Add(oneFrame) <= commands {
+				return ahead
+			}
+
+			return slow
+		},
+		posted: func() error { return nil },
+	}
+	fix := newFixture(t, engine.OCPP16, config)
+	ahead = fix.runner
+
+	config.Engine = func() *engine.Engine { return fix.rules }
+	config.Store, config.Sender = fix.store, fix.sent
+	config.Now = func() time.Time { return time.Now().Add(-behind) }
+	slow = session.New(config)
+
+	fix.callAsync(t.Context(), t, clearCall)
+	fix.sent.want(t, clearCall)
+	time.Sleep(timeout / commands)
+	fix.callAsync(t.Context(), t, unlockCall)
+	fix.sent.want(t, clearCall, unlockCall)
+}
+
+// The queue can store the work of a caller that ends, and still return an
+// error. The CALL then does not go out.
+func TestCall_EndsAfterPosting(t *testing.T) {
+	t.Parallel()
+
+	var (
+		fix    fixture
+		once   sync.Once
+		ending atomic.Bool
+	)
+
+	ctx, end := context.WithCancel(t.Context())
+	config := noConfig()
+	config.Exchange = joined{
+		Exchange: newReplies(),
+		next:     func() *session.Runner { return fix.runner },
+		posted: func() error {
+			if !ending.Load() {
+				return nil
+			}
+
+			var err error
+
+			once.Do(func() {
+				end()
+
+				err = ctx.Err()
+			})
+
+			return err //nolint:wrapcheck // the error of ctx is the fault.
+		},
+	}
+	fix = newFixture(t, engine.OCPP16, config)
+
+	first := fix.callAsync(t.Context(), t, clearCall)
+	fix.sent.want(t, clearCall)
+
+	ending.Store(true)
+
+	wantError(t, (<-fix.callAsync(ctx, t, unlockCall)).err, context.Canceled)
+	fix.frame(t, clearResult)
+	wantAnswer(t, first, clearResult)
+	fix.sent.want(t, clearCall)
+}
+
+// A session can stay behind when its connection has closed. Nobody can use its
+// frames any more, so a wake of it is done: the queue must not give it again
+// for ever, before the next Connect of the station.
+func TestWork_WakeOffline(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture16(t)
+	fix.sent.fail(session.ErrOffline)
+
+	err := fix.take(t, heartbeat)
+	wantError(t, err, session.ErrOffline)
+
+	err = fix.runner.Work(t.Context(), station, []byte(`{}`))
+	if err != nil {
+		t.Errorf(workFailed, err)
+	}
 }

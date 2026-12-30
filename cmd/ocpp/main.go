@@ -61,7 +61,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 // exitFailure is the exit code when the core cannot start.
@@ -90,8 +89,12 @@ const (
 
 // maxConnections is the most connections of the core to the database, open or
 // idle. PostgreSQL allows 100 by default, for all its clients. A request waits
-// for a free one.
+// for a free one. docs/install.md and the Helm chart count on this number.
 const maxConnections = 40
+
+// maxIdleTime is how long a connection to the database stays open without a
+// query. PostgreSQL then has a free place for another instance of the core.
+const maxIdleTime = time.Minute
 
 // openQueue opens the queue at address. Tests pass one in memory.
 type openQueue func(
@@ -217,6 +220,7 @@ func openDatabase(
 	database := stdlib.OpenDB(*config)
 	database.SetMaxOpenConns(maxConnections)
 	database.SetMaxIdleConns(maxConnections)
+	database.SetConnMaxIdleTime(maxIdleTime)
 
 	err = dbtelemetry.ObservePool(record.Meters, database)
 	if err != nil {
@@ -291,12 +295,9 @@ func dialDecider(
 		return none, func() error { return nil }, nil
 	}
 
-	conn, err := grpc.NewClient(address, append(options,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithChainUnaryInterceptor(newDeciderGate().call),
-	)...)
+	conn, err := newDeciderLink(address, options...)
 	if err != nil {
-		return deciders{}, nil, fmt.Errorf("decider: %w", err)
+		return deciders{}, nil, err
 	}
 
 	return deciders{

@@ -13,9 +13,6 @@ import (
 // yet.
 const noMessage = "null"
 
-// noTriggers is the column triggered of OCPP 1.6, which does not use it.
-const noTriggers = "[]"
-
 // noEvse is the evse_id of OCPP 1.6, which has no EVSE.
 const noEvse = 0
 

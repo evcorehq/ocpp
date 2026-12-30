@@ -20,6 +20,10 @@ state: any instance can serve any subscriber. The subscriber keeps the id of the
 last event it handled. When it comes back, it sends that id in after_event_id to
 go on from there. An empty id starts with the oldest event.
 
+The package reference also explains:
+
+- [Periodic event streams](https://pkg.go.dev/github.com/evcorehq/ocpp/grpcapi/events#hdr-Periodic_event_streams)
+
 ## Example
 
 The core serves the EventsService. The Log reads the outbox of its store.

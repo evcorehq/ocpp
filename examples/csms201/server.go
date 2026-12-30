@@ -25,6 +25,8 @@ const errorKey = "error"
 // central is a whole CSMS. It keeps its state in memory.
 type central struct {
 	logger *slog.Logger
+	// stations holds each Charging Station that connected.
+	stations *registry.Memory
 	// rules is the OCPP engine.
 	rules *engine.Engine
 	// runner reads and writes the OCPP-J frames of each connection.
@@ -39,14 +41,16 @@ type central struct {
 func newHandler(
 	logger *slog.Logger, business decider.Decider,
 ) *ocppjws.Handler {
+	stations := new(registry.Memory)
 	//nolint:exhaustruct_v5 // It serves only the version that has a store.
 	rules := engine.New(engine.Config{
-		Stations: new(registry.Memory),
+		Stations: stations,
 		Store201: memstore.New(), Decider201: business,
 	})
 
 	server := new(central)
 	server.logger = logger
+	server.stations = stations
 	server.rules = rules
 	server.runner = session.New(session.Config{
 		Engine:   func() *engine.Engine { return rules },
@@ -60,7 +64,7 @@ func newHandler(
 
 	//nolint:exhaustruct_v5 // The ReadLimit keeps its default.
 	return &ocppjws.Handler{
-		Accept: accept, Serve: server.serve, PingInterval: time.Minute,
+		Accept: server.accept, Serve: server.serve, PingInterval: time.Minute,
 	}
 }
 
@@ -83,12 +87,18 @@ func (c *central) Send(
 	return nil
 }
 
-// accept takes each Charging Station that speaks OCPP 2.0.1. It checks no
+// accept takes each Charging Station that speaks OCPP 2.0.1, and registers it:
+// the engine knows the security profile of each station. It checks no
 // password, so use it only for a test on a closed network. The security
 // profiles are in github.com/evcorehq/ocppsecurity.
-func accept(
-	_ context.Context, handshake ocppjws.Handshake,
+func (c *central) accept(
+	ctx context.Context, handshake ocppjws.Handshake,
 ) (string, error) {
+	err := c.stations.Create(ctx, registry.New(handshake.Identity))
+	if err != nil && !errors.Is(err, registry.ErrStationExists) {
+		return "", fmt.Errorf("register the station: %w", err)
+	}
+
 	return ocppjws.Negotiate(
 		handshake.Subprotocols, []string{engine.OCPP201},
 	), nil

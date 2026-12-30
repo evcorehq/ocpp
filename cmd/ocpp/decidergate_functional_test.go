@@ -16,7 +16,7 @@ import (
 // ask calls the Decider behind gate, which answers with invoke, and returns the
 // status code and the time that it took.
 func ask(
-	ctx context.Context, gate *deciderGate, invoke func(context.Context),
+	ctx context.Context, gate *deciderGate, invoke func(context.Context) error,
 ) (codes.Code, time.Duration) {
 	start := time.Now()
 	err := gate.call(ctx, "Authorize", nil, nil, nil,
@@ -24,9 +24,7 @@ func ask(
 			ctx context.Context, _ string, _, _ any,
 			_ *grpc.ClientConn, _ ...grpc.CallOption,
 		) error {
-			invoke(ctx)
-
-			return nil
+			return invoke(ctx)
 		},
 	)
 
@@ -37,10 +35,11 @@ func ask(
 const noWait time.Duration = 0
 
 // answers is a Decider that answers at once.
-func answers(context.Context) {}
+func answers(context.Context) error { return nil }
 
 // A Decider that hangs holds maxDeciderCalls receivers. The next message waits
-// a moment, and the ones after it not at all, until a call ends.
+// some seconds, and the ones after it not at all, until the Decider answers. A
+// call that ends without an answer changes nothing.
 func TestDeciderGate_hangs(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, testHangs)
@@ -49,19 +48,25 @@ func TestDeciderGate_hangs(t *testing.T) {
 func testHangs(t *testing.T) {
 	t.Helper()
 
-	gate, hanging := newDeciderGate(), make(chan struct{})
+	gate, hanging := newDeciderGate(), make(chan error)
 
 	for range maxDeciderCalls {
-		go ask(t.Context(), gate, func(context.Context) { <-hanging })
+		go ask(t.Context(), gate, func(context.Context) error {
+			return <-hanging
+		})
 	}
 
 	synctest.Wait()
 	wantFull(t, gate, deciderPatience)
 	wantFull(t, gate, noWait)
 
-	hanging <- struct{}{}
+	hanging <- status.Error(codes.DeadlineExceeded, "")
 
 	synctest.Wait()
+
+	if !gate.stuck.Load() {
+		t.Error("a deadline counts as an answer")
+	}
 
 	code, _ := ask(t.Context(), gate, answers)
 	if code != codes.OK || gate.stuck.Load() {
@@ -82,7 +87,8 @@ func wantFull(t *testing.T, gate *deciderGate, wait time.Duration) {
 	}
 }
 
-// A Decider that is busy answers every call, one after the other.
+// A Decider that needs almost deciderPatience for each answer is slow, and does
+// not hang: it answers every call, one after the other.
 func TestDeciderGate_busy(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, testBusy)
@@ -98,8 +104,10 @@ func testBusy(t *testing.T) {
 
 	for range cap(results) {
 		go func() {
-			code, _ := ask(t.Context(), gate, func(context.Context) {
-				time.Sleep(deciderPatience / rounds)
+			code, _ := ask(t.Context(), gate, func(context.Context) error {
+				time.Sleep(deciderPatience - time.Millisecond)
+
+				return nil
 			})
 			results <- code
 		}()

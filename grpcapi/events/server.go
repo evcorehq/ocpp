@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/evcorehq/ocpp/internal/fault"
 	pb "github.com/evcorehq/ocppapi/events"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -142,6 +143,6 @@ func failure(ctx context.Context, err error) error {
 	case errors.Is(err, ErrInvalidEventId):
 		return status.Error(codes.InvalidArgument, err.Error())
 	default:
-		return status.Error(codes.Unavailable, err.Error())
+		return fault.New(err, codes.Unavailable, "the event log is away")
 	}
 }

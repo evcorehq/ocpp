@@ -15,6 +15,7 @@ import (
 	"github.com/evcorehq/ocpp/internal/rpctelemetry"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/keepalive"
 )
 
 const (
@@ -26,6 +27,10 @@ const (
 	headerTimeout = 10 * time.Second
 	// idleTimeout is how long an HTTP connection stays open without a request.
 	idleTimeout = 2 * time.Minute
+	// pingInterval is how often a gRPC client may send a keepalive ping. The
+	// default of gRPC, 5 minutes, is longer than a load balancer keeps a quiet
+	// event stream.
+	pingInterval = 5 * time.Second
 	// acceptPause is the wait after an Accept that failed for a moment, for
 	// example because the process has too many open files.
 	acceptPause = 100 * time.Millisecond
@@ -68,10 +73,17 @@ func New(
 	calls := rpctelemetry.New(
 		telemetry.Tracers, telemetry.Meters, telemetry.Payloads,
 	)
+	faults := faultLog{logger: logger}
 	server := grpc.NewServer(
-		grpc.ChainUnaryInterceptor(calls.UnaryServer(known), checkUnary),
+		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
+			MinTime: pingInterval, PermitWithoutStream: true,
+		}),
+		grpc.ChainUnaryInterceptor(
+			calls.UnaryServer(known), checkUnary, faults.unary,
+		),
 		grpc.ChainStreamInterceptor(
 			callers.identifyStream, calls.StreamServer(known), checkStream,
+			faults.stream,
 		),
 	)
 	//nolint:contextcheck // a stream has its own context.

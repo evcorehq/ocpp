@@ -60,6 +60,10 @@ func jsonTests() map[string]jsonTest {
 		"flag about a secret": {
 			`{"hasAuthorizationKey":true}`, `{"hasAuthorizationKey":true}`,
 		},
+		"variable VpnKey of 2.1": {
+			`{"attributeValue":"PASSWORD-7","variable":{"name":"VpnKey"}}`,
+			`{"attributeValue":"***","variable":{"name":"VpnKey"}}`,
+		},
 		"ChangeConfiguration of 1.6": {
 			`{"key":"AuthorizationKey","value":"PASSWORD-7"}`,
 			`{"key":"AuthorizationKey","value":"***"}`,

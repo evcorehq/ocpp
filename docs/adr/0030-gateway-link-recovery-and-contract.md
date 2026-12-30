@@ -110,8 +110,10 @@ The gateway closes a station's socket with 1011 Internal Error and the reason
 | Limit                                                        | Default    | Why                                                                                                                                                                                      |
 | ------------------------------------------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Age of the station's oldest frame that no core has taken yet | 30 seconds | At that age the station's own CALL has timed out (EVerest: 30 seconds). From then on the station is better off offline, where the spec gives it local authorization and a message queue. |
-| Frames of the station that no core has taken yet             | 16         | A station has one CALL in flight (OCPP-J 1.6 section 4.1.1), so a conforming station stays far below it. The bound stops one station from filling the gateway's memory.                  |
-| Bytes of those frames                                        | 2 MiB      | Two frames of the 1 MiB ocppj-ws read limit.                                                                                                                                             |
+| Bytes of those frames                                        | 2 MiB      | Two frames of the 1 MiB ocppj-ws read limit. Each frame counts 512 bytes more than its size, so small frames cannot fill the memory of the gateway.                                      |
+
+The number of frames has no limit. A 2.1 station sends SEND messages while its
+CALL waits, as many as it wants (OCPP-J 2.1, section 4.2.4).
 
 The station then reconnects with its own back-off, as OCPP-J says. A core
 restart takes seconds, well inside 30 seconds, so a restart disconnects no
@@ -199,8 +201,8 @@ happened before.
   `gateway_id` and its `boot_id`, a UUID version 7 made when the node starts.
   It has no station id, so it does not travel in the per-station stream: the
   backend keeps it apart, in its own table (PostgreSQL) or subject (NATS).
-- A core instance checks the heartbeats. Only one instance does it at a time,
-  under a lock in the queue backend.
+- Every core instance checks the heartbeats. Two checks at once are safe
+  ([ADR 0043](0043-queue-drivers.md)).
 - A node with no heartbeat for 30 seconds is gone. The core closes all its
   links as if a Closed (1006) had arrived for each. A command to one of
   those stations then fails at once.
@@ -272,8 +274,8 @@ Every backend gives:
   waits before it gives the message back: 50 milliseconds, then twice as long
   after each failure in a row, up to 5 seconds.
 - **The core waits for the queue.** When the queue server is away, the core goes
-  on and tries again each second. It does not end, because a restart would not
-  help.
+  on and tries again each second, also when the server answers with a fault. It
+  does not end, because a restart would not help.
 - **At least once.** A message is removed only after its consumer
   acknowledges it, after handling. When a consumer dies first, the message is
   delivered again, to the next holder of the lock.
@@ -321,7 +323,8 @@ On stop, the gateway:
 The gateway closes all sockets at the same time. A write to a station has a
 limit of 30 seconds, so a station that reads nothing does not hold the others.
 
-The drain has a bound of 10 seconds. ocppj-ws waits up to 5 seconds for the
+The whole stop has a bound of 10 seconds: 6 for the drain, 2 for the close of
+the queue and 1.5 for the last telemetry. ocppj-ws waits up to 5 seconds for the
 station's close frame. The stations spread their reconnects with their own
 random back-off. Closing a few sockets at a time, for scale-down under load,
 comes with M8. ocppj-ws gives the call that closes every open connection and

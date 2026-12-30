@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
 	"github.com/evcorehq/ocpp16/chargepoint"
@@ -48,6 +49,12 @@ func (s *Store16) Transaction(
 	chargePoint chargepoint.Identity,
 	transactionId types.Integer,
 ) (transaction.Transaction, error) {
+	if strings.Contains(string(chargePoint), nul) {
+		return transaction.Transaction{}, errNoTransaction(
+			chargePoint, transactionId,
+		)
+	}
+
 	queries := s.queries()
 
 	row, err := queries.GetTransaction(ctx, gen.GetTransactionParams{
@@ -57,9 +64,8 @@ func (s *Store16) Transaction(
 		TransactionID: transactionId.String(),
 	})
 	if errors.Is(err, sql.ErrNoRows) {
-		return transaction.Transaction{}, fmt.Errorf(
-			"postgres: transaction %s of charge point %q: %w",
-			transactionId, chargePoint, store.ErrNotFound,
+		return transaction.Transaction{}, errNoTransaction(
+			chargePoint, transactionId,
 		)
 	}
 
@@ -82,6 +88,14 @@ func (s *Store16) Transaction(
 	return withStop(loaded, row.StopRequest)
 }
 
+func errNoTransaction(
+	chargePoint chargepoint.Identity,
+	transactionId types.Integer,
+) error {
+	return fmt.Errorf("postgres: transaction %s of charge point %q: %w",
+		transactionId, chargePoint, store.ErrNotFound)
+}
+
 // Transactions implements the Reader of the Data API: the transactions of
 // chargePoint below the transactionId before, the highest first, without
 // their meter values.
@@ -91,6 +105,10 @@ func (s *Store16) Transactions(
 	before *types.Integer,
 	limit int,
 ) ([]transaction.Transaction, error) {
+	if strings.Contains(string(chargePoint), nul) {
+		return nil, nil
+	}
+
 	var bound string
 	if before != nil {
 		bound = before.String()
@@ -109,6 +127,12 @@ func (s *Store16) Transactions(
 		return nil, fmt.Errorf("postgres: list transactions: %w", err)
 	}
 
+	return listedTransactions(rows)
+}
+
+func listedTransactions(
+	rows []gen.ListTransactionsRow,
+) ([]transaction.Transaction, error) {
 	var found []transaction.Transaction
 
 	for _, row := range rows {
@@ -130,7 +154,7 @@ func (s *Store16) Transactions(
 
 // SaveTransaction implements [github.com/evcorehq/ocpp16/store.Transactions].
 // The meter values of a transaction only grow, so it adds the ones that are not
-// stored yet.
+// stored yet. A message of [WithMessage] that is saved already changes nothing.
 func (s *Store16) SaveTransaction(
 	ctx context.Context,
 	saved transaction.Transaction,
@@ -142,18 +166,33 @@ func (s *Store16) SaveTransaction(
 	}
 
 	return s.inTransaction(ctx, func(queries scopedQueries) error {
-		err := queries.PutTransaction(ctx, row)
-		if err != nil {
-			return fmt.Errorf("postgres: put transaction: %w", err)
+		again, err := hasEvents(ctx, queries, records, encodeEvent16)
+		if err != nil || again {
+			return err
 		}
 
-		err = addMeterValues(ctx, queries, saved)
+		err = putTransaction(ctx, queries, row, saved)
 		if err != nil {
 			return err
 		}
 
 		return addEvents(ctx, queries, records, encodeEvent16)
 	})
+}
+
+// putTransaction writes the row of saved, and its new meter values.
+func putTransaction(
+	ctx context.Context,
+	queries scopedQueries,
+	row gen.PutTransactionParams,
+	saved transaction.Transaction,
+) error {
+	err := queries.PutTransaction(ctx, row)
+	if err != nil {
+		return fmt.Errorf("postgres: put transaction: %w", err)
+	}
+
+	return addMeterValues(ctx, queries, saved)
 }
 
 // toTransactionRow returns the row of saved.

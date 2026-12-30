@@ -88,6 +88,27 @@ func (q *Queries) HasEvent(ctx context.Context, arg HasEventParams) (bool, error
 	return exists, err
 }
 
+const hasEventSource = `-- name: HasEventSource :one
+SELECT EXISTS (
+    SELECT 1
+    FROM event
+    WHERE operator_id = $1
+        AND source = $2::text
+)
+`
+
+type HasEventSourceParams struct {
+	OperatorID string
+	Source     string
+}
+
+func (q *Queries) HasEventSource(ctx context.Context, arg HasEventSourceParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasEventSource, arg.OperatorID, arg.Source)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listEventsAfter = `-- name: ListEventsAfter :many
 SELECT event_id, subprotocol, payload
 FROM event

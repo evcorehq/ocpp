@@ -163,10 +163,7 @@ func (r *Runner) Closed(ctx context.Context, conn Connection) error {
 	}
 
 	if current.ConnectionId == conn.ConnectionID {
-		err = r.failCalls(ctx, current)
-		if err != nil {
-			return err
-		}
+		return r.end(ctx, current)
 	}
 
 	return r.forget(ctx, conn.StationID, conn.ConnectionID)
@@ -332,8 +329,13 @@ func (r *Runner) receive(
 		step.Taken = nil
 	}
 
+	dropped := make([]string, noCalls, len(step.Dropped))
+	for _, call := range step.Dropped {
+		dropped = append(dropped, call.Call.MessageId)
+	}
+
 	err = errors.Join(
-		r.saveAndFlush(ctx, conn, step.Session, step.Taken...),
+		r.saveWithout(ctx, conn, step.Session, dropped, step.Taken...),
 		r.write(ctx, conn, step.Refusal),
 	)
 
@@ -440,12 +442,74 @@ func (r *Runner) session(
 		return current, nil
 	}
 
-	err = r.failCalls(ctx, current)
-	if err == nil {
-		err = r.forget(ctx, conn.StationID, current.ConnectionId)
+	return r.newSession(conn), r.end(ctx, current)
+}
+
+// end ends the session of a connection that closed. A CALL in its outbox never
+// went out, so the change of a password that it carries ends too.
+func (r *Runner) end(ctx context.Context, current ocppcore.Session) error {
+	err := r.failCalls(ctx, current)
+	if err != nil {
+		return err
 	}
 
-	return r.newSession(conn), err
+	unsent := unsentCalls(current)
+	for _, messageID := range unsent {
+		current, err = current.Cancel(messageID)
+		if err != nil {
+			return fmt.Errorf(wrapSession, err)
+		}
+	}
+
+	if len(unsent) > noCalls {
+		// This save fails when another core sent one of the CALLs since. The
+		// station may then have the new password.
+		_, err = r.save(ctx, current)
+		if err != nil {
+			return err
+		}
+	}
+
+	return errors.Join(
+		r.discard(ctx, current.Identity, unsent),
+		r.forget(ctx, current.Identity, current.ConnectionId),
+	)
+}
+
+// noCalls is the length of a list of CALLs at its start.
+const noCalls = 0
+
+// unsentCalls returns the message IDs of the CALLs of the CSMS that wait in the
+// outbox.
+func unsentCalls(current ocppcore.Session) []string {
+	unsent := make([]string, noCalls, len(current.Outbox))
+
+	for _, out := range current.Outbox {
+		if out.Call {
+			unsent = append(unsent, out.MessageId)
+		}
+	}
+
+	return unsent
+}
+
+// discard ends the change of a password or a security profile of each CALL that
+// never went out. Call it only after the session without the CALLs is saved.
+func (r *Runner) discard(
+	ctx context.Context,
+	stationID string,
+	unsent []string,
+) error {
+	errs := make([]error, noErrors, len(unsent))
+
+	for _, messageID := range unsent {
+		err := r.config.Engine().Discard(ctx, stationID, messageID)
+		if err != nil {
+			errs = append(errs, fmt.Errorf(wrapSession, err))
+		}
+	}
+
+	return errors.Join(errs...)
 }
 
 // newSession returns the empty session of conn.
@@ -491,6 +555,18 @@ func (r *Runner) saveAndFlush(
 	current ocppcore.Session,
 	taken ...ocppcore.MessageKey,
 ) error {
+	return r.saveWithout(ctx, conn, current, nil, taken...)
+}
+
+// saveWithout is saveAndFlush for a session that lost the unsent CALLs. Once it
+// is saved, they can no longer go out, and their changes end.
+func (r *Runner) saveWithout(
+	ctx context.Context,
+	conn Connection,
+	current ocppcore.Session,
+	unsent []string,
+	taken ...ocppcore.MessageKey,
+) error {
 	current, ready := current.Flush(r.config.Now())
 
 	current, err := r.save(ctx, current, taken...)
@@ -502,14 +578,16 @@ func (r *Runner) saveAndFlush(
 		r.wakeLater(ctx, current)
 	}
 
+	discardErr := r.discard(ctx, current.Identity, unsent)
+
 	written, sendErr := r.send(ctx, conn, ready)
 	if !slices.ContainsFunc(written, isAnswer) {
-		return sendErr
+		return errors.Join(sendErr, discardErr)
 	}
 
 	_, err = r.save(ctx, current.Written(written))
 
-	return errors.Join(sendErr, err)
+	return errors.Join(sendErr, discardErr, err)
 }
 
 // send writes the frames in order, and returns those it wrote before the first

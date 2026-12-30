@@ -5,6 +5,7 @@ import (
 	"github.com/evcorehq/ocpp16messages/statusnotification"
 	types "github.com/evcorehq/ocpp16types"
 	"github.com/evcorehq/ocppapi/ocpp16/events"
+	pb "github.com/evcorehq/ocppapi/ocpp16/types"
 )
 
 // StatusNotification returns the proto form of a StatusNotification.req
@@ -13,10 +14,12 @@ func StatusNotification(
 	request statusnotification.Req,
 ) *events.StatusNotification {
 	return &events.StatusNotification{
-		ConnectorId:     request.ConnectorId().Value(),
-		ErrorCode:       ChargePointErrorCode(request.ErrorCode()),
+		ConnectorId: request.ConnectorId().Value(),
+		ErrorCode: ProtoValue[pb.ChargePointErrorCode](
+			request.ErrorCode(),
+		),
 		Info:            OptionalText(request.Info()),
-		Status:          ChargePointStatus(request.Status()),
+		Status:          ProtoValue[pb.ChargePointStatus](request.Status()),
 		Timestamp:       OptionalTimestamp(request.Timestamp()),
 		VendorId:        OptionalText(request.VendorId()),
 		VendorErrorCode: OptionalText(request.VendorErrorCode()),

@@ -8,7 +8,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
+	"github.com/evcorehq/ocpp/internal/fault"
 	types "github.com/evcorehq/ocpp21types"
 	pb "github.com/evcorehq/ocppapi/data"
 	reports "github.com/evcorehq/ocppapi/ocpp21/types"
@@ -31,6 +33,10 @@ const firstVersion = 0
 
 // tokenSeparator stands between the version and the item in a page token.
 const tokenSeparator = " "
+
+// nul is a character that no item in a page token has. A database can refuse
+// it.
+const nul = '\x00'
 
 var (
 	errStationID     = errors.New("stationId: empty")
@@ -384,7 +390,8 @@ func decodeToken(token string) (translate.Version, string, error) {
 	}
 
 	name, after, _ := strings.Cut(string(text), tokenSeparator)
-	if after == "" {
+	if after == "" || !utf8.ValidString(after) ||
+		strings.ContainsRune(after, nul) {
 		return "", "", errPageToken
 	}
 
@@ -424,6 +431,7 @@ func failure(ctx context.Context, err error) error {
 	case errors.Is(err, ErrNotFound):
 		return status.Error(codes.NotFound, err.Error())
 	default:
-		return status.Error(codes.Internal, fmt.Sprintf("data: %v", err))
+		return fault.New(fmt.Errorf("data: %w", err), codes.Internal,
+			"the core cannot read its data")
 	}
 }
