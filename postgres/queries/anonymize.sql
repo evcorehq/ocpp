@@ -83,7 +83,7 @@ SET start_request = sqlc.arg(start_request),
 WHERE position = sqlc.arg(position);
 
 -- name: ListTransactionEvents :many
-SELECT seq_no, request
+SELECT transaction_position, seq_no, request
 FROM transaction_event
 WHERE transaction_position = sqlc.arg(transaction_position)
     AND seq_no > sqlc.arg(after_seq_no)

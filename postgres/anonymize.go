@@ -315,7 +315,7 @@ func (a anonymizer) transactionEvents(
 // after them.
 func (a anonymizer) transactionEventBatch(
 	ctx context.Context,
-	rows []gen.ListTransactionEventsRow,
+	rows []gen.TransactionEvent,
 	next *gen.ListTransactionEventsParams,
 ) error {
 	for _, row := range rows {
