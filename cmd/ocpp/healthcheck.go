@@ -26,9 +26,6 @@ const healthTimeout = 3 * time.Second
 // every interface.
 const localHost = "localhost"
 
-// envAPICertFile is the setting with the certificate of the APIs.
-const envAPICertFile = "OCPP_API_TLS_CERT_FILE"
-
 // errNoCertificate reports a file without a PEM block.
 var errNoCertificate = errors.New("holds no PEM certificate")
 
@@ -41,17 +38,12 @@ func healthcheck(
 	ctx context.Context,
 	lookup func(string) (string, bool),
 ) error {
-	address, _ := lookup("OCPP_API_LISTEN_ADDRESS")
-	if address == "" {
-		address = settings.DefaultAPIListenAddress
-	}
+	address, certFile := settings.LocalAPI(lookup)
 
 	target, err := dialTarget(address)
 	if err != nil {
 		return err
 	}
-
-	certFile, _ := lookup(envAPICertFile)
 
 	security, err := localSecurity(certFile)
 	if err != nil {
@@ -59,7 +51,7 @@ func healthcheck(
 	}
 
 	conn, err := grpc.NewClient(
-		target, grpc.WithTransportCredentials(security),
+		target, grpc.WithTransportCredentials(security), grpc.WithNoProxy(),
 	)
 	if err != nil {
 		return fmt.Errorf("healthcheck: %w", err)

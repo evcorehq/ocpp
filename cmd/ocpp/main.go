@@ -79,8 +79,19 @@ const databaseFailed = "database: %w"
 // oneResult is the buffer of a channel that carries one result.
 const oneResult = 1
 
-// stopTimeout bounds the graceful stop of the API server.
-const stopTimeout = 5 * time.Second
+// The stop of the API server.
+const (
+	// stopTimeout is how long the open requests get to end. A command that
+	// still waits for its station then ends without an answer.
+	stopTimeout = 5 * time.Second
+	// cutTimeout is how long after stopTimeout every request is cut.
+	cutTimeout = time.Second
+)
+
+// maxConnections is the most connections of the core to the database, open or
+// idle. PostgreSQL allows 100 by default, for all its clients. A request waits
+// for a free one.
+const maxConnections = 40
 
 // openQueue opens the queue at address. Tests pass one in memory.
 type openQueue func(
@@ -204,6 +215,8 @@ func openDatabase(
 	}
 
 	database := stdlib.OpenDB(*config)
+	database.SetMaxOpenConns(maxConnections)
+	database.SetMaxIdleConns(maxConnections)
 
 	err = dbtelemetry.ObservePool(record.Meters, database)
 	if err != nil {
@@ -280,6 +293,7 @@ func dialDecider(
 
 	conn, err := grpc.NewClient(address, append(options,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithChainUnaryInterceptor(newDeciderGate().call),
 	)...)
 	if err != nil {
 		return deciders{}, nil, fmt.Errorf("decider: %w", err)
@@ -296,7 +310,7 @@ func dialDecider(
 	}, conn.Close, nil
 }
 
-// serve runs the API server and the core until ctx ends.
+// serve listens on the API address and runs the core until ctx ends.
 func serve(
 	ctx context.Context,
 	composed *core,
@@ -315,6 +329,24 @@ func serve(
 		return errors.Join(err, listener.Close())
 	}
 
+	return serveOn(ctx, composed, listener, logger,
+		slog.Bool("api_tls", config.APITLSCertFile != ""),
+		slog.Bool("decider", config.DeciderAddress != ""),
+	)
+}
+
+// serveOn runs the API server on listener, and the core, until ctx ends or one
+// of them fails. The log line of the start gets the attributes in about.
+//
+// It stops them in the reverse order of the start: the open requests can end
+// while the core still takes the messages that they wait for.
+func serveOn(
+	ctx context.Context,
+	composed *core,
+	listener net.Listener,
+	logger *slog.Logger,
+	about ...slog.Attr,
+) error {
 	services, err := composed.services(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -331,25 +363,59 @@ func serve(
 		return errors.Join(err, listener.Close())
 	}
 
-	served := make(chan error, oneResult)
+	working, stopWork := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopWork()
 
-	go func() { served <- server.Serve(ctx, listener) }()
+	api := start(func() error { return server.Serve(ctx, listener) })
+	work := start(func() error { return composed.serve(working) })
 
-	logger.InfoContext(ctx, "core ready",
+	logger.LogAttrs(ctx, slog.LevelInfo, "core ready", append([]slog.Attr{
 		slog.String("api_listen_address", listener.Addr().String()),
-		slog.Bool("api_tls", config.APITLSCertFile != ""),
-		slog.Bool("decider", config.DeciderAddress != ""),
-	)
+	}, about...)...)
 
-	err = composed.serve(ctx)
+	select {
+	case <-ctx.Done():
+	case <-api.ended:
+	case <-work.ended:
+	}
 
-	stopErr := stopServer(context.WithoutCancel(ctx), server, listener)
+	composed.beginStop()
 
-	err = errors.Join(err, stopErr, <-served)
+	stopErr := stopServer(working, composed, server, listener)
 
-	logger.InfoContext(context.WithoutCancel(ctx), "core stopped")
+	stopWork()
+
+	err = errors.Join(work.result(), stopErr, api.result())
+
+	logger.InfoContext(working, "core stopped")
 
 	return err
+}
+
+// task is a function that runs beside the others.
+type task struct {
+	err   error
+	ended chan struct{}
+}
+
+// start runs the function in a goroutine.
+func start(run func() error) *task {
+	started := &task{err: nil, ended: make(chan struct{})}
+
+	go func() {
+		defer close(started.ended)
+
+		started.err = run()
+	}()
+
+	return started
+}
+
+// result waits for the end of the task and returns its error.
+func (t *task) result() error {
+	<-t.ended
+
+	return t.err
 }
 
 // secure returns listener with TLS, or listener itself when there is no
@@ -367,27 +433,36 @@ func secure(
 		return listener, nil
 	}
 
-	certificate, err := tls.LoadX509KeyPair(
-		config.APITLSCertFile, config.APITLSKeyFile,
+	files, err := newCertificateFiles(
+		config.APITLSCertFile, config.APITLSKeyFile, logger,
 	)
 	if err != nil {
-		return listener, fmt.Errorf("api certificate: %w", err)
+		return listener, err
 	}
 
-	return tls.NewListener(listener, apiserver.TLSConfig(certificate)), nil
+	return tls.NewListener(listener, files.config()), nil
 }
 
 // stopServer takes no new connection, and lets the open requests end for no
-// longer than stopTimeout.
+// longer than stopTimeout. Then it ends the commands that still wait for their
+// station, and cuts every other request.
 func stopServer(
 	ctx context.Context,
+	composed *core,
 	server *apiserver.Server,
 	listener net.Listener,
 ) error {
-	ctx, cancel := context.WithTimeout(ctx, stopTimeout)
-	defer cancel()
-
 	err := listener.Close()
+	if errors.Is(err, net.ErrClosed) {
+		err = nil // the listener failed, and serve returns why
+	}
+
+	timer := time.AfterFunc(stopTimeout, composed.endCommands)
+	defer composed.endCommands()
+	defer timer.Stop()
+
+	ctx, cancel := context.WithTimeout(ctx, stopTimeout+cutTimeout)
+	defer cancel()
 
 	server.Shutdown(ctx)
 

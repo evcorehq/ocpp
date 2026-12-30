@@ -51,8 +51,8 @@ services:
     restart: unless-stopped
 
   # The queue between the gateway and the core (ADR 0043). It writes each
-  # message to its disk, and refuses new ones rather than drop old ones when
-  # its memory is full.
+  # message to its disk. It has no memory limit. With --maxmemory it refuses
+  # new messages when it is full, and drops no old ones.
   queue:
     image: valkey/valkey:9
     command: ["valkey-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]

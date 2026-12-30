@@ -15,6 +15,7 @@ import (
 	"github.com/evcorehq/testkit/testdb"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -23,6 +24,10 @@ const (
 	nodeBoot = "0190a5c8-0000-7000-8000-000000000000"
 	// nodeWait bounds the wait for a message of the core.
 	nodeWait = 30 * time.Second
+	// envCertFile is the setting with the certificate of the APIs.
+	envCertFile = "OCPP_API_TLS_CERT_FILE"
+	// apiToken is the API token of the default operator.
+	apiToken = "0123456789abcdef0123456789abcdef"
 )
 
 // TestMain starts PostgreSQL 19 for the integration tests and migrates
@@ -124,4 +129,13 @@ func (n testNode) take(
 	}
 
 	return msg
+}
+
+// wantCode checks the status code of a command.
+func wantCode(t *testing.T, got <-chan codes.Code, want codes.Code) {
+	t.Helper()
+
+	if code := <-got; code != want {
+		t.Errorf("code = %s, want %s", code, want)
+	}
 }

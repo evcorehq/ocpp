@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"time"
@@ -23,6 +24,8 @@ const (
 	// headerTimeout bounds the first bytes of a connection and the header
 	// of an HTTP request.
 	headerTimeout = 10 * time.Second
+	// idleTimeout is how long an HTTP connection stays open without a request.
+	idleTimeout = 2 * time.Minute
 	// acceptPause is the wait after an Accept that failed for a moment, for
 	// example because the process has too many open files.
 	acceptPause = 100 * time.Millisecond
@@ -80,6 +83,8 @@ func New(
 		"passthrough:///in-process",
 		grpc.WithContextDialer(grpcConns.dial),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		// The answer is in this process already, whatever its size.
+		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(math.MaxInt32)),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("apiserver: local connection: %w", err)
@@ -95,6 +100,7 @@ func New(
 		newWebRecorder(telemetry).handler(checkWeb(handler)),
 	)
 	web.ReadHeaderTimeout = headerTimeout
+	web.IdleTimeout = idleTimeout
 	web.ErrorLog = slog.NewLogLogger(logger.Handler(), slog.LevelWarn)
 
 	return &Server{

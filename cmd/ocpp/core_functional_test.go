@@ -157,7 +157,7 @@ func registerDefault(t *testing.T, composed *core, server *grpc.Server) {
 	}
 
 	composed.operators.cores[operator.DefaultID].
-		register(server, composed.stopped)
+		register(server, composed.operators.endings.streams)
 	healthpb.RegisterHealthServer(server, composed.health)
 }
 
@@ -412,7 +412,21 @@ func TestCore_CommandReachesStation(t *testing.T) {
 		results <- result{answer: answer, err: err}
 	}()
 
-	parsed, err := ocpp16j.Parse([]byte(fix.sent(t)))
+	fix.frame(t, answerTo(t, fix.sent(t)))
+
+	got := <-results
+	if got.err != nil ||
+		got.answer.GetStatus() !=
+			types.ResetStatusEnumType_RESET_STATUS_ENUM_TYPE_ACCEPTED {
+		t.Errorf("Reset: %v, %v; want Accepted", got.answer, got.err)
+	}
+}
+
+// answerTo returns the CALLRESULT of a station that accepts the Reset in frame.
+func answerTo(t *testing.T, frame string) string {
+	t.Helper()
+
+	parsed, err := ocpp16j.Parse([]byte(frame))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -434,14 +448,7 @@ func TestCore_CommandReachesStation(t *testing.T) {
 		t.Fatalf("MarshalJSON: %v", err)
 	}
 
-	fix.frame(t, string(data))
-
-	got := <-results
-	if got.err != nil ||
-		got.answer.GetStatus() !=
-			types.ResetStatusEnumType_RESET_STATUS_ENUM_TYPE_ACCEPTED {
-		t.Errorf("Reset: %v, %v; want Accepted", got.answer, got.err)
-	}
+	return string(data)
 }
 
 // The Command service refuses a charging profile that breaks a rule of the
@@ -683,7 +690,7 @@ func TestHealthcheck_Serving(t *testing.T) {
 
 	for {
 		err := healthcheck(context.Background(), lookupEnv(map[string]string{
-			"OCPP_API_LISTEN_ADDRESS": fix.address,
+			"OCPP_API_LISTEN_ADDRESS": fix.address + " ",
 		}))
 		if err == nil {
 			return
@@ -756,7 +763,7 @@ func TestServe_TLSFileMissing(t *testing.T) {
 	}
 
 	err = healthcheck(t.Context(), lookupEnv(map[string]string{
-		envAPICertFile: missing,
+		envCertFile: missing,
 	}))
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("healthcheck: %v, want os.ErrNotExist", err)

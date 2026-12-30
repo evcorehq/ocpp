@@ -31,6 +31,12 @@ With no Decider set, the CSMS implements no vendorId, so the answer to a
 DataTransfer is not a fault. The comment of each `DeciderService` in
 evcorehq/ocppapi lists the answer for every message of its OCPP version.
 
+At most 32 calls to the Decider of one operator run at once. A call waits up to
+500 milliseconds for its turn. After one call waited in vain, the next ones do
+not wait until the Decider answers again. A call without a turn counts as no
+answer. So a Decider that hangs does not stop the stations of the other
+operators.
+
 ## Consequences
 
 - Each row has an Octane story or a Go test. M1 checks the BootNotification row

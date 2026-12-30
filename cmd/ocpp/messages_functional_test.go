@@ -26,7 +26,6 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
-	"google.golang.org/grpc"
 )
 
 const (
@@ -203,62 +202,33 @@ func seriesOf(t *testing.T, set attribute.Set, subprotocol string) string {
 	}, " ")
 }
 
-// recordedVersion is one OCPP version for the tests of the telemetry.
-type recordedVersion struct {
-	clear   func(context.Context, *grpc.ClientConn) error
-	version string
-	boot    string
-}
+// recordedVersion is one OCPP version for the tests of the telemetry, and its
+// BootNotification.
+type recordedVersion struct{ version, boot string }
 
 func recordedVersions() []recordedVersion {
 	return []recordedVersion{
-		{
-			version: ocpp16, boot: bootCall,
-			clear: func(ctx context.Context, conn *grpc.ClientConn) error {
-				_, err := commandpb.NewCommandServiceClient(conn).ClearCache(
-					ctx, &commandpb.ClearCacheRequest{
-						StationId: stationID, CustomData: nil,
-					},
-				)
-
-				return err //nolint:wrapcheck // The test shows it.
-			},
-		},
-		{
-			version: ocpp201, boot: bootCall201,
-			clear: func(ctx context.Context, conn *grpc.ClientConn) error {
-				_, err := commandpb.NewCommandServiceClient(conn).ClearCache(
-					ctx, &commandpb.ClearCacheRequest{
-						StationId: stationID, CustomData: nil,
-					},
-				)
-
-				return err //nolint:wrapcheck // The test shows it.
-			},
-		},
-		{
-			version: ocpp21, boot: bootCall21,
-			clear: func(ctx context.Context, conn *grpc.ClientConn) error {
-				_, err := commandpb.NewCommandServiceClient(conn).ClearCache(
-					ctx, &commandpb.ClearCacheRequest{
-						StationId: stationID, CustomData: nil,
-					},
-				)
-
-				return err //nolint:wrapcheck // The test shows it.
-			},
-		},
+		{version: ocpp16, boot: bootCall},
+		{version: ocpp201, boot: bootCall201},
+		{version: ocpp21, boot: bootCall21},
 	}
 }
 
 // clearCache sends a ClearCache, answers it as the station and returns the
 // message id that the core gave it.
-func (v recordedVersion) clearCache(t *testing.T, fix fixture) string {
+func (fix fixture) clearCache(t *testing.T) string {
 	t.Helper()
 
 	results := make(chan error, oneAnswer)
 
-	go func() { results <- v.clear(t.Context(), fix.conn) }()
+	go func() {
+		_, err := fix.command.ClearCache(
+			t.Context(), &commandpb.ClearCacheRequest{
+				StationId: stationID, CustomData: nil,
+			},
+		)
+		results <- err
+	}()
 
 	// Each version has the message id between the first two quotes that
 	// follow the message type.
@@ -295,7 +265,7 @@ func TestCore_RecordsMessages(t *testing.T) {
 			fix.frame(t, version.boot)
 			fix.sent(t)
 
-			id := version.clearCache(t, fix)
+			id := fix.clearCache(t)
 
 			fix.frame(t, unknownCall)
 			fix.sent(t)

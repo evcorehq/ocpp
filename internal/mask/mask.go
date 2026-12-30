@@ -45,8 +45,9 @@ var secretNames = []string{
 }
 
 var (
-	// userInfo is the user and the password of a URL.
-	userInfo = regexp.MustCompile(`://[^/\s"@]*@`)
+	// userInfo is the user and the password of a URL. A password that is not
+	// escaped can hold a slash or an at sign, so it ends at the last one.
+	userInfo = regexp.MustCompile(`://[^\s"]*@`)
 	// signature is a parameter of a URL that gives access to a file.
 	signature = regexp.MustCompile(
 		`(?i)([?&][^=&\s]*(?:token|sig|signature|password|secret|key|` +
@@ -214,6 +215,8 @@ func fields(object map[string]any, named bool) map[string]any {
 	}
 
 	for name, value := range object {
+		hideVPNKey(name, value)
+
 		_, isBool := value.(bool)
 		holdsValue := named && strings.Contains(plain(name), "value")
 
@@ -226,6 +229,19 @@ func fields(object map[string]any, named bool) map[string]any {
 	}
 
 	return object
+}
+
+// hideVPNKey hides the shared secret in value when name is the one of a VPN.
+// The message can break the spec and have no password beside it.
+func hideVPNKey(name string, value any) {
+	settings, ok := value.(map[string]any)
+	if !ok || plain(name) != "vpn" {
+		return
+	}
+
+	if _, hasKey := settings[keyField]; hasKey {
+		settings[keyField] = Hidden
+	}
 }
 
 // hasPassword reports whether object has a key and a password.
@@ -285,8 +301,9 @@ func isSecretText(value any) bool {
 // text masks a string. A string that holds JSON, such as a frame that waits in
 // a session, is masked as JSON.
 func text(value string) string {
-	if strings.HasPrefix(value, "{") || strings.HasPrefix(value, "[") {
-		masked, ok := object([]byte(value))
+	trimmed := strings.TrimSpace(value)
+	if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
+		masked, ok := object([]byte(trimmed))
 		if ok {
 			return masked
 		}

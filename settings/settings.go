@@ -16,9 +16,6 @@
 //	OCPP_TELEMETRY_PAYLOADS  true adds payloads and idTags to the traces;
 //	                         default: false
 //
-// The core does not support NATS JetStream or Kafka yet, so it stops at the
-// start when OCPP_QUEUE_URL has a value.
-//
 // The gateway settings (station listener, TLS, trusted CAs) belong to the
 // gateway program. docs/design.md holds the full table.
 //
@@ -26,6 +23,7 @@
 package settings
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -111,16 +109,12 @@ type Core struct {
 //   - OCPP_LOG_LEVEL is not debug, info, warn or error
 //   - OCPP_TELEMETRY_ENDPOINT is not an http or https URL with a host
 func Load(lookup func(key string) (string, bool)) (Core, error) {
-	get := func(key string) string {
-		value, _ := lookup(key)
-
-		return strings.TrimSpace(value)
-	}
+	get := trimmed(lookup)
 
 	core := Core{
 		DatabaseURL:       get(envDatabaseURL),
 		QueueURL:          get(envQueueURL),
-		APIListenAddress:  get(envAPIListenAddress),
+		APIListenAddress:  "",
 		APIToken:          get(envAPIToken),
 		APITLSCertFile:    get(envAPITLSCertFile),
 		APITLSKeyFile:     get(envAPITLSKeyFile),
@@ -135,9 +129,7 @@ func Load(lookup func(key string) (string, bool)) (Core, error) {
 		return Core{}, err
 	}
 
-	if core.APIListenAddress == "" {
-		core.APIListenAddress = DefaultAPIListenAddress
-	}
+	core.APIListenAddress = listenAddress(get)
 
 	err = core.loadLogLevel(get(envLogLevel))
 	if err != nil {
@@ -150,6 +142,32 @@ func Load(lookup func(key string) (string, bool)) (Core, error) {
 	}
 
 	return core, nil
+}
+
+// LocalAPI returns where the core of these settings serves its APIs, and the
+// file with their certificate, or an empty name without TLS. The health check
+// needs only these two, so it asks for no other setting. The lookup is the one
+// of [Load].
+//
+//nolint:revive // the comment names the results.
+func LocalAPI(lookup func(key string) (string, bool)) (string, string) {
+	get := trimmed(lookup)
+
+	return listenAddress(get), get(envAPITLSCertFile)
+}
+
+// trimmed returns the function that reads one setting through lookup.
+func trimmed(lookup func(string) (string, bool)) func(string) string {
+	return func(key string) string {
+		value, _ := lookup(key)
+
+		return strings.TrimSpace(value)
+	}
+}
+
+// listenAddress returns the address of the API listener.
+func listenAddress(get func(string) string) string {
+	return cmp.Or(get(envAPIListenAddress), DefaultAPIListenAddress)
 }
 
 // loadLogLevel reads the log level. Nothing keeps the default.

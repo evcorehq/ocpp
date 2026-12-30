@@ -65,6 +65,14 @@ type csms struct {
 	hangUp  func() error
 }
 
+// hangUpLater closes the connection to the Decider, if there is one, after the
+// calls that run on it.
+func (c *csms) hangUpLater() {
+	if c.hangUp != nil {
+		time.AfterFunc(closeDeciderAfter, func() { _ = c.hangUp() })
+	}
+}
+
 // operatorCore is the part of the core that serves one operator: the sessions
 // of its stations in each OCPP version, and the API services. Its stores have
 // only the stations of the operator, so it cannot reach another one.
@@ -78,13 +86,12 @@ type operatorCore struct {
 	csms     atomic.Pointer[csms]
 }
 
-// newOperatorCore composes the core of owner. Its event streams end when
-// stopped is closed.
+// newOperatorCore composes the core of owner. Its requests end with stopping.
 func newOperatorCore(
 	config coreConfig,
 	owner operator.Operator,
 	replies *link.Replies,
-	stopped <-chan struct{},
+	stopping endings,
 ) *operatorCore {
 	kept := config.Stores(owner.ID)
 	server := &link.Server{
@@ -121,13 +128,13 @@ func newOperatorCore(
 	})
 	composed.commands = commands{
 		server: server, record: record, runner: runner,
-		rules: composed.rules,
+		rules: composed.rules, stopping: stopping.commands,
 	}
 
 	server.Engines = composed.engines(record.logger)
 
 	composed.services = new(apiserver.Services)
-	composed.register(composed.services, stopped)
+	composed.register(composed.services, stopping.streams)
 
 	return composed
 }
@@ -219,7 +226,7 @@ type operatorCores struct {
 	// cores has the core of each operator by its id.
 	cores   map[string]*operatorCore
 	replies *link.Replies
-	stopped <-chan struct{}
+	endings endings
 	config  coreConfig
 	mu      sync.Mutex
 }
@@ -228,6 +235,26 @@ var (
 	_ link.Operators   = (*operatorCores)(nil)
 	_ apiserver.Access = (*operatorCores)(nil)
 )
+
+// forgetting is the store of the operators, which also forgets the core of an
+// operator that it deletes.
+type forgetting struct {
+	operator.Store
+
+	forget func(operatorID string)
+}
+
+// Delete implements [operator.Store].
+func (f forgetting) Delete(ctx context.Context, operatorID string) error {
+	err := f.Store.Delete(ctx, operatorID)
+	if err != nil {
+		return err //nolint:wrapcheck // the store names its faults.
+	}
+
+	f.forget(operatorID)
+
+	return nil
+}
 
 // Server implements [link.Operators].
 func (o *operatorCores) Server(
@@ -284,12 +311,14 @@ func (o *operatorCores) core(owner operator.Operator) (*operatorCore, error) {
 
 	composed, ok := o.cores[owner.ID]
 	if !ok {
-		composed = newOperatorCore(o.config, owner, o.replies, o.stopped)
+		composed = newOperatorCore(o.config, owner, o.replies, o.endings)
 
 		if owner.IsDefault() {
 			adminpb.RegisterOperatorServiceServer(
 				composed.services,
-				admin.NewOperatorServer(o.config.Operators),
+				admin.NewOperatorServer(forgetting{
+					Store: o.config.Operators, forget: o.forget,
+				}),
 			)
 		}
 
@@ -302,6 +331,21 @@ func (o *operatorCores) core(owner operator.Operator) (*operatorCore, error) {
 	}
 
 	return composed, nil
+}
+
+// forget removes the core of the operator with the id. Another core instance
+// keeps its one until it stops, without a use for it.
+func (o *operatorCores) forget(operatorID string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+
+	composed, ok := o.cores[operatorID]
+	if !ok {
+		return
+	}
+
+	delete(o.cores, operatorID)
+	composed.csms.Load().hangUpLater()
 }
 
 // connect makes the Decider at address the one of the operator. The calls to
@@ -331,9 +375,7 @@ func (c *operatorCore) connect(address string, dial dialFunc) error {
 		hangUp:  hangUp,
 	})
 
-	if old.hangUp != nil {
-		time.AfterFunc(closeDeciderAfter, func() { _ = old.hangUp() })
-	}
+	old.hangUpLater()
 
 	return nil
 }

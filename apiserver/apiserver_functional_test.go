@@ -54,7 +54,9 @@ const (
 	authorization = "Authorization"
 	stationPath   = "/v1/stations/"
 	mcpPath       = "/mcp"
-	openAPIPath   = "/openapi.json"
+	// stationTool is the name of an MCP tool.
+	stationTool = "GetStation"
+	openAPIPath = "/openapi.json"
 	// newEvent is the event that the stream sends.
 	newEvent = "event-1"
 )
@@ -458,7 +460,7 @@ func callTool(
 	t.Helper()
 
 	params := new(mcp.CallToolParams)
-	params.Name = "GetStation"
+	params.Name = stationTool
 	params.Arguments = json.RawMessage(arguments)
 
 	result, err := session.CallTool(t.Context(), params)
@@ -537,9 +539,9 @@ func TestServer_ListsTools(t *testing.T) {
 	}
 
 	for name, want := range map[string]bool{
-		"GetStation": true,
-		"Reset":      false,
-		"GetState":   true,
+		stationTool: true,
+		"Reset":     false,
+		"GetState":  true,
 	} {
 		got, listed := readOnly[name]
 		if !listed || got != want {

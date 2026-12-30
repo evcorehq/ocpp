@@ -17,7 +17,8 @@ primitive libraries are released
 ([ADR 0003](adr/0003-three-versions-16-first.md)).
 
 It runs as a standalone service, not as a library you link. One compose file
-starts it, and the only required setting is the database URL
+starts it, and the required settings are the URLs of the database and of the
+queue, and the API token
 ([ADR 0004](adr/0004-standalone-service.md)).
 
 ## Principles
@@ -53,9 +54,9 @@ with one job named in the spec's words.
 | --------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | OCPP-J session        | [evcorehq/ocppcore](https://github.com/evcorehq/ocppcore)                 | The OCPP rules of every version, without a database: the session of OCPP-J, the credentials, the station registry and the store ports                  | The three version engines, ocppsecurity            |
 | OCPP-J over WebSocket | [evcorehq/ocppws](https://github.com/evcorehq/ocppws)                 | Only the transport layer: serves the WebSocket, reads the station identity, moves text frames                                                         | A websocket library                                |
-| OCPP security         | evcorehq/ocppsecurity (M2)                                                | Security profiles 1 to 3: TLS policies, basic authentication, certificate identity                                                                    | The standard library                               |
+| OCPP security         | [evcorehq/ocppsecurity](https://github.com/evcorehq/ocppsecurity)         | Security profiles 1 to 3: TLS policies, basic authentication, certificate identity                                                                    | The standard library                               |
 | API contracts         | [evcorehq/ocppapi](https://github.com/evcorehq/ocppapi)                   | Protos and generated Go: Administration, Command, Events and Data APIs; Decider API of each version; gateway contract                               | gRPC and protobuf                                  |
-| OCPP-J gateway        | [evcorehq/ocppgateway](https://github.com/evcorehq/ocppgateway)         | The program that holds the station sockets and moves raw text                                                                                         | ocppws, ocppapi; ocppsecurity from M2            |
+| OCPP-J gateway        | [evcorehq/ocppgateway](https://github.com/evcorehq/ocppgateway)         | The program that holds the station sockets and moves raw text                                                                                         | ocppws, ocppapi, ocppsecurity                    |
 | OCPP 1.6 engine       | [evcorehq/ocpp16](https://github.com/evcorehq/ocpp16)                     | The CSMS side of OCPP 1.6 as an embeddable library                                                                                                    | ocpp16types, ocpp16messages, ocpp16j               |
 | OCPP 2.0.1 engine     | [evcorehq/ocpp201](https://github.com/evcorehq/ocpp201)                   | The same for OCPP 2.0.1                                                                                                                               | ocpp201types, ocpp201messages, ocpp201j            |
 | OCPP 2.1 engine       | [evcorehq/ocpp21](https://github.com/evcorehq/ocpp21)                     | The same for OCPP 2.1                                                                                                                                 | ocpp21types, ocpp21messages, ocpp21j               |
@@ -177,10 +178,16 @@ the test of each case. The maintainer confirmed the recovery part on
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | The core restarts                         | The sockets stay open. Frames wait in the queue, and the core takes them in order when it is back.                                             |
 | The queue drops                           | The sockets stay open. The gateway holds frames in memory, in order, and publishes them when the queue is back.                                |
+| The queue drops, seen from the core       | The core goes on and tries the queue again each second. It says so in the log.                                                                 |
 | Either goes on too long                   | The gateway closes a station's socket with 1011 when its oldest untaken frame is 30 seconds old, or it has 16 frames or 2 MiB untaken.         |
 | The gateway restarts                      | Its stations reconnect. The node's new boot id tells the core to close the node's old links. A node silent for 30 seconds loses all its links. |
 | A station connects while the core is away | The gateway refuses the upgrade with 503 after 10 seconds without ConnectResult, and at once when the queue does not work.                     |
 | The gateway stops                         | It closes each socket with 1001 and sends Closed for each.                                                                                     |
+
+A core that gets the signal to stop finishes the messages in work and the open
+API requests, for up to 5 seconds. So a command still gets the answer of its
+station. After that, it ends with `DEADLINE_EXCEEDED`: the station may have run
+it.
 
 The gateway sends no CALLERROR for a CALL left in flight: it moves raw text
 only, so the station's own timeout and retry cover that CALL.

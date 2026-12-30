@@ -4,6 +4,7 @@ package mask_test
 
 import (
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,10 @@ const password = "PASSWORD-7"
 func TestJSON(t *testing.T) {
 	t.Parallel()
 
-	for name, test := range jsonTests() {
+	tests := jsonTests()
+	maps.Copy(tests, looseTests())
+
+	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -102,6 +106,24 @@ func jsonTests() map[string]jsonTest {
 		},
 		"not JSON": {
 			`{"password":"PASSWORD-7"`, `[24 bytes that are not JSON]`,
+		},
+	}
+}
+
+// looseTests are payloads that break a rule, and still show no secret.
+func looseTests() map[string]jsonTest {
+	return map[string]jsonTest{
+		"password of a URL that is not escaped": {
+			`{"location":"ftp://user:PASS/WORD-7@PASSWORD-7@host/a b@c"}`,
+			`{"location":"ftp://***@host/a b@c"}`,
+		},
+		"VPN without a password": {
+			`{"vpn":{"key":"PASSWORD-7","server":"vpn.example.com"}}`,
+			`{"vpn":{"key":"***","server":"vpn.example.com"}}`,
+		},
+		"JSON after a blank": {
+			`{"data":" {\"password\":\"PASSWORD-7\"}"}`,
+			`{"data":"{\"password\":\"***\"}"}`,
 		},
 	}
 }

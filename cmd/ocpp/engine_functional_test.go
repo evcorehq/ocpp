@@ -88,6 +88,7 @@ func newBench(
 		},
 		commands: commands{
 			server: nil, record: messages, runner: runner, rules: rules,
+			stopping: nil,
 		},
 		conn: link.Conn{
 			StationID: stationID, ConnectionID: connID, GatewayID: gatewayID,

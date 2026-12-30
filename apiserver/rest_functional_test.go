@@ -156,24 +156,25 @@ func TestREST_refusalIsJSON(t *testing.T) {
 	address := scheme + startTwo(t) + stationPath + stationID
 
 	for name, test := range map[string]struct {
-		header http.Header
-		status int
-		code   codes.Code
+		header    http.Header
+		challenge string
+		status    int
+		code      codes.Code
 	}{
 		"wrong token": {
 			http.Header{authorization: {bearer + wrongToken}},
-			http.StatusUnauthorized, codes.Unauthenticated,
+			"Bearer", http.StatusUnauthorized, codes.Unauthenticated,
 		},
 		"token not checked": {
 			http.Header{authorization: {bearer + brokenToken}},
-			http.StatusServiceUnavailable, codes.Unavailable,
+			"", http.StatusServiceUnavailable, codes.Unavailable,
 		},
 		"other origin": {
 			http.Header{
 				authorization: {bearer + token},
 				"Origin":      {"https://example.org"},
 			},
-			http.StatusForbidden, codes.PermissionDenied,
+			"", http.StatusForbidden, codes.PermissionDenied,
 		},
 	} {
 		sent, err := http.NewRequestWithContext(
@@ -196,8 +197,10 @@ func TestREST_refusalIsJSON(t *testing.T) {
 
 		if err != nil || answer.StatusCode != test.status ||
 			got.Code != test.code || got.Message == "" ||
+			answer.Header.Get("WWW-Authenticate") != test.challenge ||
 			answer.Header.Get("Content-Type") != "application/json" {
-			t.Errorf("%s: %d %+v, %v", name, answer.StatusCode, got, err)
+			t.Errorf("%s: %d %+v %v, %v",
+				name, answer.StatusCode, got, answer.Header, err)
 		}
 	}
 }
