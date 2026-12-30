@@ -69,7 +69,10 @@ func chargePoint(t *testing.T) chargepoint.ChargePoint {
 	result, _, err := chargepoint.New(stationID).Boot(
 		message[bootnotification.Req](t,
 			`{"chargePointModel":"Model","chargePointVendor":"Vendor",`+
-				`"firmwareVersion":"1.0"}`),
+				`"firmwareVersion":"1.0","chargeBoxSerialNumber":"Box",`+
+				`"chargePointSerialNumber":"Serial","iccid":"Iccid",`+
+				`"imsi":"Imsi","meterSerialNumber":"Meter",`+
+				`"meterType":"Type"}`),
 		message[bootnotification.Conf](t,
 			`{"currentTime":"2026-12-25T10:00:00Z","interval":300,`+
 				`"status":"Accepted"}`),
@@ -180,6 +183,12 @@ func TestState(t *testing.T) {
 			charge_point_model: "Model"
 			charge_point_vendor: "Vendor"
 			firmware_version: "1.0"
+			charge_box_serial_number: "Box"
+			charge_point_serial_number: "Serial"
+			iccid: "Iccid"
+			imsi: "Imsi"
+			meter_serial_number: "Meter"
+			meter_type: "Type"
 		}
 		connectors {
 			connector_id: 1

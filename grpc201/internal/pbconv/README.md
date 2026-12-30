@@ -7,12 +7,7 @@ import "github.com/evcorehq/ocpp/grpc201/internal/pbconv"
 Only this module can import this package.
 
 Package pbconv converts the messages of the OCPP 2.0.1 APIs to the JSON of the
-spec and back.
-
-The protos of evcorehq/ocppapi have the names of the spec, and two options say
-the rest: spec_value is the spec value of an enumeration value, and encoding
-marks a string that holds a decimal or JSON text. So one pair of functions
-converts every message, and no message needs code of its own.
+spec and back, with package specjson of ocppapi.
 
 The package checks no rule of the spec. The caller checks the JSON with
 ocpp201j: after [ToJSON], and before [FromJSON].

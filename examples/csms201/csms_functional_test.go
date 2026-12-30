@@ -106,6 +106,28 @@ func steps() []step {
 	}
 }
 
+// plugAndCharge returns two Authorize messages with a contract certificate: the
+// certificate itself, and its hash data.
+func plugAndCharge() []step {
+	return []step{
+		{
+			`[2,"12","Authorize",{"idToken":{"idToken":"DE8ACC12E46L89",` +
+				`"type":"eMAID"},"certificate":"PEM"}]`,
+			`[3,"12",{"certificateStatus":"CertChainError",` +
+				`"idTokenInfo":{"status":"Invalid"}`,
+		},
+		{
+			`[2,"13","Authorize",{"idToken":{"idToken":"DE8ACC12E46L89",` +
+				`"type":"eMAID"},"iso15118CertificateHashData":` +
+				`[{"hashAlgorithm":"SHA256","issuerNameHash":"a",` +
+				`"issuerKeyHash":"b","serialNumber":"1",` +
+				`"responderURL":"http://o"}]}]`,
+			`[3,"13",{"certificateStatus":"CertChainError",` +
+				`"idTokenInfo":{"status":"Invalid"}`,
+		},
+	}
+}
+
 // A Charging Station boots, charges once and gets an answer to each
 // message. The engine refuses the field "note", which OCPP 2.0.1 does not
 // define, and goes on.
@@ -127,7 +149,7 @@ func TestCSMS(t *testing.T) {
 
 	t.Cleanup(func() { _ = station.CloseNow() })
 
-	for _, step := range steps() {
+	for _, step := range append(steps(), plugAndCharge()...) {
 		wantAnswer(t, station, step.call, step.answer)
 	}
 

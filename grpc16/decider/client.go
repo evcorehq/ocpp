@@ -139,21 +139,12 @@ func (c *Client) StartTransaction(
 ) (types.IdTagInfo, error) {
 	const operation = "StartTransaction"
 
-	reservation := request.ReservationId()
-
-	var reservationID *int32
-
-	if reservation != nil {
-		id := reservation.Value()
-		reservationID = &id
-	}
-
 	answer, err := c.service.StartTransaction(ctx, &pb.StartTransactionRequest{
 		StationId:     string(chargePoint),
 		ConnectorId:   request.ConnectorId().Value(),
 		IdTag:         pbconv.IdTag(request.IdTag()),
 		MeterStart:    request.MeterStart().Value(),
-		ReservationId: reservationID,
+		ReservationId: pbconv.OptionalInt32(request.ReservationId()),
 		Timestamp:     pbconv.Timestamp(request.Timestamp()),
 	})
 	if err != nil {
@@ -258,8 +249,8 @@ func (c *Client) SignCertificate(
 		return signcertificate.Conf{}, failed(operation, err)
 	}
 
-	status, err := pbconv.SpecValue(
-		statusField, answer.GetStatus(), genericStatuses(),
+	status, err := pbconv.SpecValue[types.GenericStatusEnumType](
+		statusField, answer.GetStatus(),
 	)
 	if err != nil {
 		return signcertificate.Conf{}, invalid(operation, err)
@@ -273,15 +264,6 @@ func (c *Client) SignCertificate(
 	}
 
 	return conf, nil
-}
-
-// genericStatuses lists GenericStatusEnumType (OCPP 1.6 Security Whitepaper,
-// section 6.10), in the spec's order: the order of the ocppapi enum.
-func genericStatuses() []types.GenericStatusEnumType {
-	return []types.GenericStatusEnumType{
-		types.GenericStatusEnumTypeAccepted,
-		types.GenericStatusEnumTypeRejected,
-	}
 }
 
 // bootNotificationConf builds BootNotification.conf from the CSMS's answer

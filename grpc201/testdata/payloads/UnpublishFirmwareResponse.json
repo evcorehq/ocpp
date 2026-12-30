@@ -1,12 +1,12 @@
 {
  "full": {
-  "status": "Unpublished",
+  "status": "DownloadOngoing",
   "customData": {
-   "vendorId": "v",
-   "note": 1
+   "vendorId": "org.example",
+   "note": "A1"
   }
  },
  "minimal": {
-  "status": "Unpublished"
+  "status": "DownloadOngoing"
  }
 }

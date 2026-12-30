@@ -36,7 +36,7 @@ func diagnosticsStatus(
 		&pb.Event{Body: &pb.Event_DiagnosticsStatusNotification{
 			DiagnosticsStatusNotification: &pb.DiagnosticsStatusNotification{
 				Status: pbconv.ProtoValue[pb.DiagnosticsStatus](
-					event.Request.Status(), diagnosticsStatuses(),
+					event.Request.Status(),
 				),
 			},
 		}},
@@ -49,7 +49,7 @@ func firmwareStatus(event chargepoint.FirmwareStatusReported) *events.Event {
 		&pb.Event{Body: &pb.Event_FirmwareStatusNotification{
 			FirmwareStatusNotification: &pb.FirmwareStatusNotification{
 				Status: pbconv.ProtoValue[pb.FirmwareStatus](
-					event.Request.Status(), firmwareStatuses(),
+					event.Request.Status(),
 				),
 			},
 		}},
@@ -62,7 +62,7 @@ func logStatus(event chargepoint.LogStatusReported) *events.Event {
 		&pb.Event{Body: &pb.Event_LogStatusNotification{
 			LogStatusNotification: &pb.LogStatusNotification{
 				Status: pbconv.ProtoValue[pb.UploadLogStatusEnumType](
-					event.Request.Status(), uploadLogStatuses(),
+					event.Request.Status(),
 				),
 				RequestId: pbconv.OptionalInt32(event.Request.RequestId()),
 			},
@@ -92,7 +92,7 @@ func signedFirmwareStatus(
 			SignedFirmwareStatusNotification: &pb.
 				SignedFirmwareStatusNotification{
 				Status: pbconv.ProtoValue[pb.FirmwareStatusEnumType](
-					event.Request.Status(), signedFirmwareStatuses(),
+					event.Request.Status(),
 				),
 				RequestId: pbconv.OptionalInt32(event.Request.RequestId()),
 			},
