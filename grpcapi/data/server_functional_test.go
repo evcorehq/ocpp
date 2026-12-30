@@ -8,7 +8,9 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/evcorehq/ocpp/grpcapi/data"
 	pb "github.com/evcorehq/ocppapi/data"
@@ -459,6 +461,38 @@ func TestServer_refuses(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The server refuses a page token that it never gives, before it asks the
+// source. One that it could give reaches the source, which is broken here.
+func FuzzServer_pageToken(f *testing.F) {
+	const maxAnswer = 100
+
+	f.Add("2.1 42")
+	f.Add("1.6 \x00")
+	f.Add("2.1 \xff")
+	f.Add("1.6 ")
+	f.Add("3.0 42")
+	f.Add("42")
+
+	server := newServer(errBroken)
+
+	f.Fuzz(func(t *testing.T, text string) {
+		version, after, _ := strings.Cut(text, " ")
+		valid := slices.Contains([]string{"1.6", "2.0.1", "2.1"}, version) &&
+			after != "" && utf8.ValidString(after) &&
+			!strings.Contains(after, "\x00")
+
+		want := codes.InvalidArgument
+		if valid || text == "" {
+			want = codes.Internal
+		}
+
+		err := transactions(changed, text, zero)(t.Context(), server)
+		if status.Code(err) != want {
+			t.Errorf("%.*q: got %v, want %s", maxAnswer, text, err, want)
+		}
+	})
 }
 
 func TestServer_sourceFails(t *testing.T) {

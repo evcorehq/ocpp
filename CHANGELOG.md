@@ -12,7 +12,9 @@ with the section names of Conventional Changelog. The project follows
 
 - The gateway needs an organizationName in its certificate (A00.FR.509). It does
   not start with a domain-validated certificate, for example from Let's Encrypt.
-  Use an organization-validated one, or one of your own CA.
+  Use an organization-validated one, or one of your own CA. Check the ones in
+  `OCPP_TLS_CERT_DIR` too: the gateway warns, and serves the default certificate
+  for that host name.
 - A command with a missing or wrong field, or for a message that the CSMS does
   not send, answers `INVALID_ARGUMENT` in every OCPP version. Nothing is sent.
 - A command whose answer has the results of another request answers `INTERNAL`
@@ -27,7 +29,7 @@ with the section names of Conventional Changelog. The project follows
   queue, and only the core and ocpp-proxy reach the database. Set
   `networkPolicy: false` to turn them off.
 
-### Security
+### Bug Fixes
 
 - The traces no longer show the shared secret of a VPN (OCPP 2.1, `VPNKey`).
 - The text of an internal fault goes to the log and not to the client of an API.
@@ -41,9 +43,6 @@ with the section names of Conventional Changelog. The project follows
   negative too (OCPP 2.0.1 and 2.1).
 - Helm chart: the queue has a password. The containers run without root rights,
   and with no privilege that they do not need.
-
-### Bug Fixes
-
 - A Charge Point of OCPP 1.6 with the status Pending or Rejected gets
   SecurityError for a message that it may not send (OCPP-J errata v1.0, item
   3.8).

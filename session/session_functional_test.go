@@ -54,7 +54,9 @@ var (
 
 // sentFrames records the frames that the Runner writes, or fails with err.
 type sentFrames struct {
-	err    error
+	err error
+	// after runs after each frame, and Send returns its error.
+	after  func() error
 	frames []string
 	mu     sync.Mutex
 }
@@ -70,6 +72,10 @@ func (s *sentFrames) Send(
 	}
 
 	s.frames = append(s.frames, string(frame))
+
+	if s.after != nil {
+		return s.after()
+	}
 
 	return nil
 }

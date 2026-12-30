@@ -34,6 +34,7 @@ const (
 // up, after many minutes. A keepalive is no way out: a gRPC server refuses
 // pings more often than each 5 minutes by default.
 type deciderLink struct {
+	gate *deciderGate
 	conn *grpc.ClientConn
 	open func() (*grpc.ClientConn, error)
 	// silent counts the calls on conn in a row that ended without an answer.
@@ -50,13 +51,14 @@ func newDeciderLink(
 	options ...grpc.DialOption,
 ) (*deciderLink, error) {
 	link := new(deciderLink)
+	link.gate = newDeciderGate()
+
 	options = append(options,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithConnectParams(grpc.ConnectParams{
 			Backoff:           reconnect(),
 			MinConnectTimeout: connectTimeout,
 		}),
-		grpc.WithChainUnaryInterceptor(newDeciderGate().call, link.watch),
 	)
 	link.open = func() (*grpc.ClientConn, error) {
 		return grpc.NewClient(address, options...)
@@ -79,15 +81,21 @@ func reconnect() backoff.Config {
 	return pauses
 }
 
-// Invoke implements [grpc.ClientConnInterface].
+// Invoke implements [grpc.ClientConnInterface]. A call that waited at the gate
+// uses the connection of the moment that it gets a place.
 func (l *deciderLink) Invoke(
 	ctx context.Context,
 	method string,
 	request, reply any,
 	options ...grpc.CallOption,
 ) error {
-	//nolint:wrapcheck // the client reads the status.
-	return l.current().Invoke(ctx, method, request, reply, options...)
+	return l.gate.call(ctx, func() error {
+		conn := l.current()
+		err := conn.Invoke(ctx, method, request, reply, options...)
+		l.note(conn, status.Code(err))
+
+		return err //nolint:wrapcheck // the client reads the status.
+	})
 }
 
 // NewStream implements [grpc.ClientConnInterface]. The Decider has no streams.
@@ -113,22 +121,6 @@ func (l *deciderLink) current() *grpc.ClientConn {
 	defer l.mu.Unlock()
 
 	return l.conn
-}
-
-// watch is a [grpc.UnaryClientInterceptor]. It sees only the calls that the
-// gate let through.
-func (l *deciderLink) watch(
-	ctx context.Context,
-	method string,
-	request, reply any,
-	conn *grpc.ClientConn,
-	invoke grpc.UnaryInvoker,
-	options ...grpc.CallOption,
-) error {
-	err := invoke(ctx, method, request, reply, conn, options...)
-	l.note(conn, status.Code(err))
-
-	return err
 }
 
 // note counts the calls on conn without an answer, and opens a new connection

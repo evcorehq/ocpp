@@ -11,7 +11,7 @@ setup() {
     > "${BATS_TEST_TMPDIR}/functions.sh"
   # shellcheck disable=SC1091 # setup writes the file.
   source "${BATS_TEST_TMPDIR}/functions.sh"
-  set +eu
+  set +u
   settings="${BATS_TEST_TMPDIR}/ocpp.env"
   template="${package}/ocpp.env"
   cp "${template}" "${settings}"
