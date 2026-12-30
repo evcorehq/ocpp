@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.10.0] - 2026-12-30
+
 ### ⚠ BREAKING CHANGES
 
 - The generated package `postgres/gen` follows the queries: the parameters of
