@@ -256,7 +256,7 @@ func (r *Runner) queue(
 		// The caller gets the error, so the CALL must not go out later.
 		return errors.Join(err,
 			r.unqueue(ctx, current.Identity, call.ID),
-			r.discardUnsaved(ctx, err, taken),
+			r.discardUnsaved(ctx, err, current.Identity, call.ID),
 		)
 	}
 
@@ -266,28 +266,21 @@ func (r *Runner) queue(
 }
 
 // discardUnsaved ends the change of a password of a CALL that could not be
-// saved, as err tells. The change stays when another core saved the same CALL:
-// that one sends it.
+// saved, as err tells. The change stays when another core saved the session or
+// the CALL first: that core can have sent the same CALL, and after an
+// ErrConflict the queue brings the work again.
 func (r *Runner) discardUnsaved(
 	ctx context.Context,
 	err error,
-	taken ocppcore.MessageKey,
+	stationID, messageID string,
 ) error {
 	_, unsaved := errors.AsType[notSavedError](err)
-	if !unsaved {
+	if !unsaved || errors.Is(err, ocppcore.ErrConflict) ||
+		errors.Is(err, ocppcore.ErrDuplicateMessageId) {
 		return nil
 	}
 
-	seen, err := r.config.Store.Seen(ctx, taken)
-	if err != nil {
-		return fmt.Errorf(wrapSeen, err)
-	}
-
-	if seen {
-		return nil
-	}
-
-	return r.discard(ctx, taken.Identity, []string{taken.MessageId})
+	return r.discard(ctx, stationID, []string{messageID})
 }
 
 // unqueue takes a CALL out of the outbox, if it is there, and ends the change

@@ -181,37 +181,54 @@ func (fix fixture) replace(t *testing.T) {
 }
 
 // Two cores can take the same CALL, when the first one lost its place in the
-// queue. The one that saves it later leaves the change to the other.
+// queue. The one that saves it later leaves the change to the other, also when
+// the station has a new connection since.
 func TestCall_PasswordSavedByOther(t *testing.T) {
 	t.Parallel()
 
-	fix := newFixture16(t)
-	fix.store.before = func() {
-		current, err := fix.store.Load(t.Context(), station)
-		if err != nil {
-			t.Fatalf("Load: %v", err)
-		}
+	for want, change := range map[error]func(fixture, *testing.T){
+		ocppcore.ErrDuplicateMessageId: fixture.take16,
+		ocppcore.ErrConflict:           fixture.replace,
+	} {
+		t.Run(want.Error(), func(t *testing.T) {
+			t.Parallel()
 
-		_, err = fix.store.MemoryStore.Save(
-			t.Context(), current, ocppcore.MessageKey{
-				Identity: current.Identity, ConnectionId: current.ConnectionId,
-				Sender: ocppcore.CSMSToStation, MessageId: "key-1",
-			},
-		)
-		if err != nil {
-			t.Fatalf("Save: %v", err)
-		}
+			fix := newFixture16(t)
+			fix.store.before = func() { change(fix, t) }
+
+			wantText(t, fix.call(t, keyCall), want)
+			fix.wantChanges(t, oneChange)
+			fix.sent.want(t)
+		})
+	}
+}
+
+// wantText checks for the text of want: an error comes back over the queue as
+// text.
+func wantText(t *testing.T, got, want error) {
+	t.Helper()
+
+	if got == nil || !strings.Contains(got.Error(), want.Error()) {
+		t.Errorf(wantFault, got, want)
+	}
+}
+
+// take16 saves that the CALL keyCall was taken, as another core does.
+func (fix fixture) take16(t *testing.T) {
+	t.Helper()
+
+	current, err := fix.store.Load(t.Context(), station)
+	if err != nil {
+		t.Errorf("Load: %v", err)
 	}
 
-	// The error comes back over the queue, as text.
-	err := fix.call(t, keyCall)
-	if err == nil ||
-		!strings.Contains(err.Error(), ocppcore.ErrDuplicateMessageId.Error()) {
-		t.Errorf(wantFault, err, ocppcore.ErrDuplicateMessageId)
+	_, err = fix.store.Save(t.Context(), current, ocppcore.MessageKey{
+		Identity: current.Identity, ConnectionId: current.ConnectionId,
+		Sender: ocppcore.CSMSToStation, MessageId: "key-1",
+	})
+	if err != nil {
+		t.Errorf("Save: %v", err)
 	}
-
-	fix.wantChanges(t, oneChange)
-	fix.sent.want(t)
 }
 
 // otherCore returns the Runner of another core with the same stores.
