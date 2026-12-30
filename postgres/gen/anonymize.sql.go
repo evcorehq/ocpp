@@ -246,7 +246,7 @@ func (q *Queries) ListStatusRequests(ctx context.Context, arg ListStatusRequests
 }
 
 const listTransactionEvents = `-- name: ListTransactionEvents :many
-SELECT seq_no, request
+SELECT transaction_position, seq_no, request
 FROM transaction_event
 WHERE transaction_position = $1
     AND seq_no > $2
@@ -260,21 +260,16 @@ type ListTransactionEventsParams struct {
 	MaxCount            int32
 }
 
-type ListTransactionEventsRow struct {
-	SeqNo   int32
-	Request json.RawMessage
-}
-
-func (q *Queries) ListTransactionEvents(ctx context.Context, arg ListTransactionEventsParams) ([]ListTransactionEventsRow, error) {
+func (q *Queries) ListTransactionEvents(ctx context.Context, arg ListTransactionEventsParams) ([]TransactionEvent, error) {
 	rows, err := q.db.QueryContext(ctx, listTransactionEvents, arg.TransactionPosition, arg.AfterSeqNo, arg.MaxCount)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListTransactionEventsRow
+	var items []TransactionEvent
 	for rows.Next() {
-		var i ListTransactionEventsRow
-		if err := rows.Scan(&i.SeqNo, &i.Request); err != nil {
+		var i TransactionEvent
+		if err := rows.Scan(&i.TransactionPosition, &i.SeqNo, &i.Request); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
