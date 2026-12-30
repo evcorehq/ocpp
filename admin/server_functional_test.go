@@ -37,6 +37,9 @@ const (
 	basicProfile       = 1
 	firstName          = "a"
 
+	serialNumber = "SN-0001"
+	organization = "Example CPO"
+
 	givenKey = "30313233343536373839414243444546"
 	// givenPassword is a password of an OCPP 2.0.1 station.
 	givenPassword = "a:Passw0rd|of_2.0.1"
@@ -214,17 +217,6 @@ func TestCreateStation_invalid(t *testing.T) {
 		"profile 3 without a subject": {
 			StationId: stationID, SecurityProfile: certificateProfile,
 		},
-		"subject without organization": {
-			StationId:          stationID,
-			CertificateSubject: &pb.CertificateSubject{SerialNumber: "SN"},
-		},
-		"long subject": {
-			StationId: stationID,
-			CertificateSubject: &pb.CertificateSubject{
-				SerialNumber:     strings.Repeat("a", tooLongSubject),
-				OrganizationName: "Example CPO",
-			},
-		},
 	}
 
 	for name, request := range tests {
@@ -234,6 +226,39 @@ func TestCreateStation_invalid(t *testing.T) {
 			server, _ := newServer()
 
 			_, err := server.CreateStation(t.Context(), request)
+			wantCode(t, err, codes.InvalidArgument)
+		})
+	}
+}
+
+func TestCreateStation_invalidSubject(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("a", tooLongSubject)
+
+	for name, subject := range map[string]*pb.CertificateSubject{
+		"no organization":  {SerialNumber: serialNumber},
+		"no serial number": {OrganizationName: organization},
+		"long serial": {
+			SerialNumber: long, OrganizationName: organization,
+		},
+		"long organization": {
+			SerialNumber: serialNumber, OrganizationName: long,
+		},
+		"control": {
+			SerialNumber: "S\x00N", OrganizationName: organization,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			server, _ := newServer()
+
+			_, err := server.CreateStation(
+				t.Context(), &pb.CreateStationRequest{
+					StationId: stationID, CertificateSubject: subject,
+				},
+			)
 			wantCode(t, err, codes.InvalidArgument)
 		})
 	}
@@ -333,8 +358,12 @@ func TestListStations_invalid(t *testing.T) {
 
 	server, _ := newServer()
 
+	// AA is the token of a page after U+0000.
 	for _, request := range []*pb.ListStationsRequest{
-		{PageSize: -oneStation}, {PageSize: tooManyStations}, {PageToken: "?"},
+		{PageSize: -oneStation},
+		{PageSize: tooManyStations},
+		{PageToken: "?"},
+		{PageToken: "AA"},
 	} {
 		_, err := server.ListStations(t.Context(), request)
 		wantCode(t, err, codes.InvalidArgument)
@@ -431,8 +460,8 @@ func TestSetSecurityProfile_noPassword(t *testing.T) {
 
 func certificateSubject() *pb.CertificateSubject {
 	return &pb.CertificateSubject{
-		SerialNumber:     "SN-0001",
-		OrganizationName: "Example CPO",
+		SerialNumber:     serialNumber,
+		OrganizationName: organization,
 	}
 }
 

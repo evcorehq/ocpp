@@ -50,11 +50,11 @@ func decodeAll21[Q ocpp21j.RequestPayload](
 	return messages, nil
 }
 
-// encodeVariables21 returns the list of the query PutVariables. The reports
-// have different keys.
+// encodeVariables21 returns the lists of the query PutVariables. The
+// reports have different keys.
 func encodeVariables21(
 	reports []types.ReportDataType,
-) (json.RawMessage, error) {
+) (variableLists, error) {
 	request, err := notifyreport.NewRequest(notifyreport.RequestFields{
 		RequestId:   types.Integer{},
 		GeneratedAt: types.DateTime{},
@@ -64,35 +64,20 @@ func encodeVariables21(
 		CustomData:  nil,
 	})
 	if err != nil {
-		return nil, fmt.Errorf(wrapVariables, err)
+		return variableLists{}, fmt.Errorf(wrapVariables, err)
 	}
 
 	payload, err := encode21(request)
 	if err != nil {
-		return nil, err
+		return variableLists{}, err
 	}
 
-	var message report
-
-	err = json.Unmarshal(payload, &message)
-	if err != nil {
-		return nil, fmt.Errorf(wrapVariables, err)
-	}
-
-	list := make([]variable, len(reports))
+	keys := make([]string, len(reports))
 	for index, given := range reports {
-		list[index] = variable{
-			Key:    string(devicemodel.KeyOf(given)),
-			Report: message.ReportData[index],
-		}
+		keys[index] = string(devicemodel.KeyOf(given))
 	}
 
-	encoded, err := json.Marshal(list)
-	if err != nil {
-		return nil, fmt.Errorf(wrapVariables, err)
-	}
-
-	return encoded, nil
+	return newVariableLists(keys, payload)
 }
 
 // decodeVariables21 returns the reports of their stored forms.

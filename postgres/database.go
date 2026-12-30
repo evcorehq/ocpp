@@ -8,6 +8,9 @@ import (
 	"github.com/evcorehq/ocpp/postgres/gen"
 )
 
+// nul is the character U+0000. PostgreSQL text refuses it.
+const nul = "\x00"
+
 // scope is the database with the id of the operator whose rows a store reads
 // and writes.
 type scope struct {

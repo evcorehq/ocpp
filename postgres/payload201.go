@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/evcorehq/ocpp201/devicemodel"
@@ -59,17 +60,42 @@ type report struct {
 	SeqNo       int               `json:"seqNo"`
 }
 
-// variable is one item of the query PutVariables.
-type variable struct {
-	Key    string          `json:"key"`
-	Report json.RawMessage `json:"report"`
+// variableLists holds the two lists of the query PutVariables.
+type variableLists struct {
+	keys, reports json.RawMessage
 }
 
-// encodeVariables201 returns the list of the query PutVariables. The reports
-// have different keys.
+// newVariableLists returns the lists of the reports in payload, a
+// NotifyReportRequest, whose keys are keys.
+func newVariableLists(
+	keys []string,
+	payload json.RawMessage,
+) (variableLists, error) {
+	var message report
+
+	err := json.Unmarshal(payload, &message)
+	if err != nil {
+		return variableLists{}, fmt.Errorf(wrapVariables, err)
+	}
+
+	keyList, keyErr := json.Marshal(keys)
+	reportList, reportErr := json.Marshal(
+		append([]json.RawMessage{}, message.ReportData...),
+	)
+
+	err = errors.Join(keyErr, reportErr)
+	if err != nil {
+		return variableLists{}, fmt.Errorf(wrapVariables, err)
+	}
+
+	return variableLists{keys: keyList, reports: reportList}, nil
+}
+
+// encodeVariables201 returns the lists of the query PutVariables. The
+// reports have different keys.
 func encodeVariables201(
 	reports []types.ReportDataType,
-) (json.RawMessage, error) {
+) (variableLists, error) {
 	request, err := notifyreport.NewRequest(notifyreport.RequestFields{
 		RequestId:   types.Integer{},
 		GeneratedAt: types.DateTime{},
@@ -79,35 +105,20 @@ func encodeVariables201(
 		CustomData:  nil,
 	})
 	if err != nil {
-		return nil, fmt.Errorf(wrapVariables, err)
+		return variableLists{}, fmt.Errorf(wrapVariables, err)
 	}
 
 	payload, err := encode201(request)
 	if err != nil {
-		return nil, err
+		return variableLists{}, err
 	}
 
-	var message report
-
-	err = json.Unmarshal(payload, &message)
-	if err != nil {
-		return nil, fmt.Errorf(wrapVariables, err)
-	}
-
-	list := make([]variable, len(reports))
+	keys := make([]string, len(reports))
 	for index, given := range reports {
-		list[index] = variable{
-			Key:    string(devicemodel.KeyOf(given)),
-			Report: message.ReportData[index],
-		}
+		keys[index] = string(devicemodel.KeyOf(given))
 	}
 
-	encoded, err := json.Marshal(list)
-	if err != nil {
-		return nil, fmt.Errorf(wrapVariables, err)
-	}
-
-	return encoded, nil
+	return newVariableLists(keys, payload)
 }
 
 // anyNumber fills the numbers of a report that nothing reads.

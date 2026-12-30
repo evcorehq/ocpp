@@ -1,7 +1,7 @@
 -- name: GetSession :one
 SELECT
     identity, connection_id, subprotocol, connected_at, call_timeout_ms,
-    to_station, from_station, outbox, revision
+    to_station, from_station, outbox, sent, revision
 FROM station_session
 WHERE operator_id = sqlc.arg(operator_id)
     AND identity_key = lower(sqlc.arg(identity)::text);
@@ -9,7 +9,8 @@ WHERE operator_id = sqlc.arg(operator_id)
 -- name: AddSession :one
 INSERT INTO station_session (
     identity_key, identity, connection_id, subprotocol, connected_at,
-    call_timeout_ms, to_station, from_station, outbox, operator_id, revision
+    call_timeout_ms, to_station, from_station, outbox, sent, operator_id,
+    revision
 )
 VALUES (
     lower(sqlc.arg(identity)::text),
@@ -21,6 +22,7 @@ VALUES (
     sqlc.arg(to_station),
     sqlc.arg(from_station),
     sqlc.arg(outbox),
+    sqlc.arg(sent),
     sqlc.arg(operator_id),
     nextval('station_session_revision_seq')
 )
@@ -37,6 +39,7 @@ SET identity = sqlc.arg(identity),
     to_station = sqlc.arg(to_station),
     from_station = sqlc.arg(from_station),
     outbox = sqlc.arg(outbox),
+    sent = sqlc.arg(sent),
     revision = nextval('station_session_revision_seq')
 WHERE operator_id = sqlc.arg(operator_id)
     AND identity_key = lower(sqlc.arg(identity)::text)

@@ -26,7 +26,7 @@ import (
 // It keeps each message as the Charge Point reported it, and builds an
 // aggregate again from its messages. PostgreSQL keeps the time of receipt
 // to the microsecond. It saves the events of a change with the change, in the
-// table event, where [EventLog16] reads them.
+// table event, where [EventLog] reads them.
 type Store16 struct {
 	scope
 }

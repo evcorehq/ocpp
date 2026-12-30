@@ -215,6 +215,7 @@ func toNewSession(params gen.ReplaceSessionParams) gen.AddSessionParams {
 		ToStation:     params.ToStation,
 		FromStation:   params.FromStation,
 		Outbox:        params.Outbox,
+		Sent:          params.Sent,
 		OperatorID:    params.OperatorID,
 	}
 }
@@ -289,16 +290,12 @@ func toSessionParams(
 		received[index] = pendingCall(call)
 	}
 
-	waiting := make([]outgoing, len(session.Outbox))
-	for index, frame := range session.Outbox {
-		waiting[index] = outgoing(frame)
-	}
-
 	toStation, toErr := json.Marshal(inFlight)
 	fromStation, fromErr := json.Marshal(received)
-	outbox, outboxErr := json.Marshal(waiting)
+	outbox, outboxErr := json.Marshal(storedFrames(session.Outbox))
+	sent, sentErr := json.Marshal(storedFrames(session.Sent))
 
-	err := errors.Join(toErr, fromErr, outboxErr)
+	err := errors.Join(toErr, fromErr, outboxErr, sentErr)
 	if err != nil {
 		return gen.ReplaceSessionParams{}, fmt.Errorf(
 			"postgres: encode session: %w", err,
@@ -315,8 +312,33 @@ func toSessionParams(
 		ToStation:     toStation,
 		FromStation:   fromStation,
 		Outbox:        outbox,
+		Sent:          sent,
 		Revision:      session.Revision,
 	}, nil
+}
+
+// storedFrames returns the stored form of frames.
+func storedFrames(frames []ocppcore.Outgoing) []outgoing {
+	stored := make([]outgoing, len(frames))
+	for index, frame := range frames {
+		stored[index] = outgoing(frame)
+	}
+
+	return stored
+}
+
+// framesOf returns the frames of their stored form.
+func framesOf(stored []outgoing) []ocppcore.Outgoing {
+	if len(stored) == noRows {
+		return nil
+	}
+
+	frames := make([]ocppcore.Outgoing, len(stored))
+	for index, frame := range stored {
+		frames[index] = ocppcore.Outgoing(frame)
+	}
+
+	return frames
 }
 
 // fromSessionRow returns the session of row.
@@ -325,6 +347,7 @@ func fromSessionRow(row gen.GetSessionRow) (ocppcore.Session, error) {
 		inFlight pendingCall
 		received []pendingCall
 		waiting  []outgoing
+		sent     []outgoing
 	)
 
 	// JSON null leaves inFlight at its zero value: no CALL in flight.
@@ -332,6 +355,7 @@ func fromSessionRow(row gen.GetSessionRow) (ocppcore.Session, error) {
 		json.Unmarshal(row.ToStation, &inFlight),
 		json.Unmarshal(row.FromStation, &received),
 		json.Unmarshal(row.Outbox, &waiting),
+		json.Unmarshal(row.Sent, &sent),
 	)
 	if err != nil {
 		return ocppcore.Session{}, fmt.Errorf(
@@ -347,7 +371,8 @@ func fromSessionRow(row gen.GetSessionRow) (ocppcore.Session, error) {
 		Timeout:      time.Duration(row.CallTimeoutMs) * time.Millisecond,
 		ToStation:    ocppcore.PendingCall(inFlight),
 		FromStation:  nil,
-		Outbox:       nil,
+		Outbox:       framesOf(waiting),
+		Sent:         framesOf(sent),
 		Revision:     row.Revision,
 	}
 
@@ -355,10 +380,6 @@ func fromSessionRow(row gen.GetSessionRow) (ocppcore.Session, error) {
 		session.FromStation = append(
 			session.FromStation, ocppcore.PendingCall(call),
 		)
-	}
-
-	for _, frame := range waiting {
-		session.Outbox = append(session.Outbox, ocppcore.Outgoing(frame))
 	}
 
 	return session, nil
