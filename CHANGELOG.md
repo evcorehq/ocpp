@@ -8,6 +8,12 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### ⚠ BREAKING CHANGES
+
+- The generated package `postgres/gen` follows the queries: the parameters of
+  `ListTransactionEvents`, `PutVariables` and `SetTransactionMessages` changed.
+  Use the stores of `postgres`, not the generated code.
+
 ### Features
 
 - OCPP 2.1: a network profile can have its own password, as B09.FR.16 and
