@@ -156,6 +156,11 @@ lives in the session store: PostgreSQL in the engine
   queue order (section 7), never the larger UUID. Two nodes' clocks can differ,
   and a reconnect can land on another node. A Connect replaces the record and
   closes the old connection ([ADR 0013](0013-duplicate-connection-newest-wins.md)).
+- **A late Connect changes nothing.** The gateway refuses an upgrade after 10
+  seconds. So a Connect whose `connection_id` is 20 seconds old or more has no
+  socket. When the station has another open connection, the core drops such a
+  Connect. Without one, it handles it as any other, because the clock of the
+  gateway can be wrong.
 - **A message for another connection is dropped**: a late frame of an old
   connection, a frame after the core closed the link (newest wins, a gone
   node, a restarted node), and a frame after the Closed that follows a 503.
@@ -220,10 +225,15 @@ a frame is a CALL. The station's CALL waits in the queue. When the core is back
 within 30 seconds, it answers. The station may have timed the CALL out already.
 Then it ignores the late CALLRESULT and retries a transaction message
 (OCPP 1.6 section 3.7.1). EVerest resends a transaction message with the same
-message id. The core applies a repeated CALL once, and answers every copy with
-the answer it stored for the first: the same CALLRESULT or CALLERROR. Skipping
-the copy would leave the station's retry without an answer, so it would retry
-up to its limit and drop the message.
+message id. The core applies a repeated CALL once. What it answers depends on
+the version:
+
+- OCPP 2.0.1 and 2.1: a CALL sent again has the same message id (Part 4, section
+  4.1.4), so the core sends the stored answer again: the same CALLRESULT or
+  CALLERROR.
+- OCPP 1.6: a message id must differ from every id that the sender used before
+  on the same connection (OCPP-J 1.6 section 4.1.4). The core drops the copy.
+  The answer to the first one is on its way already.
 
 A CALL from the core that is in flight when the core goes away: the station's
 CALLRESULT waits in the queue. A core with its session state in PostgreSQL
@@ -258,6 +268,12 @@ Every backend gives:
   holds the station's lock while it handles a message. The Command API path
   takes the same lock, so a CSMS CALL never overtakes a CALLRESULT. CoreMessages
   go only to the node named by `gateway_id`.
+- **A pause between retries.** When the handling of a message fails, the core
+  waits before it gives the message back: 50 milliseconds, then twice as long
+  after each failure in a row, up to 5 seconds.
+- **The core waits for the queue.** When the queue server is away, the core goes
+  on and tries again each second. It does not end, because a restart would not
+  help.
 - **At least once.** A message is removed only after its consumer
   acknowledges it, after handling. When a consumer dies first, the message is
   delivered again, to the next holder of the lock.
@@ -301,6 +317,9 @@ On stop, the gateway:
    down";
 3. publishes Closed (1001) for each;
 4. stops its heartbeat and exits.
+
+The gateway closes all sockets at the same time. A write to a station has a
+limit of 30 seconds, so a station that reads nothing does not hold the others.
 
 The drain has a bound of 10 seconds. ocppj-ws waits up to 5 seconds for the
 station's close frame. The stations spread their reconnects with their own

@@ -72,11 +72,18 @@ func (fix fixture) takeAll(t *testing.T, count int) []Failure {
 			t.Fatalf("receive: %v", err)
 		}
 
-		fix.hub.take(t.Context(), delivery,
+		done := fix.hub.take(t.Context(), delivery,
 			func(_ context.Context, failure Failure) {
 				failures = append(failures, failure)
 			},
 		)
+		if done {
+			continue
+		}
+
+		release(t.Context(), delivery, func(_ context.Context, fault Failure) {
+			t.Errorf("Release: %v", fault.Err)
+		})
 	}
 
 	return failures
@@ -245,6 +252,84 @@ func TestRemove_fails(t *testing.T) {
 	fix.wantMethods(t, opened+firstConn, closed+firstConn)
 }
 
+// The reply to a removal is lost. Nobody removes the station again: that would
+// tell the caller that there was no such station.
+func TestRemove_replyLost(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.server.Replies = NewReplies(
+		&brokenQueue{Queue: fix.queue, publishErr: errBroken},
+	)
+
+	ctx, cancel := context.WithTimeout(t.Context(), quiet)
+	defer cancel()
+
+	err := fix.server.Remove(ctx, station)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Remove: %v, want context.DeadlineExceeded", err)
+	}
+
+	fix.wantFailure(t, errBroken)
+
+	_, err = fix.registry.Station(t.Context(), station)
+	if !errors.Is(err, registry.ErrUnknownStation) {
+		t.Errorf("Station: %v, want ErrUnknownStation", err)
+	}
+
+	fix.nothingWaits(t)
+}
+
+// nothingWaits checks that the queue has no message for the core.
+func (fix fixture) nothingWaits(t *testing.T) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), quiet)
+	defer cancel()
+
+	_, err := fix.hub.receive(ctx)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a message waits, or: %v", err)
+	}
+}
+
+// A reply can come twice. The second one finds nobody and blocks nothing.
+func TestReplies_twice(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	replies := fix.server.Replies
+	address, received, forget := replies.Expect()
+
+	defer forget()
+
+	for range reports {
+		err := replies.Reply(t.Context(), address, []byte(removed))
+		if err != nil {
+			t.Fatalf("Reply: %v", err)
+		}
+	}
+
+	next, last, forgetNext := replies.Expect()
+	defer forgetNext()
+
+	err := replies.Reply(t.Context(), next, []byte(removed))
+	if err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+
+	stop := fix.runReplies(t)
+	defer stop()
+
+	// Nobody reads received before the last reply is there.
+	select {
+	case <-last:
+		<-received
+	case <-time.After(longest):
+		t.Error("the reply after a repeated one did not come")
+	}
+}
+
 // Remove does not wait longer than its caller.
 func TestRemove_nobodyWorks(t *testing.T) {
 	t.Parallel()
@@ -304,7 +389,7 @@ func TestTake_FrameHandledFails(t *testing.T) {
 
 	fix.queue.publishErr = errBroken
 
-	fix.wantFailure(t, errAgain)
+	fix.wantFailure(t, errBroken)
 
 	fix.queue.publishErr = nil
 

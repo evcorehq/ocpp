@@ -14,10 +14,11 @@
 // HTTP 404. The hub also ends the connections of a gateway node that is gone,
 // which it knows from the heartbeats in a [Nodes] store.
 //
-// The queue hands out one message of a station at a time. So everything that
-// changes a station goes through it, also what another instance of the core
-// wants: [Server.Post] and [Server.Remove] put work there, any instance does
-// it, and [Replies] brings the result back.
+// The queue hands out one message of a station at a time. So what changes a
+// station goes through it, also what another instance of the core wants:
+// [Server.Post] and [Server.Remove] put work there, any instance does it, and
+// [Replies] brings the result back. Only [Hub.CheckNodes] ends connections
+// without a turn, since their gateway node sends nothing any more.
 //
 // A Server has the stations of one operator, so two operators can use the same
 // station identity. It:
