@@ -53,6 +53,8 @@ with the section names of Conventional Changelog. The project follows
   `INTERNAL`, and the next command goes out.
 - OCPP 2.0.1 and 2.1: a CALL that a station sends again with the same message ID
   gets the answer again (Part 4, section 4.1.4).
+- A command that the queue delivers again after its deadline does not answer
+  `UNAVAILABLE` when it went out before.
 
 ### Performance Improvements
 

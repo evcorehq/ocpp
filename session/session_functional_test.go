@@ -4,6 +4,7 @@ package session_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -955,8 +956,11 @@ func TestCall_OtherSendFails(t *testing.T) {
 	fix.sent.want(t, clearCall, answered)
 }
 
-// closedFailed reports an error of Closed.
-const closedFailed = "Closed: %v"
+// closedFailed and workFailed report an error of Closed and Work.
+const (
+	closedFailed = "Closed: %v"
+	workFailed   = "Work: %v"
+)
 
 // firstWork is the place of the first work that was posted.
 const firstWork = 0
@@ -1042,7 +1046,7 @@ func TestCall_AcrossInstances(t *testing.T) {
 	// The queue can deliver the work twice. The CALL goes out once.
 	err := worker.runner.Work(t.Context(), station, link.posted[firstWork])
 	if err != nil {
-		t.Errorf("Work: %v", err)
+		t.Errorf(workFailed, err)
 	}
 
 	worker.frame(t, clearResult)
@@ -1057,6 +1061,61 @@ func TestCall_AcrossInstances(t *testing.T) {
 	wantError(t, fix.call(t, unlockCall), session.ErrOffline)
 }
 
+// late returns work, a posted clearCall, with frame in its place, as if its
+// caller had given up.
+func late(t *testing.T, work []byte, frame string) []byte {
+	t.Helper()
+
+	var fields map[string]any
+
+	err := json.Unmarshal(work, &fields)
+	if err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+
+	fields["until"] = "2013-02-01T20:53:32Z"
+	fields["frame"] = []byte(frame)
+
+	changed, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+
+	return changed
+}
+
+// The queue can deliver the work of a CALL after its deadline. A CALL that went
+// out before keeps its caller, and a new one does not go out.
+func TestWork_AfterDeadline(t *testing.T) {
+	t.Parallel()
+
+	for frame, want := range map[string]error{
+		clearCall: nil, unlockCall: session.ErrNotSent,
+	} {
+		worker, callers, link := newShared(t)
+		fix := worker
+		fix.runner = callers
+
+		results := fix.callAsync(t.Context(), t, clearCall)
+		worker.sent.want(t, clearCall)
+
+		err := worker.runner.Work(
+			t.Context(), station, late(t, link.posted[firstWork], frame),
+		)
+		if err != nil {
+			t.Errorf(workFailed, err)
+		}
+
+		worker.frame(t, clearResult)
+
+		if got := <-results; !errors.Is(got.err, want) {
+			t.Errorf("%s: error = %v, want %v", frame, got.err, want)
+		}
+
+		worker.sent.want(t, clearCall)
+	}
+}
+
 // A CALL whose caller has given up never goes out, however long its work
 // waited in the queue. Work that nobody can read is dropped.
 func TestWork_TooLate(t *testing.T) {
@@ -1067,7 +1126,7 @@ func TestWork_TooLate(t *testing.T) {
 	err := fix.runner.Work(t.Context(), station,
 		[]byte(`{"until":"2013-02-01T20:53:32Z","subprotocol":"ocpp1.6"}`))
 	if err != nil {
-		t.Errorf("Work: %v", err)
+		t.Errorf(workFailed, err)
 	}
 
 	wantError(t, fix.runner.Work(t.Context(), station, []byte("{")),
