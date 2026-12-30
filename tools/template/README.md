@@ -62,6 +62,7 @@ here first, then in every repository, in the same way.
 | `golangci.yml` | golangci-lint v2, every linter on; `depguard` holds the standard-library-first rule |
 | `.github/workflows/ci.yml` | Module hygiene, every test level under the race detector with the coverage floors on the latest stable Go (integration tests on PostgreSQL 19 in Testcontainers), golangci-lint v2.15.0, go vet (also 386) and the test-levels check, docs smoke and Markdown lint, API diff and govulncheck; the short checks share one job. On `main` the jobs skip their work when a pull request passed with the same files |
 | `.github/workflows/full-tests.yml` | On Sundays and on `release/` branches: tests on Linux, macOS and Windows; fuzz targets and benchmarks if present |
+| `.github/workflows/strict.yml` | On each pull request: the strictness suite of `ocpp-conformance` against the engine with the change |
 | `.github/actions/setup-go/` | Installs Go and restores the Go cache of the job |
 | `.github/workflows/security.yml` | On Sundays: govulncheck and `go mod verify` |
 | `.github/workflows/release.yml` | On a `v*` tag: checks the tag is annotated and signed by a GPG key of `https://github.com/aasanchez.gpg`, then publishes the release notes from `CHANGELOG.md` |
