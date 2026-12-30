@@ -115,7 +115,9 @@ type faultyStore struct {
 	// saves is the number of saves that work before each one fails. Below
 	// zero, all work.
 	saves int
-	mu    sync.Mutex
+	// before runs before the next save.
+	before func()
+	mu     sync.Mutex
 }
 
 const (
@@ -137,6 +139,12 @@ func (s *faultyStore) Save(
 ) (ocppcore.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	if before := s.before; before != nil {
+		s.before = nil
+
+		before()
+	}
 
 	if s.saves == noSaves {
 		return current, errBroken

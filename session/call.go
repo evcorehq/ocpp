@@ -254,21 +254,40 @@ func (r *Runner) queue(
 	err = r.saveAndFlush(ctx, connectionOf(current), current, taken)
 	if err != nil {
 		// The caller gets the error, so the CALL must not go out later.
-		err = errors.Join(err, r.unqueue(ctx, current.Identity, call.ID))
-
-		_, unsent := errors.AsType[notSavedError](err)
-		if unsent {
-			err = errors.Join(
-				err, r.discard(ctx, current.Identity, []string{call.ID}),
-			)
-		}
-
-		return err
+		return errors.Join(err,
+			r.unqueue(ctx, current.Identity, call.ID),
+			r.discardUnsaved(ctx, err, taken),
+		)
 	}
 
 	r.wakeLater(ctx, current)
 
 	return nil
+}
+
+// discardUnsaved ends the change of a password of a CALL that could not be
+// saved, as err tells. The change stays when another core saved the same CALL:
+// that one sends it.
+func (r *Runner) discardUnsaved(
+	ctx context.Context,
+	err error,
+	taken ocppcore.MessageKey,
+) error {
+	_, unsaved := errors.AsType[notSavedError](err)
+	if !unsaved {
+		return nil
+	}
+
+	seen, err := r.config.Store.Seen(ctx, taken)
+	if err != nil {
+		return fmt.Errorf(wrapSeen, err)
+	}
+
+	if seen {
+		return nil
+	}
+
+	return r.discard(ctx, taken.Identity, []string{taken.MessageId})
 }
 
 // unqueue takes a CALL out of the outbox, if it is there, and ends the change
