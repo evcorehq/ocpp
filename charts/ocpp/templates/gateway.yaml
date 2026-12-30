@@ -30,6 +30,7 @@ spec:
           imagePullPolicy: {{ . }}
           {{- end }}
           {{- include "ocpp.containerSecurity" . | nindent 10 }}
+            readOnlyRootFilesystem: true
           env:
             {{- include "ocpp.sharedEnv" . | nindent 12 }}
             {{- with .Values.gateway.stationDomain }}

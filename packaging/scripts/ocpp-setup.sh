@@ -2,7 +2,8 @@
 # ocpp-setup makes the OCPP engine ready for stations. It creates the
 # database on the PostgreSQL of this host, then starts the queue, the core and
 # the gateway. The install of the package runs it. Run it again after you
-# install PostgreSQL, Valkey or Redis, or change /etc/ocpp/ocpp.env: it keeps what exists.
+# install PostgreSQL, Valkey or Redis, or change /etc/ocpp/ocpp.env: it keeps
+# what exists.
 set -eu
 
 settings=/etc/ocpp/ocpp.env
@@ -41,10 +42,18 @@ create_database() {
   fi
 }
 
+# setting prints the value of a setting in a file, as systemd reads it
+# (EnvironmentFile in systemd.exec(5)): the last line of the setting counts, and
+# the blanks and the quotes around the value are not part of it.
+setting() {
+  sed -n "s/^[[:blank:]]*$1[[:blank:]]*=[[:blank:]]*//p" "$2" | tail -n 1 \
+    | sed -e 's/[[:blank:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
+
 # is_default reports whether a setting still has the value of the package. An
 # address that somebody changed points to a server of their own.
 is_default() {
-  grep -qxF "$(grep "^$1=" "${template}")" "${settings}"
+  [ "$(setting "$1" "${settings}")" = "$(setting "$1" "${template}")" ]
 }
 
 start_queue() {
@@ -56,14 +65,9 @@ start_queue() {
     "the queue does not run. See: journalctl -u ocpp-queue"
 }
 
-# setting prints the value of one line of the settings file, without quotes.
-setting() {
-  sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}\$/\1/p" "${settings}" | tail -n 1
-}
-
 core_serves() {
-  OCPP_API_LISTEN_ADDRESS="$(setting OCPP_API_LISTEN_ADDRESS)" \
-    OCPP_API_TLS_CERT_FILE="$(setting OCPP_API_TLS_CERT_FILE)" \
+  OCPP_API_LISTEN_ADDRESS="$(setting OCPP_API_LISTEN_ADDRESS "${settings}")" \
+    OCPP_API_TLS_CERT_FILE="$(setting OCPP_API_TLS_CERT_FILE "${settings}")" \
     /usr/bin/ocpp healthcheck >/dev/null 2>&1
 }
 

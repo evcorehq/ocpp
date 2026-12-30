@@ -72,9 +72,33 @@ ones:
 | Run without the gateway | `gateway.enabled=false` |
 | Connect your CSMS | `core.deciderAddress` |
 | Run more instances | `core.replicas`, `gateway.replicas` |
+| Turn off the network policies | `networkPolicy=false` |
+
+The certificate in `gateway.tlsSecret` needs the FQDN of the gateway as its
+commonName and an organizationName (A00.FR.509 and A00.FR.510). A
+domain-validated certificate, for example from Let's Encrypt, has none, and the
+gateway does not start with it.
 
 The PostgreSQL and the Valkey of the chart have one instance each and no backup.
-For production, use servers that you already operate.
+For production, use servers that you already operate. Each core opens at most 40
+connections to the database. The PostgreSQL of the chart allows enough of them
+for `core.replicas` and for the extra cores during an update. On your own server,
+set `max_connections` for that.
+
+Only the core and the gateway reach the Valkey of the chart, with a password.
+Only the core and ocpp-proxy reach its PostgreSQL, and no pod reaches the admin
+port of the proxy. This needs a cluster network that supports NetworkPolicy. A
+gateway that you run elsewhere, on the queue of the chart, needs a NetworkPolicy
+of your own.
+
+`helm uninstall` keeps the Secret `<release>-engine` and the volumes of the
+database and the queue, so a new install with the same name has the same API
+token and data. To delete them too:
+
+```sh
+kubectl delete secret <release>-engine
+kubectl delete pvc data-<release>-database-0 data-<release>-queue-0
+```
 
 ## Three ways to use the engine
 
