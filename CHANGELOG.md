@@ -8,6 +8,51 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Features
+
+- OCPP 2.1: a network profile can have its own password, as B09.FR.16 and
+  B09.FR.18 ask. The core keeps the password of each slot, and takes the one of
+  the slot that the station uses.
+
+### Bug Fixes
+
+- A connection request with U+0000 in the station identity gets HTTP 404. The
+  database refused the query, and the core tried the same request again without
+  an end.
+- DeleteStation removes the `source` of the events too. It held a hash that gave
+  the idTag back (ADR 0033). A migration does the same for the stations that are
+  deleted already.
+- DeleteStation reads each transaction once. The time grew with the square of
+  the number of transactions, so a station with many of them got no answer
+  within 30 seconds.
+- A late save of a running OCPP 1.6 transaction no longer removes its
+  StopTransaction.
+- A CALL whose message ID holds U+0000, and a NotifyReport with U+0000 in a
+  value, are saved. The station got InternalError.
+- The Administration API answers `INVALID_ARGUMENT` for a control character in a
+  certificate subject or a page token, and `NOT_FOUND` for one in the id of
+  GetStation. It answered `INTERNAL`.
+- A command goes out when the one before it times out. It waited for the next
+  message of the station.
+- A command that had no turn within the timeout answers `UNAVAILABLE`: it was
+  not sent. It answered `DEADLINE_EXCEEDED`, so a client could not repeat it
+  safely.
+- A command that got an error no longer goes out later.
+- A command gets its answer also when the save after the answer fails.
+- A queued command that a station may no longer get after its BootNotification
+  is not sent, and answers `FAILED_PRECONDITION`.
+- A new connection of a station ends the waiting commands of the older one at
+  once, and a lost Closed no longer keeps the message IDs of the older one.
+- An answer of a station that breaks the frame format ends its command with
+  `INTERNAL`, and the next command goes out.
+- OCPP 2.0.1 and 2.1: a CALL that a station sends again with the same message ID
+  gets the answer again (Part 4, section 4.1.4).
+
+### Performance Improvements
+
+- The Data API reads a page of OCPP 1.6 transactions from an index. It sorted
+  all transactions of the station for each page.
+
 ### Build System
 
 - CI shows the last diagnostic of a tool also when its output has no line break

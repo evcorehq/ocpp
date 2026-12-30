@@ -225,15 +225,26 @@ func commandError(err error) error {
 	switch outcomeOf(err) {
 	case offline:
 		return fmt.Errorf(wrapRunner, command.ErrNotConnected, err)
+	case notSent:
+		return fmt.Errorf(wrapRunner, command.ErrNotSent, err)
 	case noAnswer:
 		return fmt.Errorf(wrapRunner, command.ErrNoAnswer, err)
 	case notAllowed:
-		if errors.Is(err, engine.ErrNotAccepted) {
-			return fmt.Errorf(wrapRunner, command.ErrNotAccepted, err)
-		}
-
-		return fmt.Errorf(wrapRunner, command.ErrInvalidCall, err)
+		return fmt.Errorf(wrapRunner, notAllowedError(err), err)
 	default:
 		return fmt.Errorf(wrapCommand, err)
+	}
+}
+
+// notAllowedError returns the error of the Command service for a command that
+// OCPP does not allow.
+func notAllowedError(err error) error {
+	switch {
+	case errors.Is(err, engine.ErrNotAccepted):
+		return command.ErrNotAccepted
+	case errors.Is(err, engine.ErrAlreadyAccepted):
+		return command.ErrAlreadyAccepted
+	default:
+		return command.ErrInvalidCall
 	}
 }

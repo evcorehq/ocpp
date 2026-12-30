@@ -386,6 +386,10 @@ func TestServer_failures(t *testing.T) {
 		"not accepted": {
 			fails(command.ErrNotAccepted), codes.FailedPrecondition,
 		},
+		"already accepted": {
+			fails(command.ErrAlreadyAccepted), codes.FailedPrecondition,
+		},
+		"not sent":      {fails(command.ErrNotSent), codes.Unavailable},
 		"offline":       {fails(command.ErrNotConnected), codes.Unavailable},
 		"no answer":     {fails(command.ErrNoAnswer), codes.DeadlineExceeded},
 		"canceled":      {fails(context.Canceled), codes.Canceled},

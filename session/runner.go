@@ -38,6 +38,13 @@ var (
 	// (OCPP-J section 4.1.1), or that the connection closed before it
 	// answered. The station may have run the CALL.
 	ErrNoAnswer = errors.New("station did not answer")
+	// ErrNotSent reports a CALL that had no turn on the wire within the
+	// timeout, because an earlier CALL waited for its answer (OCPP-J section
+	// 4.1.1). The CALL did not go out.
+	ErrNotSent = errors.New("the CALL had no turn on the wire")
+	// ErrInvalidAnswer reports an answer to a CALL that is no valid OCPP-J
+	// message. The station may have run the CALL.
+	ErrInvalidAnswer = errors.New("the answer of the station is not valid")
 	// ErrHandled reports a fault of a frame that is fully handled: the
 	// station got its answer, and the same frame again changes nothing. It
 	// wraps the fault, for example an [*engine.MalformedError] or
@@ -127,26 +134,18 @@ func justHandle(
 
 // Open starts the session of a connection. A second Open of the same
 // connection keeps its session. A newer connection of the same station
-// replaces the session of the older one.
+// replaces the session of the older one, and ends the wait of the callers of
+// [Runner.Call] as [Runner.Closed] does.
 func (r *Runner) Open(ctx context.Context, conn Connection) error {
 	release := r.stations.hold(conn.StationID)
 	defer release()
 
-	current, err := r.config.Store.Load(ctx, conn.StationID)
-	if err == nil && current.ConnectionId == conn.ConnectionID {
-		return nil
-	}
-
-	if err != nil && !errors.Is(err, ocppcore.ErrNoSession) {
-		return fmt.Errorf(wrapLoad, err)
-	}
-
-	err = r.failCalls(ctx, current)
-	if err != nil {
+	current, err := r.session(ctx, conn)
+	if err != nil || current.Revision != notSaved {
 		return err
 	}
 
-	_, err = r.save(ctx, r.newSession(conn, current.Revision))
+	_, err = r.save(ctx, current)
 
 	return err
 }
@@ -170,22 +169,26 @@ func (r *Runner) Closed(ctx context.Context, conn Connection) error {
 		}
 	}
 
-	err = r.config.Store.Delete(ctx, conn.StationID, conn.ConnectionID)
-	if err != nil && !errors.Is(err, ocppcore.ErrNoSession) {
-		return fmt.Errorf("session: delete: %w", err)
-	}
-
-	return nil
+	return r.forget(ctx, conn.StationID, conn.ConnectionID)
 }
 
 // Frame handles one text frame that the station sent on conn, received at
 // receivedAt: it applies the rules of [engine.Engine.Receive], saves the
 // session, and then sends the frames that may go on the wire, in order.
 //
-// A CALL or SEND that was taken before on the same connection is a repeat of
-// an at-least-once delivery. Frame applies it once, and sends the answer again
-// only when it did not reach the Sender before. A CALLRESULT or CALLERROR goes
-// to the caller of [Runner.Call] that waits for it.
+// The frame shows that conn is the open connection of its station, so it starts
+// a session when the store has none, or one of another connection. The caller
+// must not give Frame a late frame of a connection that a newer one replaced.
+//
+// A CALL or SEND that was taken before on the same connection is applied once.
+// In OCPP 1.6 it is a repeat of an at-least-once delivery, and Frame sends the
+// answer again only when it did not reach the Sender before. A station of OCPP
+// 2.0.1 or 2.1 may send a CALL again with its message ID (Part 4, section
+// 4.1.4), so it gets the answer again.
+//
+// A CALLRESULT or CALLERROR goes to the caller of [Runner.Call] that waits for
+// it. When it is no valid OCPP-J message and its message ID can be read, the
+// caller gets [ErrInvalidAnswer].
 //
 // Frame ignores a frame with an unknown message type (OCPP-J section 4.1.3).
 //
@@ -202,8 +205,14 @@ func (r *Runner) Frame(
 		return nil
 	}
 
+	release := r.stations.hold(conn.StationID)
+	defer release()
+
 	if malformed, ok := errors.AsType[*engine.MalformedError](err); ok {
-		err = r.write(ctx, conn, malformed.Reply)
+		err = errors.Join(
+			r.endInvalid(ctx, conn, malformed),
+			r.write(ctx, conn, malformed.Reply),
+		)
 
 		return handled(malformed, err)
 	}
@@ -211,9 +220,6 @@ func (r *Runner) Frame(
 	if err != nil {
 		return fmt.Errorf(wrapSession, err)
 	}
-
-	release := r.stations.hold(conn.StationID)
-	defer release()
 
 	seen, err := r.seen(ctx, conn, message)
 	if err != nil {
@@ -228,12 +234,71 @@ func (r *Runner) Frame(
 	current = r.expire(ctx, current)
 
 	if seen {
-		// The message was handled, but its answer may never have reached the
-		// wire. Then it is still in the outbox.
-		return r.saveAndFlush(ctx, conn, current)
+		return r.repeat(ctx, conn, message, current)
 	}
 
 	return r.receive(ctx, conn, message, current, receivedAt)
+}
+
+// forget deletes the session of a connection and its message IDs.
+func (r *Runner) forget(
+	ctx context.Context,
+	stationID, connectionID string,
+) error {
+	err := r.config.Store.Delete(ctx, stationID, connectionID)
+	if err != nil && !errors.Is(err, ocppcore.ErrNoSession) {
+		return fmt.Errorf("session: delete: %w", err)
+	}
+
+	return nil
+}
+
+// endInvalid ends the CALL of the CSMS that malformed answers, if any, and
+// tells its caller.
+func (r *Runner) endInvalid(
+	ctx context.Context,
+	conn Connection,
+	malformed *engine.MalformedError,
+) error {
+	if malformed.AnswerTo == "" {
+		return nil
+	}
+
+	current, err := r.session(ctx, conn)
+	if err != nil {
+		return err
+	}
+
+	current, call, err := current.Resolve(malformed.AnswerTo)
+	if err != nil {
+		// No CALL waits for the answer (OCPP-J section 4.1.4).
+		return nil //nolint:nilerr // The frame is dropped.
+	}
+
+	err = r.reply(ctx, call.Caller, failed(fmt.Errorf(
+		"session: %s: %w: %w", call.Action, ErrInvalidAnswer, malformed,
+	)))
+	if err != nil {
+		return err
+	}
+
+	return r.saveAndFlush(ctx, conn, current)
+}
+
+// repeat handles a message that was taken before. Its answer may still wait in
+// the outbox, because it never reached the wire.
+func (r *Runner) repeat(
+	ctx context.Context,
+	conn Connection,
+	message engine.Message,
+	current ocppcore.Session,
+) error {
+	current, err := r.config.Engine().Repeat(current, message)
+	if err != nil {
+		return fmt.Errorf(wrapSession, err)
+	}
+
+	return r.saveAndFlush(ctx, conn, current)
 }
 
 // receive applies a new message of the station to current.
@@ -253,18 +318,46 @@ func (r *Runner) receive(
 		return fmt.Errorf(wrapSession, err)
 	}
 
-	err = r.saveAndFlush(ctx, conn, step.Session, step.Taken...)
+	// The callers come before the save: after it, a message that is delivered
+	// again finds no CALL, and its caller would get nothing. A second reply
+	// finds nobody.
+	err = r.tellCallers(ctx, message, step)
+	if err != nil {
+		return err
+	}
 
-	// The CALL ended also when a frame above could not be sent, so its caller
-	// gets the answer.
+	if errors.Is(step.Fault, engine.ErrWrongSerialNumber) {
+		// The caller of Frame closes the connection. When it cannot, the
+		// message must give the same fault again.
+		step.Taken = nil
+	}
+
 	err = errors.Join(
-		err, r.write(ctx, conn, step.Refusal),
-		r.reply(ctx, step.Answered.Caller, reply{
-			Fault: "", Kind: "", Frame: message.Frame,
-		}),
+		r.saveAndFlush(ctx, conn, step.Session, step.Taken...),
+		r.write(ctx, conn, step.Refusal),
 	)
 
 	return handled(step.Fault, err)
+}
+
+// tellCallers gives message to the caller whose CALL it answers, and the fault
+// to the callers whose CALLs may no longer go out.
+func (r *Runner) tellCallers(
+	ctx context.Context,
+	message engine.Message,
+	step engine.Step,
+) error {
+	err := r.reply(ctx, step.Answered.Caller, reply{
+		Fault: "", Kind: "", Frame: message.Frame,
+	})
+
+	for _, dropped := range step.Dropped {
+		err = errors.Join(err, r.reply(
+			ctx, dropped.Call.Caller, failed(dropped.Err),
+		))
+	}
+
+	return err
 }
 
 // handled returns the error of a frame with the given fault, whose session was
@@ -324,33 +417,39 @@ func (r *Runner) seen(
 	return seen, nil
 }
 
+// notSaved is the revision of a session that the store does not have.
+const notSaved = 0
+
 // session returns the session of conn. When the store has none, for example
-// after a restart with the in-memory store, it starts one: the frame shows
-// that the connection is open.
+// after a restart with the in-memory store, it returns a new one that is not
+// saved. One of another connection ends first: conn has replaced it.
 func (r *Runner) session(
 	ctx context.Context,
 	conn Connection,
 ) (ocppcore.Session, error) {
 	current, err := r.config.Store.Load(ctx, conn.StationID)
+	if errors.Is(err, ocppcore.ErrNoSession) {
+		return r.newSession(conn), nil
+	}
 
-	switch {
-	case errors.Is(err, ocppcore.ErrNoSession):
-		return r.newSession(conn, current.Revision), nil
-	case err != nil:
+	if err != nil {
 		return ocppcore.Session{}, fmt.Errorf(wrapLoad, err)
-	case current.ConnectionId != conn.ConnectionID:
-		return ocppcore.Session{}, fmt.Errorf(
-			"session: %q connection %q: %w",
-			conn.StationID, conn.ConnectionID, ErrOffline,
-		)
-	default:
+	}
+
+	if current.ConnectionId == conn.ConnectionID {
 		return current, nil
 	}
+
+	err = r.failCalls(ctx, current)
+	if err == nil {
+		err = r.forget(ctx, conn.StationID, current.ConnectionId)
+	}
+
+	return r.newSession(conn), err
 }
 
-// newSession returns the empty session of conn, which replaces the one with
-// revision.
-func (r *Runner) newSession(conn Connection, revision int64) ocppcore.Session {
+// newSession returns the empty session of conn.
+func (r *Runner) newSession(conn Connection) ocppcore.Session {
 	var noCall ocppcore.PendingCall
 
 	return ocppcore.Session{
@@ -362,7 +461,8 @@ func (r *Runner) newSession(conn Connection, revision int64) ocppcore.Session {
 		ToStation:    noCall,
 		FromStation:  nil,
 		Outbox:       nil,
-		Revision:     revision,
+		Sent:         nil,
+		Revision:     notSaved,
 	}
 }
 
@@ -375,9 +475,7 @@ func (r *Runner) expire(
 	current, expired := current.Expire(r.config.Now())
 
 	for _, call := range expired {
-		_ = r.reply(ctx, call.Caller, failed(
-			fmt.Errorf("session: %s: %w", call.Action, ErrNoAnswer),
-		))
+		_ = r.reply(ctx, call.Caller, failed(noAnswer(call.Action)))
 	}
 
 	return current
@@ -398,6 +496,10 @@ func (r *Runner) saveAndFlush(
 	current, err := r.save(ctx, current, taken...)
 	if err != nil {
 		return err
+	}
+
+	if slices.ContainsFunc(ready, isCall) {
+		r.wakeLater(ctx, current)
 	}
 
 	written, sendErr := r.send(ctx, conn, ready)
@@ -430,6 +532,11 @@ func (r *Runner) send(
 // isAnswer reports whether out is a CALLRESULT or CALLERROR.
 func isAnswer(out ocppcore.Outgoing) bool {
 	return !out.Call
+}
+
+// isCall reports whether out is a CALL.
+func isCall(out ocppcore.Outgoing) bool {
+	return out.Call
 }
 
 func (r *Runner) save(
