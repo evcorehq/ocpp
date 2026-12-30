@@ -147,13 +147,23 @@ func (p program) wantStopped(t *testing.T) {
 		t.Errorf("serve: %v", err)
 	}
 
+	if !p.isStopped(t) {
+		t.Error("the health is SERVING, want NOT_SERVING")
+	}
+}
+
+// isStopped reports whether the core says that it does not serve.
+func (p program) isStopped(t *testing.T) bool {
+	t.Helper()
+
 	answer, err := p.core.health.Check(
 		t.Context(), new(healthpb.HealthCheckRequest),
 	)
-	if err != nil ||
-		answer.GetStatus() != healthpb.HealthCheckResponse_NOT_SERVING {
-		t.Errorf("health = %v, %v; want NOT_SERVING", answer, err)
+	if err != nil {
+		t.Fatalf("health: %v", err)
 	}
+
+	return answer.GetStatus() == healthpb.HealthCheckResponse_NOT_SERVING
 }
 
 // A core that stops still gets the answer to a command that the station runs.
@@ -166,7 +176,11 @@ func TestServe_StopAnswersCommand(t *testing.T) {
 	frame := core.sent(t)
 
 	core.stop()
-	time.Sleep(shortWait)
+
+	for !core.isStopped(t) {
+		time.Sleep(time.Millisecond)
+	}
+
 	core.frame(t, answerTo(t, frame))
 	wantCode(t, code, codes.OK)
 	core.wantStopped(t)
@@ -236,7 +250,8 @@ func TestCore_QueueAway(t *testing.T) {
 
 	broker := memory.NewBroker()
 	away := awayQueue{Queue: broker.Open(), faults: new(atomic.Int32)}
-	away.faults.Store(oneResult)
+	// Every receiver can take one fault, so no message comes before a retry.
+	away.faults.Store(receivers + repliers)
 
 	composed := newMemoryCore(away)
 	ctx, stop := context.WithCancel(t.Context())

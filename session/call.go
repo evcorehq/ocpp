@@ -57,6 +57,11 @@ func (r *Runner) Call(
 		Caller:      address, Cancel: "", Frame: command.Call.Frame,
 	})
 	if err != nil {
+		// Nobody knows whether the work reached the queue.
+		if ctx.Err() != nil {
+			err = errors.Join(fmt.Errorf(wrapSession, context.Cause(ctx)), err)
+		}
+
 		return engine.Message{}, err
 	}
 

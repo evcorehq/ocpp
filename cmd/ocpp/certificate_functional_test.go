@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -107,13 +108,57 @@ func TestCertificateFiles_renewal(t *testing.T) {
 	wantSerial(t, "without the file", config, newSerial)
 }
 
+// Many handshakes can come at once while the files change.
+func TestCertificateFiles_race(t *testing.T) {
+	t.Parallel()
+
+	const (
+		oldSerial  int64 = 1
+		newSerial  int64 = 2
+		handshakes       = 16
+	)
+
+	certFile := filepath.Join(t.TempDir(), "tls.crt")
+	keyFile := filepath.Join(t.TempDir(), "tls.key")
+	before, after := newKeyPair(t, oldSerial), newKeyPair(t, newSerial)
+
+	write(t, certFile, before.certificate)
+	write(t, keyFile, before.key)
+
+	files, err := newCertificateFiles(certFile, keyFile, quiet())
+	if err != nil {
+		t.Fatalf("newCertificateFiles: %v", err)
+	}
+
+	config := files.config()
+
+	write(t, certFile, after.certificate)
+	write(t, keyFile, after.key)
+
+	var all sync.WaitGroup
+
+	begin := make(chan struct{})
+
+	for range handshakes {
+		all.Go(func() {
+			<-begin
+			wantSerial(t, "at once", config, newSerial)
+		})
+	}
+
+	close(begin)
+	all.Wait()
+}
+
 // wantSerial checks the serial number of the certificate of a handshake.
 func wantSerial(t *testing.T, when string, config *tls.Config, want int64) {
 	t.Helper()
 
 	got, err := config.GetCertificate(new(tls.ClientHelloInfo))
 	if err != nil {
-		t.Fatalf("%s: GetCertificate: %v", when, err)
+		t.Errorf("%s: GetCertificate: %v", when, err)
+
+		return
 	}
 
 	if serial := got.Leaf.SerialNumber.Int64(); serial != want {

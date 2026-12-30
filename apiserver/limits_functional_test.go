@@ -73,13 +73,19 @@ func TestServer_LargeAnswer(t *testing.T) {
 func TestServer_LargeBody(t *testing.T) {
 	t.Parallel()
 
-	code, _ := request(
-		t, http.MethodPut,
-		scheme+startAdmin(t, new(subjects))+subjectPath,
-		`{"certificateSubject":"`+strings.Repeat("a", grpcLimit)+`"}`, nil,
-	)
-	if code < http.StatusBadRequest || code >= http.StatusInternalServerError {
-		t.Errorf("status %d, want a refusal", code)
+	// overhead is more than the bytes of the message around the text.
+	const overhead = 1000
+
+	address := scheme + startAdmin(t, new(subjects)) + subjectPath
+
+	for size, want := range map[int]bool{
+		grpcLimit - overhead: true, grpcLimit: false,
+	} {
+		code, body := request(t, http.MethodPut, address,
+			`{"serialNumber":"`+strings.Repeat("a", size)+`"}`, nil)
+		if served := code == http.StatusOK; served != want {
+			t.Errorf("%d bytes: status %d, %.200s", size, code, body)
+		}
 	}
 }
 

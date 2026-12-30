@@ -159,8 +159,8 @@ lives in the session store: PostgreSQL in the engine
 - **A late Connect changes nothing.** The gateway refuses an upgrade after 10
   seconds. So a Connect whose `connection_id` is 20 seconds old or more has no
   socket. When the station has another open connection, the core drops such a
-  Connect. Without one, it handles it as any other, because the clock of the
-  gateway can be wrong.
+  Connect and logs a warning, because the clock of the gateway can be wrong too.
+  Without one, it handles it as any other.
 - **A message for another connection is dropped**: a late frame of an old
   connection, a frame after the core closed the link (newest wins, a gone
   node, a restarted node), and a frame after the Closed that follows a 503.

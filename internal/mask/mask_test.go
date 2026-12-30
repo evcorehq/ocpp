@@ -117,6 +117,14 @@ func looseTests() map[string]jsonTest {
 			`{"location":"ftp://user:PASS/WORD-7@PASSWORD-7@host/a b@c"}`,
 			`{"location":"ftp://***@host/a b@c"}`,
 		},
+		"parameter with an at sign": {
+			`{"location":"https://host/a?password=PASSWORD-7@PASSWORD-7"}`,
+			`{"location":"https://host/a?password=***"}`,
+		},
+		"VPN with the name of a secret": {
+			`{"vpn":{"key":"AuthorizationKey","value":"PASSWORD-7"}}`,
+			`{"vpn":{"key":"***","value":"***"}}`,
+		},
 		"VPN without a password": {
 			`{"vpn":{"key":"PASSWORD-7","server":"vpn.example.com"}}`,
 			`{"vpn":{"key":"***","server":"vpn.example.com"}}`,

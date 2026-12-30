@@ -1061,6 +1061,23 @@ func TestCall_AcrossInstances(t *testing.T) {
 	wantError(t, fix.call(t, unlockCall), session.ErrOffline)
 }
 
+// A caller that ends while its work goes to the queue cannot know whether the
+// CALL goes out. The error has the cause of the end.
+func TestCall_EndsWhilePosting(t *testing.T) {
+	t.Parallel()
+
+	config := noConfig()
+	config.Exchange = &replies{
+		callers: map[string]chan []byte{}, mu: sync.Mutex{},
+	}
+
+	fix := newFixture(t, engine.OCPP16, config)
+	ctx, end := context.WithCancelCause(t.Context())
+	end(session.ErrNoAnswer)
+
+	wantError(t, (<-fix.callAsync(ctx, t, clearCall)).err, session.ErrNoAnswer)
+}
+
 // late returns work, a posted clearCall, with frame in its place, as if its
 // caller had given up.
 func late(t *testing.T, work []byte, frame string) []byte {
