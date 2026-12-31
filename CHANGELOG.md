@@ -46,8 +46,8 @@ with the section names of Conventional Changelog. The project follows
 - After an outage of the database, the core waits until each gateway could send
   a heartbeat. It ended the connections of a gateway that worked, when the
   database hung or came back just before a check.
-- The traces hide the idToken of the type KeyCode, the PIN of a driver
-  (C04.FR.04).
+- The traces hide the idToken and the additionalIdToken of the type KeyCode, the
+  PIN of a driver (C04.FR.04).
 - A trigger that goes out before the first BootNotification of an OCPP 1.6
   station is kept (section 4.2).
 - The new password of a command that a core could not send in time is no longer
