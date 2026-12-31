@@ -3,6 +3,7 @@
 package session_test
 
 import (
+	"bytes"
 	"context"
 	"sync"
 	"testing"
@@ -12,11 +13,14 @@ import (
 	"github.com/evcorehq/ocppcore/engine"
 )
 
-// postedWork is an Exchange that keeps the work of the test, as a queue does.
-type postedWork chan []byte
+// postedWork is an Exchange that keeps the work of the test, as a queue does,
+// and the replies to the callers.
+type postedWork struct {
+	bodies, replies chan []byte
+}
 
 func (p postedWork) Post(_ context.Context, _ string, body []byte) error {
-	p <- body
+	p.bodies <- body
 
 	return nil
 }
@@ -25,7 +29,26 @@ func (postedWork) Expect() (string, <-chan []byte, func()) {
 	return "caller", make(chan []byte), func() {}
 }
 
-func (postedWork) Reply(context.Context, string, []byte) error { return nil }
+func (p postedWork) Reply(_ context.Context, _ string, body []byte) error {
+	p.replies <- body
+
+	return nil
+}
+
+// wantReplies checks the start of each reply that came.
+func (p postedWork) wantReplies(t *testing.T, parts ...string) {
+	t.Helper()
+
+	if len(p.replies) != len(parts) {
+		t.Fatalf("%d replies, want %d", len(p.replies), len(parts))
+	}
+
+	for _, part := range parts {
+		if body := <-p.replies; !bytes.Contains(body, []byte(part)) {
+			t.Errorf("reply %s, want %q in it", body, part)
+		}
+	}
+}
 
 // lateClock is a clock that a test can move.
 type lateClock struct {
@@ -92,7 +115,7 @@ func TestWork_PasswordOfLateWork(t *testing.T) {
 			fix, posted, clock := lateFixture(t)
 			fix.callAsync(t.Context(), t, keyCall)
 
-			body := <-posted
+			body := <-posted.bodies
 			fix.store.before = func() { conflict(t, fix) }
 
 			err := fix.runner.Work(t.Context(), station, body)
@@ -118,7 +141,10 @@ func lateFixture(t *testing.T) (fixture, postedWork, *lateClock) {
 
 	const enough = 4
 
-	posted := make(postedWork, enough)
+	posted := postedWork{
+		bodies:  make(chan []byte, enough),
+		replies: make(chan []byte, enough),
+	}
 	clock := new(lateClock)
 	config := noConfig()
 	config.Exchange = posted
@@ -140,4 +166,28 @@ func conflict(t *testing.T, fix fixture) {
 	if err != nil {
 		t.Errorf("Save: %v", err)
 	}
+}
+
+// One core is about to save the CALL when another one refuses it, because it is
+// late. The first one must not send it any more: its password is no longer
+// valid.
+func TestWork_LateOnOneCore(t *testing.T) {
+	t.Parallel()
+
+	fix, posted, clock := lateFixture(t)
+	fix.callAsync(t.Context(), t, keyCall)
+
+	body := <-posted.bodies
+	other := fix
+	other.runner = fix.otherCore(posted)
+	fix.store.before = func() {
+		clock.move(time.Hour)
+		fix.work(t, body)
+	}
+
+	other.work(t, body)
+
+	fix.sent.want(t)
+	fix.wantChanges(t, noChanges)
+	posted.wantReplies(t, "fault")
 }

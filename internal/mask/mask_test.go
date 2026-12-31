@@ -135,8 +135,12 @@ func looseTests() map[string]jsonTest {
 		},
 		"PIN of a driver": {
 			`[{"idToken":{"idToken":"482913","type":"keycode"}},` +
+				`{"idToken":{"idToken":"482913",` +
+				`"type":"ID_TOKEN_ENUM_TYPE_KEY_CODE"}},` +
 				`{"idToken":{"idToken":"A1B2","type":"ISO14443"}}]`,
 			`[{"idToken":{"idToken":"***","type":"keycode"}},` +
+				`{"idToken":{"idToken":"***",` +
+				`"type":"ID_TOKEN_ENUM_TYPE_KEY_CODE"}},` +
 				`{"idToken":{"idToken":"A1B2","type":"ISO14443"}}]`,
 		},
 		"VPN without a password": {
