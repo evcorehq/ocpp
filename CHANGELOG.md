@@ -8,6 +8,29 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- A pending station may send the message of a trigger only after a valid answer
+  that accepts it (OCPP 1.6, section 4.2; OCPP 2.0.1 and 2.1, B02.FR.09). An
+  answer such as `{"STATUS":"Accepted"}`, or one with an unknown field, was
+  enough.
+- The core saves the end of a trigger before it handles the message. A fault of
+  the database after it could let a station send the message of one trigger
+  twice (B02.FR.09).
+- The time of a leap second with a fraction, such as `23:59:60.9Z`, no longer
+  comes after a later time.
+- The time to take a message from the queue no longer grows with the number of
+  messages in work.
+- Helm chart: with ocpp-proxy, a network policy lets only the proxy reach the
+  gateway. Every pod of the cluster could connect to it around the proxy.
+- When the core stops, the last calls to a Decider that does not answer no
+  longer open a connection that nobody closes.
+
+### Documentation
+
+- `docs/install.md` and the notes of v0.11.0 tell you to stop every core of
+  v0.10.0 before the update.
+
 ### Build System
 
 - A new major version, such as `/v2`, no longer stops the API check of CI and
@@ -46,6 +69,8 @@ with the section names of Conventional Changelog. The project follows
   server", OCPP 2.0.1 and 2.1, A00.FR.705; OCPP 1.6, A00.FR.704).
   `docs/certificates.md` shows how to make the lists.
 - Helm chart: the Secret in `gateway.stationCaSecret` needs the key `ca.crl` too.
+- Stop every core of v0.10.0 before the update. It cannot read the new form of
+  the messages that the CSMS asked a pending station for.
 
 ### Bug Fixes
 
