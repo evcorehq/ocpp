@@ -116,7 +116,7 @@ The `Makefile` is the same in every Go repository of the engine.
 | `make test-coverage` | Every level under `-race`, each package held to its floor (70%, `cmd/*` 50%) |
 | `make test-coverage-html` | The coverage report, in `reports/coverage.html` |
 | `make test-example` | The `Example` functions |
-| `make test-fuzz` | Each fuzz target for `FUZZ_TIME` (default 5s), if any |
+| `make test-fuzz` | Each fuzz target for `FUZZ_TIME` (default `100000x`, inputs), if any |
 | `make test-bench` | Benchmarks, saved to `reports/bench.txt`, if any |
 | `make test-scripts` | The bats tests of the shell scripts (`scripts/*.bats`). Needs bats 1.13.0 |
 | `make lint` | golangci-lint, go vet (also with `GOARCH=386`) and the test-levels check. It fails on any finding |
