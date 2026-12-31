@@ -93,10 +93,16 @@ station goes around it. This needs a cluster network that supports
 NetworkPolicy. A gateway that you run elsewhere, on the queue of the chart,
 needs a NetworkPolicy of your own.
 
-From v0.10.0 to a later version, stop every core before the update, for example
-with `kubectl scale deployment <release>-core --replicas 0`. The update changes
-how the database stores the messages that the CSMS asked a pending station for. A
-core of v0.10.0 cannot read the new form, so it could not serve such a station.
+From v0.10.0 to a later version, stop every core and wait for its end before the
+update. The update changes how the database stores the messages that the CSMS
+asked a pending station for. A core of v0.10.0 cannot read the new form, so it
+could not serve such a station.
+
+```sh
+kubectl scale deployment <release>-core --replicas 0
+kubectl wait pod --for delete --timeout 2m \
+  --selector app.kubernetes.io/instance=<release>,app.kubernetes.io/component=core
+```
 
 `helm uninstall` keeps the Secret `<release>-engine` and the volumes of the
 database and the queue, so a new install with the same name has the same API

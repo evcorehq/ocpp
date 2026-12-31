@@ -6,6 +6,7 @@ import (
 	"context"
 	"io"
 	"net"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	deciderpb "github.com/evcorehq/ocppapi/ocpp16/decider"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/status"
 )
 
@@ -252,5 +254,27 @@ func TestDeciderLink_closed(t *testing.T) {
 
 	if link.current() != last {
 		t.Error("a closed link opened a new connection")
+	}
+}
+
+// Close and the last calls can end at the same moment. In any order, no
+// connection stays open.
+func TestDeciderLink_closedWhileCallsEnd(t *testing.T) {
+	t.Parallel()
+
+	link := linkTo(t, "127.0.0.1:1")
+	last := link.current()
+
+	var group sync.WaitGroup
+
+	for range maxSilent {
+		group.Go(func() { link.note(last, codes.DeadlineExceeded) })
+	}
+
+	group.Go(func() { _ = link.Close() })
+	group.Wait()
+
+	if got := link.current().GetState(); got != connectivity.Shutdown {
+		t.Errorf("the connection is %s, want it closed", got)
 	}
 }
