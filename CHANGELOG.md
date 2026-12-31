@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.11.1] - 2027-01-01
+
 ### Bug Fixes
 
 - A pending station may send the message of a trigger only after a valid answer
