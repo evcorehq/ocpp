@@ -107,9 +107,10 @@ kubectl wait pod --for delete --timeout 2m \
 Then upgrade as usual. Helm 4 can report a conflict about `replicas`, because
 `kubectl` changed it: add `--force-conflicts` to this one upgrade.
 
-With a Linux package, run `sudo systemctl stop ocpp` on every host of the
-database first. After the update, run `sudo systemctl start ocpp`: the package
-does not start a service that you stopped.
+With a Linux package, run `sudo systemctl stop ocpp` on every host that runs a
+core with this database, before you update any of them. After the update, run
+`sudo systemctl start ocpp` there: the package does not start a service that you
+stopped.
 
 `helm uninstall` keeps the Secret `<release>-engine` and the volumes of the
 database and the queue, so a new install with the same name has the same API
