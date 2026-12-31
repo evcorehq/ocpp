@@ -25,25 +25,12 @@ if [[ ! -f CHANGELOG.md ]]; then
 fi
 
 awk -v section="$section" '
-  BEGIN {
-    block = 1
-  }
   # First pass: keep the reference definitions, such as "[#69]: https://...".
-  # Markdown ignores the case of a label and uses its first definition. The
-  # block of definitions at the end of the file goes before the others, because
-  # one of those can be an example in a code block.
+  # Markdown ignores the case of a label. The last definition of a label counts,
+  # because the definitions are at the end of the file.
   NR == FNR {
     if (match($0, /^\[[^]]+\]: /)) {
-      label = tolower(substr($0, 1, RLENGTH - 2))
-      if (!(label in definition)) {
-        definition[label] = $0
-      }
-      if (last_block[label] != block) {
-        last_block[label] = block
-        in_block[label] = $0
-      }
-    } else if ($0 !~ /^[ \t\r]*$/) {
-      block++
+      definition[tolower(substr($0, 1, RLENGTH - 2))] = $0
     }
     next
   }
@@ -73,9 +60,6 @@ awk -v section="$section" '
         if (first) {
           print ""
           first = 0
-        }
-        if (last_block[label] == block) {
-          definition[label] = in_block[label]
         }
         print definition[label] | "sort -V"
       }
