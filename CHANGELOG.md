@@ -8,6 +8,17 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Build System
+
+- A new major version, such as `/v2`, no longer stops the API check of CI and
+  `make api-diff`. They read the old module path from the old commit.
+- `scripts/release.sh` succeeds when the Release workflow creates the GitHub
+  release first.
+- The release notes keep a link whose label and definition differ in case.
+- `make pkgsite` runs in the foreground, so it shows why it cannot start.
+
+## [v0.11.0] - 2026-12-31
+
 ### ⚠ BREAKING CHANGES
 
 - The gateway needs an organizationName in its certificate (A00.FR.509). It does
@@ -114,6 +125,10 @@ with the section names of Conventional Changelog. The project follows
   replica of the core, and of the ones that an update adds.
 - Docker Compose runs the gateway that `go.mod` names. It ran v0.2.0.
 - The example `csms201` takes a station that reports its serialNumber.
+- A GetCompositeSchedule.conf of OCPP 1.6 with a `startSchedule` is refused
+  (errata v4.0, item 3.57), and so is a PublishFirmwareStatusNotificationRequest
+  with status Published and no location (OCPP 2.0.1, Messages, section 1.42.1;
+  OCPP 2.1, section 1.61.1).
 
 ### Documentation
 
@@ -136,12 +151,6 @@ with the section names of Conventional Changelog. The project follows
 - `tools/template` has the same workflows.
 - By default, `make test-fuzz` runs each target for a number of inputs, not for
   a time. With a time, Go can fail when no input failed.
-- A new major version, such as `/v2`, no longer stops the API check of CI and
-  `make api-diff`. They read the old module path from the old commit.
-- `scripts/release.sh` succeeds when the Release workflow creates the GitHub
-  release first.
-- The release notes keep a link whose label and definition differ in case.
-- `make pkgsite` runs in the foreground, so it shows why it cannot start.
 
 ## [v0.10.0] - 2026-12-30
 
