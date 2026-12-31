@@ -25,8 +25,9 @@ gateway:
   replicas: 1
   # Secret of type kubernetes.io/tls. It turns on wss.
   tlsSecret: ""
-  # Secret with the key ca.crt: the CAs of the client certificates of the
-  # stations (security profile 3). It needs tlsSecret.
+  # Secret for security profile 3, with two keys. ca.crt: the CAs of the client
+  # certificates of the stations. ca.crl: the certificate revocation list of each
+  # one. Renew ca.crl before it ends. It needs tlsSecret.
   stationCaSecret: ""
   # Domain whose subdomains are the operators, when several share the engine.
   stationDomain: ""

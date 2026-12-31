@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/evcorehq/ocpp/grpc21/decider"
-	"github.com/evcorehq/ocpp/grpc21/internal/pbconv"
 	"github.com/evcorehq/ocpp/grpc21/internal/testutil"
+	"github.com/evcorehq/ocpp/internal/pbjson"
 	"github.com/evcorehq/ocpp21j"
 	"github.com/evcorehq/ocpp21messages/authorize"
 	"github.com/evcorehq/ocpp21messages/bootnotification"
@@ -78,7 +78,7 @@ func check[Q proto.Message](service csms, action string, got asked[Q]) {
 		service.t.Errorf("%s: station %q", action, got.GetStationId())
 	}
 
-	text, err := pbconv.ToJSON(got.GetRequest())
+	text, err := pbjson.ToJSON(got.GetRequest())
 	if err != nil {
 		service.t.Error(err)
 
@@ -107,7 +107,7 @@ func response[R proto.Message](
 
 	sample := testutil.Payload(service.t, root, action+"Response")
 
-	return message, pbconv.FromJSON(sample.Full, message)
+	return message, pbjson.FromJSON(sample.Full, message)
 }
 
 func (c csms) Authorize(

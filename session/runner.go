@@ -494,7 +494,11 @@ func unsentCalls(current ocppcore.Session) []string {
 }
 
 // discard ends the change of a password or a security profile of each CALL that
-// never went out. Call it only after the session without the CALLs is saved.
+// never went out. Call it only after the session without the CALLs is saved:
+// the other order can end the password of a CALL that another core sends, and
+// then the station is locked out. The price is that a fault of the database
+// between the two leaves the new password valid next to the old one, until the
+// next change of the password.
 func (r *Runner) discard(
 	ctx context.Context,
 	stationID string,

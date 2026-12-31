@@ -197,8 +197,12 @@ SetNetworkProfileRequest with a higher `securityProfile` changes the profile
 also hold a `basicAuthPassword`, which the core accepts from then on next to the
 old one, until the station connects with it (B09.FR.18).
 
-For profile 3 the station has a certificate in place of a password, and the
-gateway needs `OCPP_STATION_CA_FILE`. `CreateStation` or
+For profile 3 the station has a certificate in place of a password. The gateway
+needs `OCPP_STATION_CA_FILE` with the CAs of the stations, and
+`OCPP_STATION_CRL_FILE` with the certificate revocation list of each one: it
+refuses a certificate that its CA revoked, or for which it has no current list
+(A00.FR.705). [docs/certificates.md](docs/certificates.md#profile-3) shows how to
+make both. `CreateStation` or
 `SetCertificateSubject` gives the serial number of the station and the name of
 the organization that owns it. The core refuses with HTTP 401 a certificate
 whose commonName is not that serial number or whose organizationName is not
@@ -341,7 +345,7 @@ modules:
 
 | Module | Why |
 | --- | --- |
-| [github.com/jackc/pgx/v5](https://github.com/jackc/pgx) | The PostgreSQL driver, used only through `database/sql` (ADR 0020). Only `cmd/ocpp` and tests import it. |
+| [github.com/jackc/pgx/v5](https://github.com/jackc/pgx) | The PostgreSQL driver, used only through `database/sql` (ADR 0020). Only `cmd/ocpp`, `internal/dbtelemetry`, `internal/migrate` and tests import it. |
 | [github.com/golang-migrate/migrate/v4](https://github.com/golang-migrate/migrate) | Runs the SQL migrations on start ([ADR 0031](docs/adr/0031-golang-migrate.md)). The standard library has no migration tool; this one replaced 400 lines of our own, and its command line tool repairs a failed migration. It adds one more module, `jackc/pgerrcode`. Only `internal/migrate` imports it. |
 | [github.com/evcorehq/ocppapi](https://github.com/evcorehq/ocppapi) | The gateway contract and the API protos, with their generated Go code (ADR 0011, ADR 0014). It brings in [google.golang.org/protobuf](https://pkg.go.dev/google.golang.org/protobuf). |
 | [github.com/evcorehq/ocpp16](https://github.com/evcorehq/ocpp16) | The OCPP 1.6 engine: its message handling, state, credentials and store ports, with [ocpp16j](https://github.com/evcorehq/ocpp16j) for the CALL type of the Command API. Only `cmd/ocpp`, `grpc16`, `grpcapi/command`, `postgres` and `examples` import them. |

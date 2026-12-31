@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
 	"github.com/evcorehq/ocpp16/chargepoint"
@@ -47,6 +48,10 @@ func (s *Store16) ChargePoint(
 	ctx context.Context,
 	identity chargepoint.Identity,
 ) (chargepoint.ChargePoint, error) {
+	if strings.Contains(string(identity), nul) {
+		return chargepoint.ChargePoint{}, unknownChargePoint(identity)
+	}
+
 	queries := s.queries()
 
 	row, err := queries.GetStationState(ctx, gen.GetStationStateParams{
@@ -55,9 +60,7 @@ func (s *Store16) ChargePoint(
 		Subprotocol: engine.OCPP16,
 	})
 	if errors.Is(err, sql.ErrNoRows) {
-		return chargepoint.ChargePoint{}, fmt.Errorf(
-			"postgres: charge point %q: %w", identity, store.ErrNotFound,
-		)
+		return chargepoint.ChargePoint{}, unknownChargePoint(identity)
 	}
 
 	if err != nil {
@@ -77,6 +80,12 @@ func (s *Store16) ChargePoint(
 	}
 
 	return withMeterValues(ctx, queries, loaded)
+}
+
+func unknownChargePoint(identity chargepoint.Identity) error {
+	return fmt.Errorf(
+		"postgres: charge point %q: %w", identity, store.ErrNotFound,
+	)
 }
 
 // SaveChargePoint implements [github.com/evcorehq/ocpp16/store.ChargePoints].
@@ -234,7 +243,8 @@ func bootedChargePoint(
 ) (chargepoint.ChargePoint, error) {
 	chargePoint := chargepoint.New(chargepoint.Identity(row.Identity))
 	if string(row.BootRequest) == noMessage {
-		return chargePoint, nil
+		// A trigger can go out before the first BootNotification.
+		return withTriggers(chargePoint, row.Triggered)
 	}
 
 	request, err := decode16[bootnotification.Req](row.BootRequest)

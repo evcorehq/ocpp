@@ -272,8 +272,26 @@ func (c *core) watchNodes(ctx context.Context) {
 		}
 
 		wait = nodeCheckInterval
+
 		if c.checkNodes(ctx) != nil {
+			c.awaitNodes(ctx)
+
 			wait = link.NodeTimeout
+		}
+	}
+}
+
+// awaitNodes returns when the node table answers again, or when ctx ends.
+func (c *core) awaitNodes(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(nodeCheckInterval):
+		}
+
+		if c.link.ReadNodes(ctx) == nil {
+			return
 		}
 	}
 }

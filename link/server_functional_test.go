@@ -272,6 +272,23 @@ func (fix fixture) add(t *testing.T, added registry.Station) {
 	}
 }
 
+// connectedBefore notes in the registry that the station connected before, as a
+// restart of the core leaves it.
+func (fix fixture) connectedBefore(t *testing.T) {
+	t.Helper()
+
+	err := fix.registry.Update(t.Context(), station,
+		func(stored registry.Station) registry.Station {
+			stored.Subprotocol = ocpp16
+
+			return stored
+		},
+	)
+	if err != nil {
+		t.Fatalf("registry: %v", err)
+	}
+}
+
 func envelope(stationID, connID, gatewayID string) *gateway.GatewayMessage {
 	return &gateway.GatewayMessage{
 		OperatorSlug: "",
@@ -648,7 +665,7 @@ func TestRemove(t *testing.T) {
 
 	err := fix.server.Remove(context.Background(), station)
 	if err != nil {
-		t.Fatalf("Remove: %v", err)
+		t.Fatal(err)
 	}
 
 	stop()
@@ -661,6 +678,34 @@ func TestRemove(t *testing.T) {
 	}
 
 	fix.server.Routes = new(MemoryRoutes) // the store deletes its record
+	fix.handle(t, frameMsg(station, firstConn, gatewayA))
+	wantClose(t, fix.next(t, gatewayA), firstConn)
+	fix.handle(t, closedMsg(firstConn, gatewayA))
+	fix.wantMethods(t, opened+firstConn, closed+firstConn)
+}
+
+// A station that was deleted and created again starts without a history. A late
+// message of the old socket does not belong to it.
+func TestRemove_createdAgain(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+	fix.next(t, gatewayA)
+
+	stop := fix.run(t, fix.hub)
+
+	err := fix.server.Remove(t.Context(), station)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stop()
+
+	wantClose(t, fix.next(t, gatewayA), firstConn)
+
+	fix.server.Routes = new(MemoryRoutes) // the store deletes its record
+	fix.add(t, registry.New(station))
 	fix.handle(t, frameMsg(station, firstConn, gatewayA))
 	wantClose(t, fix.next(t, gatewayA), firstConn)
 	fix.handle(t, closedMsg(firstConn, gatewayA))
@@ -972,6 +1017,7 @@ func TestHandle_FrameRebuildsRoute(t *testing.T) {
 	t.Parallel()
 
 	fix := newFixture(t)
+	fix.connectedBefore(t)
 	fix.handle(t, frameMsg(station, firstConn, gatewayA))
 
 	fix.wantMethods(t, opened+firstConn, framed+firstConn)
@@ -993,6 +1039,7 @@ func TestHandle_FrameRebuildFailsOpen(t *testing.T) {
 	t.Parallel()
 
 	fix := newFixture(t)
+	fix.connectedBefore(t)
 	fix.engine.err = errBroken
 
 	err := fix.server.Handle(
@@ -1138,6 +1185,7 @@ func TestHandle_ClosedWithoutRoute(t *testing.T) {
 	t.Parallel()
 
 	fix := newFixture(t)
+	fix.connectedBefore(t)
 	fix.handle(t, closedMsg(firstConn, gatewayA))
 
 	fix.wantMethods(t, closed+firstConn)

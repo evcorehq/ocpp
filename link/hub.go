@@ -21,6 +21,9 @@ import (
 // (docs/adr/0030 section 5).
 const NodeTimeout = 30 * time.Second
 
+// nodesTimeout is the most time for one read of the node table.
+const nodesTimeout = 2 * time.Second
+
 // wrapKind wraps an error, and the one that says what to do with it.
 const wrapKind = "%w: %w"
 
@@ -202,9 +205,9 @@ func (h *Hub) Handle(ctx context.Context, msg *gateway.GatewayMessage) error {
 // The core calls it at the heartbeat interval. A second call changes
 // nothing.
 func (h *Hub) CheckNodes(ctx context.Context) error {
-	nodes, err := h.Nodes.Nodes(ctx)
+	nodes, err := h.listNodes(ctx)
 	if err != nil {
-		return fmt.Errorf("link: nodes: %w", err)
+		return err
 	}
 
 	var errs []error
@@ -214,6 +217,30 @@ func (h *Hub) CheckNodes(ctx context.Context) error {
 	}
 
 	return errors.Join(errs...)
+}
+
+// ReadNodes reports whether the node table answers in time. After an error of
+// CheckNodes no heartbeat may have been stored for a while, so the ages say
+// nothing until each node could beat again: wait until ReadNodes returns nil,
+// then [NodeTimeout], and only then call CheckNodes.
+func (h *Hub) ReadNodes(ctx context.Context) error {
+	_, err := h.listNodes(ctx)
+
+	return err
+}
+
+// listNodes returns the nodes. It does not wait for a table that hangs: the
+// heartbeats wait then too, so the ages that it would give are too high.
+func (h *Hub) listNodes(ctx context.Context) ([]Node, error) {
+	ctx, stop := context.WithTimeout(ctx, nodesTimeout)
+	defer stop()
+
+	nodes, err := h.Nodes.Nodes(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("link: nodes: %w", err)
+	}
+
+	return nodes, nil
 }
 
 // endGone ends the connections of node that are gone.

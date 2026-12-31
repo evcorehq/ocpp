@@ -65,7 +65,12 @@ func testWatchNodes(t *testing.T) {
 	}
 
 	wantRead(link.NodeTimeout, nil)
+
+	// The database is away for two reads. The 30 seconds count from the read
+	// that works, which ends no connection.
 	wantRead(nodeCheckInterval, context.DeadlineExceeded)
+	wantRead(nodeCheckInterval, context.DeadlineExceeded)
+	wantRead(nodeCheckInterval, nil)
 	wantRead(link.NodeTimeout, nil)
 
 	// The next check finds the fault of the queue, and waits again.

@@ -37,11 +37,6 @@ linters:
       # No type is listed yet: the core uses no primitive value type whose
       # zero value is a test input on purpose.
       allow-empty-patterns: []
-    gomoddirectives:
-      # go.mod replaces github.com/evcorehq/testkit with the clone beside
-      # this one until testkit is published. Remove this setting with the
-      # replace.
-      replace-local: true
     wsl_v5:
       allow-first-in-block: true
       allow-whole-block: false
@@ -172,7 +167,7 @@ linters:
       - path: ^grpc(16|201|21|api)/
         linters:
           - wrapcheck
-        text: "google.golang.org/grpc/|/internal/pbconv\\.|evcorehq/ocpp(16|201|21)j\\."
+        text: "google.golang.org/grpc/|/internal/(pbconv|pbjson)\\.|evcorehq/ocpp(16|201|21)j\\."
       # An enumeration constant takes its name and its value from the
       # spec, so a long one cannot be shortened or wrapped.
       - linters:

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/evcorehq/ocpp/grpc201/internal/pbconv"
+	"github.com/evcorehq/ocpp/internal/pbjson"
 	domain "github.com/evcorehq/ocpp201/events"
 	"github.com/evcorehq/ocppapi/events"
 	pb "github.com/evcorehq/ocppapi/ocpp201/events"
@@ -117,7 +117,7 @@ func setBody(body protoreflect.Message, fact domain.MessageReceived) error {
 	fields := body.Descriptor().Fields()
 
 	if fields.ByName(fieldResponse) == nil {
-		return pbconv.FromJSON(fact.Request, body.Interface())
+		return pbjson.FromJSON(fact.Request, body.Interface())
 	}
 
 	for name, payload := range map[protoreflect.Name]json.RawMessage{
@@ -125,7 +125,7 @@ func setBody(body protoreflect.Message, fact domain.MessageReceived) error {
 	} {
 		part := body.Mutable(fields.ByName(name)).Message()
 
-		err := pbconv.FromJSON(payload, part.Interface())
+		err := pbjson.FromJSON(payload, part.Interface())
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}

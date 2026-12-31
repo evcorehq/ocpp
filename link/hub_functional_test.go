@@ -3,8 +3,11 @@
 package link
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/evcorehq/ocppapi/gateway"
 	"github.com/evcorehq/ocppcore/registry"
@@ -141,4 +144,38 @@ func TestHub_CheckNodeOfEveryOperator(t *testing.T) {
 
 	fix.wantMethods(t, opened+firstConn, closed+firstConn)
 	other.wantMethods(t, opened+newerConn, closed+newerConn)
+}
+
+// hungNodes is the node table of a database that hangs.
+type hungNodes struct {
+	*MemoryNodes
+}
+
+func (hungNodes) Nodes(ctx context.Context) ([]Node, error) {
+	<-ctx.Done()
+
+	return nil, ctx.Err() //nolint:wrapcheck // The hub names the fault.
+}
+
+// No heartbeat is stored while the database hangs. A read that waits for it
+// gives ages that are too high, so it is a fault.
+func TestHub_CheckNodesOfHungDatabase(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		//nolint:exhaustruct_v5 // The hub reads only the nodes.
+		hub := &Hub{Nodes: hungNodes{new(MemoryNodes)}}
+
+		for name, read := range map[string]func(context.Context) error{
+			"CheckNodes": hub.CheckNodes, "ReadNodes": hub.ReadNodes,
+		} {
+			began := time.Now()
+
+			err := read(t.Context())
+			if !errors.Is(err, context.DeadlineExceeded) ||
+				time.Since(began) != nodesTimeout {
+				t.Errorf("%s: %v after %v", name, err, time.Since(began))
+			}
+		}
+	})
 }

@@ -46,6 +46,8 @@ spec:
             {{- if .Values.gateway.stationCaSecret }}
             - name: OCPP_STATION_CA_FILE
               value: /station-ca/ca.crt
+            - name: OCPP_STATION_CRL_FILE
+              value: /station-ca/ca.crl
             {{- end }}
           ports:
             - name: stations
