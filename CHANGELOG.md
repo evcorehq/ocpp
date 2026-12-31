@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.11.0] - 2026-12-31
+
 ### ⚠ BREAKING CHANGES
 
 - The gateway needs an organizationName in its certificate (A00.FR.509). It does
@@ -114,6 +116,10 @@ with the section names of Conventional Changelog. The project follows
   replica of the core, and of the ones that an update adds.
 - Docker Compose runs the gateway that `go.mod` names. It ran v0.2.0.
 - The example `csms201` takes a station that reports its serialNumber.
+- A GetCompositeSchedule.conf of OCPP 1.6 with a `startSchedule` is refused
+  (errata v4.0, item 3.57), and so is a PublishFirmwareStatusNotificationRequest
+  with status Published and no location (OCPP 2.0.1, Messages, section 1.42.1;
+  OCPP 2.1, section 1.61.1).
 
 ### Documentation
 
