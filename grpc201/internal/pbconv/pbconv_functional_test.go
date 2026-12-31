@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/evcorehq/ocpp/grpc201/internal/pbconv"
 	"github.com/evcorehq/ocpp/grpc201/internal/testutil"
 	"github.com/evcorehq/ocpp/internal/pbjson"
+	"github.com/evcorehq/ocpp201j"
+	"github.com/evcorehq/ocpp201messages/bootnotification"
 	"github.com/evcorehq/ocppapi/ocpp201/messages"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -64,4 +67,31 @@ func roundTrip(
 	got, err := pbjson.ToJSON(message)
 	testutil.NoError(t, err)
 	testutil.CheckJSON(t, got, want)
+}
+
+// A request of the spec keeps every field too. The zero request is no valid
+// one.
+func TestFromRequest(t *testing.T) {
+	t.Parallel()
+
+	want := testutil.Payload(t, root, "BootNotificationRequest").Full
+
+	request, err := ocpp201j.DecodeRequest[bootnotification.Request](want)
+	testutil.NoError(t, err)
+
+	message, err := pbconv.FromRequest(
+		request, new(messages.BootNotificationRequest),
+	)
+	testutil.NoError(t, err)
+
+	got, err := pbjson.ToJSON(message)
+	testutil.NoError(t, err)
+	testutil.CheckJSON(t, got, want)
+
+	_, err = pbconv.FromRequest(
+		bootnotification.Request{}, new(messages.BootNotificationRequest),
+	)
+	if err == nil {
+		t.Error("the zero request: no error")
+	}
 }
