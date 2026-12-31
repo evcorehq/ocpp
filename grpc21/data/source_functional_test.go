@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/grpc21/data"
-	"github.com/evcorehq/ocpp/grpc21/internal/pbconv"
 	"github.com/evcorehq/ocpp/grpc21/internal/testutil"
 	shared "github.com/evcorehq/ocpp/grpcapi/data"
+	"github.com/evcorehq/ocpp/internal/pbjson"
 	"github.com/evcorehq/ocpp21/chargingstation"
 	"github.com/evcorehq/ocpp21/devicemodel"
 	"github.com/evcorehq/ocpp21/memstore"
@@ -51,7 +51,7 @@ func sample(t *testing.T, message string) string {
 func check(t *testing.T, got proto.Message, want string) {
 	t.Helper()
 
-	text, err := pbconv.ToJSON(got)
+	text, err := pbjson.ToJSON(got)
 	testutil.NoError(t, err)
 
 	testutil.CheckJSON(t, text, json.RawMessage(want))

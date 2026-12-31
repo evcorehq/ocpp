@@ -418,8 +418,8 @@ func (s *Server) closeUnrecorded(
 	conn Conn,
 	closure Closure,
 ) error {
-	known, err := s.knows(ctx, conn.StationID)
-	if err != nil || !known {
+	connected, err := s.hasConnected(ctx, conn.StationID)
+	if err != nil || !connected {
 		return err
 	}
 
@@ -497,14 +497,15 @@ func (s *Server) leave(
 }
 
 // leaveNone is leave for a Frame of a station without any record. The Frame can
-// come from a station that was removed: then its socket must close.
+// come from a station that was removed, also when the CSMS created it again
+// since: then its socket must close.
 func (s *Server) leaveNone(ctx context.Context, conn Conn) (int, error) {
-	known, err := s.knows(ctx, conn.StationID)
+	connected, err := s.hasConnected(ctx, conn.StationID)
 	if err != nil {
 		return superseded, err
 	}
 
-	if !known {
+	if !connected {
 		return superseded, s.publish(
 			ctx, conn, closeBody(closeNormal, reasonRemoved),
 		)
@@ -698,9 +699,14 @@ func connectedWith(
 	return station
 }
 
-// knows reports whether the registry has the station.
-func (s *Server) knows(ctx context.Context, stationID string) (bool, error) {
-	_, err := s.Registry.Station(ctx, stationID)
+// hasConnected reports whether the registry has the station, and the station
+// connected before. A new station has no connection: a message of one belongs
+// to a deleted station with the same identity.
+func (s *Server) hasConnected(
+	ctx context.Context,
+	stationID string,
+) (bool, error) {
+	stored, err := s.Registry.Station(ctx, stationID)
 	if errors.Is(err, registry.ErrUnknownStation) {
 		return false, nil
 	}
@@ -709,7 +715,7 @@ func (s *Server) knows(ctx context.Context, stationID string) (bool, error) {
 		return false, fmt.Errorf(wrapLink, err)
 	}
 
-	return true, nil
+	return stored.Subprotocol != "", nil
 }
 
 // pick returns the first subprotocol the station offered that the core

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres/gen"
@@ -153,7 +154,7 @@ func (o *Operators) SetToken(
 		TokenHash: hash[:], OperatorID: operatorID,
 	})
 	if err != nil {
-		return fmt.Errorf("postgres: set operator token: %w", err)
+		return operatorError(operatorID, err)
 	}
 
 	if changed == noRows {
@@ -227,9 +228,10 @@ func toOperator(row gen.GetOperatorRow) operator.Operator {
 	}
 }
 
-// operatorError returns the error of a query for one operator.
+// operatorError returns the error of a query for one operator. No operator has
+// a nul in its name.
 func operatorError(name string, err error) error {
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) || strings.Contains(name, nul) {
 		return fmt.Errorf(wrapOperator, name, operator.ErrUnknown)
 	}
 

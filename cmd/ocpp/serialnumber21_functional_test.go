@@ -7,33 +7,24 @@ import (
 	"testing"
 )
 
-// A serialNumber that is not the commonName of the certificate, or none, gets
-// an error, and the core closes the connection (B01.FR.11 and B01.FR.12).
+// A serialNumber that is not the commonName of the certificate gets an error,
+// and the core closes the connection (B01.FR.11 and B01.FR.12).
 func TestCore21_ClosesOtherSerialNumber(t *testing.T) {
 	t.Parallel()
 
-	for name, call := range map[string]string{
-		"other serial number": bootWithSerial("SN-0002"),
-		"no serial number":    bootCall21,
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	fix := newFixture21(t)
+	fix.connectWithCertificate(t)
+	fix.frame(t, bootWithSerial("SN-0002"))
 
-			fix := newFixture21(t)
-			fix.connectWithCertificate(t)
-			fix.frame(t, call)
-
-			if got := fix.sent(t); !strings.Contains(got, `"SecurityError"`) {
-				t.Errorf("sent %s, want SecurityError", got)
-			}
-
-			wantPolicyViolation(t, fix.gateway.receive(t))
-		})
+	if got := fix.sent(t); !strings.Contains(got, `"SecurityError"`) {
+		t.Errorf("sent %s, want SecurityError", got)
 	}
+
+	wantPolicyViolation(t, fix.gateway.receive(t))
 }
 
-// The serialNumber of the certificate is right. A payload that breaks a rule
-// gets the answer of the dispatcher.
+// The serialNumber is the one of the certificate, or absent: the field is
+// optional. A payload that breaks a rule gets the answer of the dispatcher.
 func TestCore21_KeepsConnection(t *testing.T) {
 	t.Parallel()
 
@@ -41,6 +32,7 @@ func TestCore21_KeepsConnection(t *testing.T) {
 		"same serial number": {
 			call: bootWithSerial(certifiedSerial), want: bootAnswered,
 		},
+		"no serial number": {call: bootCall21, want: bootAnswered},
 		"bad payload": {
 			call: `[2,"boot-1","BootNotification",{}]`, want: `[4,"boot-1",`,
 		},

@@ -219,12 +219,52 @@ can be the one that signs. Give its roots to the gateway in
 `OCPP_STATION_CA_FILE`, and the serial number and the owner of the station to
 the core with `SetCertificateSubject`. The [README](../README.md) has the rules.
 
+The CSMS must verify with the CA that a station certificate is still valid
+(A00.FR.705 of OCPP 2.0.1 and 2.1, A00.FR.704 of the OCPP 1.6 Security
+Whitepaper). For that, the gateway reads the certificate revocation lists (CRL)
+of the CAs in `OCPP_STATION_CRL_FILE`. Make them with the keys of step 1, first
+with no certificate in them:
+
+<!-- commands: revocation -->
+
+```bash
+for name in ecdsa rsa; do
+    touch "index-$name.txt"
+    printf '%s\n' "[ca]" "default_ca = own" "[own]" \
+        "database = index-$name.txt" "default_md = sha256" > "crl-$name.cnf"
+    openssl ca -gencrl -config "crl-$name.cnf" -crldays 30 \
+        -cert "ca-$name.crt" -keyfile "ca-$name.key" \
+        -passin env:CA_PASSPHRASE -out "stations-$name.crl"
+done
+
+cat ca-ecdsa.crt ca-rsa.crt > stations-ca.crt
+cat stations-ecdsa.crl stations-rsa.crl > stations.crl
+```
+
+`stations-ca.crt` is the file for `OCPP_STATION_CA_FILE`, and `stations.crl` the
+one for `OCPP_STATION_CRL_FILE`. The gateway does not start with only one of
+them.
+
+To revoke a certificate, use the names of the CA that signed it, here `ecdsa`:
+
+```sh
+openssl ca -config crl-ecdsa.cnf -cert ca-ecdsa.crt -keyfile ca-ecdsa.key \
+    -passin env:CA_PASSPHRASE -revoke station.crt
+```
+
+Then make the lists again, and replace the file. The gateway reads it again by
+itself. It refuses the next connection with that certificate, and does not end
+an open one: send a `Reset` to end it.
+
 ## Renew
 
 - **The certificate of the gateway**, each year: repeat step 2 and replace the
   files. The gateway reads `OCPP_TLS_CERT_DIR` again by itself. For
   `OCPP_TLS_CERT_FILE`, restart it. The stations need no change, because the
   root is the same.
+- **The revocation lists**, before their 30 days end: run the commands of
+  profile 3 again, and replace `stations.crl`. With a list that is too old, the
+  gateway refuses every new connection of profile 3.
 - **The root**, before its ten years end: make a new one, install it on every
   station, and only then replace the certificate of the gateway. A station with
   `AdditionalRootCertificateCheck` takes only a new root that the old root
@@ -236,5 +276,6 @@ the core with `SetCertificateSubject`. The [README](../README.md) has the rules.
 | --- | --- |
 | `no organizationName in the subject (A00.FR.509)` | The certificate is domain-validated, or was made without `O=` |
 | Unknown CA, or `InvalidCentralSystemCertificate` | The station does not have the root of this algorithm. Install the other one too |
+| `no current revocation list` | `OCPP_STATION_CRL_FILE` has no list of the CA that signed the station certificate, or the list is too old. Make a new one |
 | The name does not match | The commonName is not the host name in the address of the station. Some TLS libraries read only the dnsName. Such a station does not follow A00.FR.412: ask its manufacturer |
 | No common cipher suite | The file has only one of the two certificates |

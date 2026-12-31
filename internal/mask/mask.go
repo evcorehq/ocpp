@@ -38,7 +38,7 @@ const keyField = "key"
 
 // secretNames are the parts of a name that tell of a secret, in lower case and
 // without separators. An idToken is not one: it names a driver, and the
-// setting asks for it.
+// setting asks for it. Only a KeyCode is a secret, see hideKeyCode.
 //
 //nolint:gochecknoglobals // A constant list.
 var secretNames = []string{
@@ -234,7 +234,22 @@ func fields(object map[string]any, named bool) map[string]any {
 		hideVPNKey(name, value)
 	}
 
+	hideKeyCode(object)
+
 	return object
+}
+
+// hideKeyCode hides the idToken of an IdTokenType with the type KeyCode, the
+// PIN of a driver: "The Charging Station or CSMS SHALL NOT show the IdToken in
+// any logging" (OCPP 2.0.1 and 2.1 Part 2, C04.FR.04).
+func hideKeyCode(object map[string]any) {
+	const token = "idToken"
+
+	kind, isText := object["type"].(string)
+	if _, hasToken := object[token]; hasToken && isText &&
+		strings.EqualFold(kind, "KeyCode") {
+		object[token] = Hidden
+	}
 }
 
 // hideVPNKey hides the shared secret in value when name is the one of a VPN.

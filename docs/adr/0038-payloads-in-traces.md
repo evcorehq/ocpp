@@ -18,7 +18,9 @@ could connect as that station.
 
 Alexis Sánchez decided on 2026-12-25 that the telemetry can hold payloads,
 idTags and SQL arguments, behind a setting that is off by default, and that
-passwords, tokens and keys are masked.
+passwords, tokens and keys are masked. The idToken of the type KeyCode is a
+secret too, the PIN of a driver: the CSMS "SHALL NOT show the IdToken in any
+logging" (OCPP 2.0.1 and 2.1 Part 2, C04.FR.04).
 
 - `OCPP_TELEMETRY_PAYLOADS=true` turns it on, for the core. Any value but
   `true`, `false` or empty stops the start. This ADR adds the setting to the

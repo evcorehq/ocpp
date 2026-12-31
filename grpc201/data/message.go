@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/evcorehq/ocpp/grpc201/internal/pbconv"
+	"github.com/evcorehq/ocpp/internal/pbjson"
 	"github.com/evcorehq/ocpp201/chargingstation"
 	"github.com/evcorehq/ocpp201/transaction"
 	"github.com/evcorehq/ocpp201messages/metervalues"
@@ -65,7 +66,7 @@ func setBoot(
 		`{"registrationStatus":%q}`, station.RegistrationStatus(),
 	)
 
-	err = pbconv.FromJSON(json.RawMessage(status), answer)
+	err = pbjson.FromJSON(json.RawMessage(status), answer)
 	if err != nil {
 		return fmt.Errorf("registration status: %w", err)
 	}

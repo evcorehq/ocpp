@@ -83,7 +83,7 @@ func OperatorStoreFault(
 ) {
 	t.Helper()
 
-	for name, call := range calls(ctx, store) {
+	for name, call := range calls(ctx, store, noOperator) {
 		err := call()
 		if err == nil || errors.Is(err, operator.ErrUnknown) {
 			t.Errorf("%s: %v, want a fault of the store", name, err)
@@ -108,16 +108,16 @@ func OperatorStoreFault(
 //
 //nolint:wrapcheck // the test cases check the errors of the store
 func calls(
-	ctx context.Context, store operator.Store,
+	ctx context.Context, store operator.Store, operatorID string,
 ) map[string]func() error {
 	return map[string]func() error{
 		"Operator": func() error {
-			_, err := store.Operator(ctx, noOperator)
+			_, err := store.Operator(ctx, operatorID)
 
 			return err
 		},
 		"BySlug": func() error {
-			_, err := store.BySlug(ctx, "nobody")
+			_, err := store.BySlug(ctx, operator.Slug(operatorID))
 
 			return err
 		},
@@ -127,19 +127,19 @@ func calls(
 			return err
 		},
 		"Rename": func() error {
-			_, err := store.Rename(ctx, noOperator, "Nobody")
+			_, err := store.Rename(ctx, operatorID, "Nobody")
 
 			return err
 		},
 		"SetDecider": func() error {
-			_, err := store.SetDecider(ctx, noOperator, address)
+			_, err := store.SetDecider(ctx, operatorID, address)
 
 			return err
 		},
 		"SetToken": func() error {
-			return store.SetToken(ctx, noOperator, operator.HashToken("e"))
+			return store.SetToken(ctx, operatorID, operator.HashToken("e"))
 		},
-		"Delete": func() error { return store.Delete(ctx, noOperator) },
+		"Delete": func() error { return store.Delete(ctx, operatorID) },
 	}
 }
 
@@ -215,10 +215,13 @@ func wantFound(
 func wantUnknown(t *testing.T, store operator.Store) {
 	t.Helper()
 
-	for name, call := range calls(t.Context(), store) {
-		err := call()
-		if !errors.Is(err, operator.ErrUnknown) {
-			t.Errorf("%s: %v, want ErrUnknown", name, err)
+	// PostgreSQL text refuses U+0000, so no operator has it in its id.
+	for _, operatorID := range []string{noOperator, "a\x00b"} {
+		for name, call := range calls(t.Context(), store, operatorID) {
+			err := call()
+			if !errors.Is(err, operator.ErrUnknown) {
+				t.Errorf("%s(%q): %v, want ErrUnknown", name, operatorID, err)
+			}
 		}
 	}
 }

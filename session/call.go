@@ -233,31 +233,58 @@ func (r *Runner) enqueue(
 	}
 
 	if r.config.Now().After(task.Until) {
-		return fmt.Errorf(wrapStation, stationID, ErrNotSent)
+		return errors.Join(
+			fmt.Errorf(wrapStation, stationID, ErrNotSent),
+			r.discardStale(ctx, current, task, call.ID),
+		)
 	}
 
-	return r.queue(ctx, current, call, taken)
+	next, err := r.config.Engine().Send(ctx, r.expire(ctx, current), call)
+	if err != nil {
+		return errors.Join(
+			fmt.Errorf(wrapSession, err),
+			r.discardStale(ctx, current, task, call.ID),
+		)
+	}
+
+	return r.queue(ctx, next, call, taken)
 }
 
-// queue puts call in the outbox of current, and saves that it was taken.
+// discardStale ends the change of a password of a CALL that no core will send.
+// An earlier try of the same work can have opened it, and left it open after an
+// ErrConflict.
+//
+// It changes nothing when the station connected after the caller asked for the
+// CALL: a core can have sent it on the connection before.
+func (r *Runner) discardStale(
+	ctx context.Context,
+	current ocppcore.Session,
+	task work,
+	messageID string,
+) error {
+	asked := task.Until.Add(-r.config.Timeout)
+	if !current.ConnectedAt.Before(asked) {
+		return nil
+	}
+
+	return r.discard(ctx, current.Identity, []string{messageID})
+}
+
+// queue saves current, with call in its outbox, and that call was taken.
 func (r *Runner) queue(
 	ctx context.Context,
 	current ocppcore.Session,
 	call engine.Message,
 	taken ocppcore.MessageKey,
 ) error {
-	current, err := r.config.Engine().Send(ctx, r.expire(ctx, current), call)
-	if err != nil {
-		return fmt.Errorf(wrapSession, err)
+	err := r.saveAndFlush(ctx, connectionOf(current), current, taken)
+	if _, unsaved := errors.AsType[notSavedError](err); unsaved {
+		return r.notSaved(ctx, err, taken)
 	}
 
-	err = r.saveAndFlush(ctx, connectionOf(current), current, taken)
 	if err != nil {
 		// The caller gets the error, so the CALL must not go out later.
-		return errors.Join(err,
-			r.unqueue(ctx, current.Identity, call.ID),
-			r.discardUnsaved(ctx, err, current.Identity, call.ID),
-		)
+		return errors.Join(err, r.unqueue(ctx, current.Identity, call.ID))
 	}
 
 	r.wakeLater(ctx, current)
@@ -265,22 +292,38 @@ func (r *Runner) queue(
 	return nil
 }
 
-// discardUnsaved ends the change of a password of a CALL that could not be
-// saved, as err tells. The change stays when another core saved the session or
-// the CALL first: that core can have sent the same CALL, and after an
-// ErrConflict the queue brings the work again.
-func (r *Runner) discardUnsaved(
+// notSaved returns the error of a CALL that could not be saved, as err tells,
+// and ends the change of a password that it carries.
+//
+// Another core can have taken the same CALL first. Then the CALL and its change
+// belong to that core, also when the CALL still waits in the outbox, and the
+// caller gets the answer from there. After an ErrConflict the queue brings the
+// work again.
+func (r *Runner) notSaved(
 	ctx context.Context,
 	err error,
-	stationID, messageID string,
+	taken ocppcore.MessageKey,
 ) error {
-	_, unsaved := errors.AsType[notSavedError](err)
-	if !unsaved || errors.Is(err, ocppcore.ErrConflict) ||
-		errors.Is(err, ocppcore.ErrDuplicateMessageId) {
+	if errors.Is(err, ocppcore.ErrConflict) {
+		return err
+	}
+
+	if errors.Is(err, ocppcore.ErrDuplicateMessageId) {
 		return nil
 	}
 
-	return r.discard(ctx, stationID, []string{messageID})
+	seen, seenErr := r.config.Store.Seen(ctx, taken)
+	if seenErr != nil {
+		return errors.Join(err, fmt.Errorf(wrapSeen, seenErr))
+	}
+
+	if seen {
+		return nil
+	}
+
+	return errors.Join(
+		err, r.discard(ctx, taken.Identity, []string{taken.MessageId}),
+	)
 }
 
 // unqueue takes a CALL out of the outbox, if it is there, and ends the change

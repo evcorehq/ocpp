@@ -169,7 +169,9 @@ lives in the session store: PostgreSQL in the engine
 - **Rebuild only without a record.** When the core has no record for the
   station at all, it takes the link from the envelope of the first message.
   That happens only when the record is lost, which the in-memory store does on
-  a core restart.
+  a core restart. A deletion removes the record too. So a station that never
+  connected takes no link this way: the message is of a deleted station with
+  the same identity, and its socket gets a Close.
 
 The in-memory core cannot know a connection it closed before its restart. That
 is acceptable: the gateway closed that socket when the Close reached it, so

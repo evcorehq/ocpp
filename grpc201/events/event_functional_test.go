@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/grpc201/events"
-	"github.com/evcorehq/ocpp/grpc201/internal/pbconv"
 	"github.com/evcorehq/ocpp/grpc201/internal/testutil"
+	"github.com/evcorehq/ocpp/internal/pbjson"
 	domain "github.com/evcorehq/ocpp201/events"
 	"github.com/evcorehq/ocpp201j"
 	shared "github.com/evcorehq/ocppapi/events"
@@ -61,7 +61,7 @@ func bodyOf(t *testing.T, event *shared.Event) protoreflect.Message {
 func checkMessage(t *testing.T, got proto.Message, want json.RawMessage) {
 	t.Helper()
 
-	text, err := pbconv.ToJSON(got)
+	text, err := pbjson.ToJSON(got)
 	testutil.NoError(t, err)
 
 	testutil.CheckJSON(t, text, want)

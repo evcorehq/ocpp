@@ -4,7 +4,6 @@ package session_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -186,30 +185,26 @@ func (fix fixture) replace(t *testing.T) {
 func TestCall_PasswordSavedByOther(t *testing.T) {
 	t.Parallel()
 
-	for want, change := range map[error]func(fixture, *testing.T){
-		ocppcore.ErrDuplicateMessageId: fixture.take16,
-		ocppcore.ErrConflict:           fixture.replace,
+	for name, test := range map[string]struct {
+		change func(fixture, *testing.T)
+		want   error
+	}{
+		"taken":          {fixture.take16, nil},
+		"new connection": {fixture.replace, ocppcore.ErrConflict},
 	} {
-		t.Run(want.Error(), func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			fix := newFixture16(t)
-			fix.store.before = func() { change(fix, t) }
+			fix, posted, _ := lateFixture(t)
+			fix.callAsync(t.Context(), t, keyCall)
 
-			wantText(t, fix.call(t, keyCall), want)
+			fix.store.before = func() { test.change(fix, t) }
+
+			err := fix.runner.Work(t.Context(), station, <-posted)
+			wantError(t, err, test.want)
 			fix.wantChanges(t, oneChange)
 			fix.sent.want(t)
 		})
-	}
-}
-
-// wantText checks for the text of want: an error comes back over the queue as
-// text.
-func wantText(t *testing.T, got, want error) {
-	t.Helper()
-
-	if got == nil || !strings.Contains(got.Error(), want.Error()) {
-		t.Errorf(wantFault, got, want)
 	}
 }
 
@@ -238,4 +233,51 @@ func (fix fixture) otherCore() *session.Runner {
 	config.Store, config.Sender = fix.store, fix.sent
 
 	return session.New(config)
+}
+
+// Two cores take the same CALL, and the first one puts it in the outbox, behind
+// a CALL that waits for its answer. The second one cannot save the session. It
+// must leave the CALL and its change to the first: the caller gets the answer
+// from there.
+func TestWork_QueuedByOther(t *testing.T) {
+	t.Parallel()
+
+	for name, change := range map[string]func(fix fixture){
+		"taken": func(fixture) {},
+		"fault": func(fix fixture) { fix.store.allow(noSaves) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fix, posted, _ := lateFixture(t)
+			fix.callAsync(t.Context(), t, clearCall)
+			fix.work(t, <-posted)
+			fix.sent.want(t, clearCall)
+
+			fix.callAsync(t.Context(), t, keyCall)
+
+			body := <-posted
+			other := fix
+			other.runner = fix.otherCore()
+			fix.store.before = func() {
+				other.work(t, body)
+				change(fix)
+			}
+
+			fix.work(t, body)
+			fix.store.allow(allSaves)
+			fix.wantQueued(t)
+			fix.wantChanges(t, oneChange)
+		})
+	}
+}
+
+// work lets the core do the work of the queue.
+func (fix fixture) work(t *testing.T, body []byte) {
+	t.Helper()
+
+	err := fix.runner.Work(t.Context(), station, body)
+	if err != nil {
+		t.Fatalf("Work: %v", err)
+	}
 }

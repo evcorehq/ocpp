@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocpp/grpc21/internal/pbconv"
+	"github.com/evcorehq/ocpp/internal/pbjson"
 	port "github.com/evcorehq/ocpp21/decider"
 	"github.com/evcorehq/ocpp21j"
 	"github.com/evcorehq/ocpp21messages/authorize"
@@ -453,7 +454,7 @@ func decode[R ocpp21j.ResponsePayload](message proto.Message) (R, error) {
 		return none, errNoResponse
 	}
 
-	payload, err := pbconv.ToJSON(message)
+	payload, err := pbjson.ToJSON(message)
 	if err != nil {
 		return none, err
 	}

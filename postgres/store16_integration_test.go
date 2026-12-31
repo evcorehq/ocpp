@@ -456,6 +456,22 @@ func TestStore16_Triggered(t *testing.T) {
 	wantChargePoint(t, charge, identity, want)
 }
 
+// A trigger can go out before the first BootNotification.
+func TestStore16_TriggeredWithoutBoot(t *testing.T) {
+	t.Parallel()
+
+	charge := postgres.NewStore16(testdb.Pool(t), operator.DefaultID)
+
+	want := chargepoint.New(identity).Trigger(chargepoint.Instruction{
+		MessageId: askedID, Message: chargepoint.Message{
+			Action: ocpp16j.ActionHeartbeat, ConnectorId: nil,
+		},
+		Once: true, Accepted: false,
+	})
+	check(t, charge.SaveChargePoint(t.Context(), want))
+	wantChargePoint(t, charge, identity, want)
+}
+
 // The engine applies a message again when it could not save the session. The
 // transaction gets its meter values once.
 func TestStore16_MeterValuesTwice(t *testing.T) {
@@ -501,14 +517,19 @@ func TestStore16_MeterValuesTwice(t *testing.T) {
 func TestStore16_NulIdentity(t *testing.T) {
 	t.Parallel()
 
+	const refused = "CS\x001"
+
 	charge := postgres.NewStore16(testdb.Pool(t), operator.DefaultID)
 
-	_, err := charge.Transaction(
-		t.Context(), "CS\x001", integer(t, firstTransactionId),
+	_, err := charge.ChargePoint(t.Context(), refused)
+	wantError(t, err, store.ErrNotFound)
+
+	_, err = charge.Transaction(
+		t.Context(), refused, integer(t, firstTransactionId),
 	)
 	wantError(t, err, store.ErrNotFound)
 
-	found, err := charge.Transactions(t.Context(), "CS\x001", nil, all)
+	found, err := charge.Transactions(t.Context(), refused, nil, all)
 	if err != nil || found != nil {
 		t.Errorf("Transactions = %v, %v, want none", found, err)
 	}

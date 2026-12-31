@@ -28,9 +28,36 @@ with the section names of Conventional Changelog. The project follows
 - Helm chart: network policies let only the core and the gateway reach the
   queue, and only the core and ocpp-proxy reach the database. Set
   `networkPolicy: false` to turn them off.
+- `OCPP_STATION_CA_FILE` needs the new `OCPP_STATION_CRL_FILE`, with the
+  certificate revocation list of each CA. The gateway refuses a station
+  certificate that its CA revoked, or whose CA has no current list ("The CSMS
+  SHALL verify the validity of the certificate with the certificate authority
+  server", OCPP 2.0.1 and 2.1, A00.FR.705; OCPP 1.6, A00.FR.704).
+  `docs/certificates.md` shows how to make the lists.
+- Helm chart: the Secret in `gateway.stationCaSecret` needs the key `ca.crl` too.
 
 ### Bug Fixes
 
+- A station with security profile 3 may boot without a serialNumber, which is
+  an optional field. Only a serialNumber that differs from the certificate is
+  refused (B01.FR.11 and B01.FR.12).
+- A message of a station that was deleted, and then created again, no longer
+  goes to the new station.
+- After an outage of the database, the core waits until each gateway could send
+  a heartbeat. It ended the connections of a gateway that worked, when the
+  database hung or came back just before a check.
+- The traces hide the idToken of the type KeyCode, the PIN of a driver
+  (C04.FR.04).
+- A trigger that goes out before the first BootNotification of an OCPP 1.6
+  station is kept (section 4.2).
+- The new password of a command that a core could not send in time is no longer
+  valid.
+- When two cores take the same command, the slower one leaves it to the other.
+  It took the command out of the outbox of the other core, ended the change of
+  its password, and told the caller that the command failed.
+- A GetState for an OCPP 1.6 station, and each operation of the OperatorService,
+  answers `NOT_FOUND` for an id with the character U+0000. It answered
+  `INTERNAL`.
 - The traces no longer show the shared secret of a VPN (OCPP 2.1, `VPNKey`).
 - The text of an internal fault goes to the log and not to the client of an API.
   It could name the host of the database.
@@ -54,14 +81,12 @@ with the section names of Conventional Changelog. The project follows
   every digit of its fraction.
 - The answer to a repeated BootNotification or Heartbeat of OCPP 2.0.1 and 2.1
   has the current time (G02.FR.03).
-- A station with security profile 3 that reports no serialNumber is closed
-  (B01.FR.11 and B01.FR.12).
 - A 2.1 station can send many SEND messages while its CALL waits (OCPP-J 2.1,
   section 4.2.4). The gateway closed it after 16 frames.
 - A MeterValues.req that the queue delivers again is stored once in its
   transaction (OCPP 1.6).
-- After an outage of the database or of the queue, the core gives each gateway
-  time for a new heartbeat. It ended the stations of every gateway.
+- After an outage of the queue, the core gives each gateway time for a new
+  heartbeat. It ended the stations of every gateway.
 - With two cores, a queued command goes out when the one before it times out,
   also when the clocks of the cores differ.
 - A command does not go out when its caller left while it was being posted.
