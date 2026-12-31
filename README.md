@@ -296,8 +296,9 @@ curl -H "$auth" -X POST localhost:8080/v1/operators \
   the fallback answers of the spec.
 - **The certificate.** Each subdomain needs one of its own, because the spec
   refuses wildcards. It names the operator of the CSMS as its organizationName
-  (A00.FR.509), so one from Let's Encrypt does not work. Put it in the folder
-  `OCPP_TLS_CERT_DIR` of the gateway. You also make the DNS record.
+  (A00.FR.509), so one from Let's Encrypt does not work.
+  [Make it with a CA of your own](docs/certificates.md), and put it in the
+  folder `OCPP_TLS_CERT_DIR` of the gateway. You also make the DNS record.
 
 An operator has no limits yet, so a busy one can slow down the others. The link
 to the Decider has no TLS: keep it on a private network.

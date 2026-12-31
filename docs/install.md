@@ -76,8 +76,9 @@ ones:
 
 The certificate in `gateway.tlsSecret` needs the FQDN of the gateway as its
 commonName and an organizationName (A00.FR.509 and A00.FR.510). A
-domain-validated certificate, for example from Let's Encrypt, has none, and the
-gateway does not start with it.
+domain-validated certificate, for example from Let's Encrypt, has no
+organizationName, and the gateway does not start with it.
+[certificates.md](certificates.md) shows how to make one with a CA of your own.
 
 The PostgreSQL and the Valkey of the chart have one instance each and no backup.
 For production, use servers that you already operate. Each core opens at most 40
