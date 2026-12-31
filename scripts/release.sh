@@ -144,10 +144,17 @@ if gh release view "${tag}" >/dev/null 2>&1; then
   echo "GitHub release '${tag}' was created by the Release workflow" >&2
 else
   echo "publishing GitHub release '${tag}'..." >&2
-  gh release create "${tag}" \
+  if ! gh release create "${tag}" \
     --title "${tag}" \
     --notes-file "${tmp_notes}" \
-    --verify-tag
+    --verify-tag; then
+    # The workflow can create it after the check above.
+    if ! gh release view "${tag}" >/dev/null 2>&1; then
+      echo "cannot create GitHub release '${tag}'" >&2
+      exit 1
+    fi
+    echo "GitHub release '${tag}' was created by the Release workflow" >&2
+  fi
 fi
 
 echo "done: released ${tag}" >&2

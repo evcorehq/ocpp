@@ -66,4 +66,8 @@ jobs:
             exit 0
           fi
 
-          gh release create "${tag}" --title "${title}" --notes-file release-notes.md
+          if ! gh release create "${tag}" --title "${title}" --notes-file release-notes.md; then
+            # scripts/release.sh can create it after the check above.
+            gh release view "${tag}" >/dev/null
+            echo "Release '${tag}' was created by scripts/release.sh."
+          fi

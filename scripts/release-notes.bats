@@ -122,3 +122,38 @@ EOF
   [ "${status}" -eq 0 ]
   [[ "${output}" != *"[#5]"* ]]
 }
+
+@test "a link finds its definition when the case differs" {
+  cat > CHANGELOG.md <<'EOF'
+## [2.0.0] - 2026-03-01
+
+- See [Issue].
+
+[issue]: https://example.com/7
+EOF
+  run bash "${SCRIPT}" v2.0.0
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"[issue]: https://example.com/7"* ]]
+}
+
+@test "a definition at the end goes before an example in a code block" {
+  cat > CHANGELOG.md <<'EOF'
+## [2.0.0] - 2026-03-01
+
+- See [issue].
+
+## [1.0.0] - 2026-02-01
+
+```markdown
+[issue]: https://example.com/example
+```
+
+[issue]: https://example.com/7
+
+The end.
+EOF
+  run bash "${SCRIPT}" v2.0.0
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"[issue]: https://example.com/7"* ]]
+  [[ "${output}" != *"https://example.com/example"* ]]
+}
