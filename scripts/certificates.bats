@@ -9,7 +9,7 @@ bats_require_minimum_version 1.5.0
 commands() {
   awk -v marker="<!-- commands: $1 -->" '
     $0 == marker { found = 1; next }
-    found && /^```sh$/ { inside = 1; next }
+    found && /^```(sh|bash)$/ { inside = 1; next }
     inside && /^```$/ { exit }
     inside
   ' "${BATS_TEST_DIRNAME}/../docs/certificates.md"
