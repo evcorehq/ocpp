@@ -208,9 +208,11 @@ jobs:
           git worktree add --detach "${worktree}" "${base}" >/dev/null
 
           # apidiff loads packages from the current module, so write the
-          # old API to an export file from inside the old worktree.
+          # old API to an export file from inside the old worktree. Its module
+          # path differs when the change is a new major version, such as /v2.
           (cd "${worktree}" && GOWORK=off go mod download \
-            && GOWORK=off apidiff -m -w "${RUNNER_TEMP}/old.exp" "${MODULE}")
+            && old_module="$(GOWORK=off go list -m)" \
+            && GOWORK=off apidiff -m -w "${RUNNER_TEMP}/old.exp" "${old_module}")
           GOWORK=off go mod download
 
           GOWORK=off apidiff -m -incompatible "${RUNNER_TEMP}/old.exp" "${MODULE}" \

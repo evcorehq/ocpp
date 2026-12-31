@@ -16,7 +16,8 @@ setup() {
 
   # gh: "release view" succeeds when ${STATE}/release exists, or from the
   # call number in ${STATE}/view-ok-from on. "release create" is logged
-  # with the notes it was given. "api" prints the trees that Full tests
+  # with the notes it was given, and fails when ${STATE}/create-fails exists.
+  # "api" prints the trees that Full tests
   # passed for: those in ${STATE}/full-test-trees, or the tree of HEAD without
   # that file. It fails when ${STATE}/api-fails exists.
   cat > "${FAKEBIN}/gh" <<'EOF'
@@ -52,6 +53,9 @@ if [[ "$1 $2" == "release create" ]]; then
     fi
     shift
   done
+  if [[ -e "${STATE}/create-fails" ]]; then
+    exit 1
+  fi
 fi
 exit 0
 EOF
@@ -409,4 +413,21 @@ EOF
   [ "$(git -C "${ORIGIN}" cat-file -t v1.2.0)" = "tag" ]
   run grep -q '^gh release create' "${LOG}"
   [ "${status}" -ne 0 ]
+}
+
+@test "a release that the Release workflow creates in between counts as done" {
+  # Call 1 is the check at the start, call 2 the one before the creation.
+  echo 3 > "${STATE}/view-ok-from"
+  touch "${STATE}/create-fails"
+  release v1.2.0
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"was created by the Release workflow"* ]]
+  [[ "${output}" == *"done: released v1.2.0"* ]]
+}
+
+@test "a GitHub release that cannot be created fails the script" {
+  touch "${STATE}/create-fails"
+  release v1.2.0
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"cannot create GitHub release 'v1.2.0'"* ]]
 }

@@ -122,3 +122,18 @@ EOF
   [ "${status}" -eq 0 ]
   [[ "${output}" != *"[#5]"* ]]
 }
+
+@test "a link finds its definition when the case differs" {
+  cat > CHANGELOG.md <<'EOF'
+## [2.0.0] - 2026-03-01
+
+- See [Issue].
+
+[issue]: https://example.com/7
+[ISSUE]: https://example.com/8
+EOF
+  run bash "${SCRIPT}" v2.0.0
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"[issue]: https://example.com/7"* ]]
+  [[ "${output}" != *"https://example.com/8"* ]]
+}

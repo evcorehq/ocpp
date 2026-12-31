@@ -104,7 +104,7 @@ api-diff: ## List exported API changes compared with API_BASE (a git ref, defaul
 		git worktree remove --force reports/api-base; \
 		exit 0; \
 	fi; \
-	(cd reports/api-base && $(APIDIFF) -m -w ../api-base.export $(MODULE)); \
+	(cd reports/api-base && old_module=$$(GOWORK=off go list -m) && $(APIDIFF) -m -w ../api-base.export $$old_module); \
 	status=$$?; \
 	if [ $$status -eq 0 ]; then $(APIDIFF) -m reports/api-base.export $(MODULE); status=$$?; fi; \
 	git worktree remove --force reports/api-base; \
@@ -141,11 +141,10 @@ format: ## Format Go code to maintain consistent styling across the codebase.
 readmes: ## Write the README of each package inside the module from its Go comments and examples.
 	@$(PKGREADME) .
 
-pkgsite: ## Start a local pkgsite server to browse Go documentation interactively.
+pkgsite: ## Run a local pkgsite server to browse Go documentation, until Ctrl-C.
 	@echo "Stopping any running pkgsite processes..."
 	@pkill pkgsite || true
-	@echo "Launching pkgsite in the background..."
-	@nohup pkgsite -http=:8080 . > /dev/null 2>&1 &
-	@echo "pkgsite server started. Open http://localhost:8080/$(MODULE)"
+	@echo "Starting pkgsite. Open http://localhost:8080/$(MODULE)"
+	@pkgsite -http=:8080 .
 
 .PHONY: help build test check test-unit test-functional test-integration test-race test-coverage test-coverage-html test-example test-fuzz test-bench api-diff release-check lint lint-levels lint-readmes lint-md format readmes pkgsite

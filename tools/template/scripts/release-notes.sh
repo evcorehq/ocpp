@@ -26,10 +26,13 @@ fi
 
 awk -v section="$section" '
   # First pass: keep the reference definitions, such as "[#69]: https://...".
+  # Markdown ignores the case of a label and uses its first definition.
   NR == FNR {
     if (match($0, /^\[[^]]+\]: /)) {
-      label = substr($0, 1, RLENGTH - 2)
-      definition[label] = $0
+      label = tolower(substr($0, 1, RLENGTH - 2))
+      if (!(label in definition)) {
+        definition[label] = $0
+      }
     }
     next
   }
@@ -45,7 +48,7 @@ awk -v section="$section" '
     print
     line = $0
     while (match(line, /\[[^]]+\]/)) {
-      used[substr(line, RSTART, RLENGTH)] = 1
+      used[tolower(substr(line, RSTART, RLENGTH))] = 1
       line = substr(line, RSTART + RLENGTH)
     }
   }
