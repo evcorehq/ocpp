@@ -93,7 +93,7 @@ queue:
 
 # true: only the core and the gateway reach the queue, only the core and the
 # proxy reach the database, and nothing in the cluster reaches the admin port of
-# the proxy. The network of your cluster must support NetworkPolicy. For another
+# the proxy. With the proxy, only the proxy reaches the gateway. The network of your cluster must support NetworkPolicy. For another
 # client, such as a gateway that you run elsewhere, add a policy of your own:
 # Kubernetes adds the policies up.
 networkPolicy: true

@@ -88,9 +88,15 @@ set `max_connections` for that.
 
 Only the core and the gateway reach the Valkey of the chart, with a password.
 Only the core and ocpp-proxy reach its PostgreSQL, and no pod reaches the admin
-port of the proxy. This needs a cluster network that supports NetworkPolicy. A
-gateway that you run elsewhere, on the queue of the chart, needs a NetworkPolicy
-of your own.
+port of the proxy. With ocpp-proxy, only the proxy reaches the gateway, so no
+station goes around it. This needs a cluster network that supports
+NetworkPolicy. A gateway that you run elsewhere, on the queue of the chart,
+needs a NetworkPolicy of your own.
+
+From v0.10.0 to a later version, stop every core before the update, for example
+with `kubectl scale deployment <release>-core --replicas 0`. The update changes
+how the database stores the messages that the CSMS asked a pending station for. A
+core of v0.10.0 cannot read the new form, so it could not serve such a station.
 
 `helm uninstall` keeps the Secret `<release>-engine` and the volumes of the
 database and the queue, so a new install with the same name has the same API

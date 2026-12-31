@@ -39,6 +39,8 @@ type deciderLink struct {
 	open func() (*grpc.ClientConn, error)
 	// silent counts the calls on conn in a row that ended without an answer.
 	silent int
+	// closed says that the link ended. It then opens no new connection.
+	closed bool
 	mu     sync.Mutex
 }
 
@@ -111,9 +113,14 @@ func (l *deciderLink) NewStream(
 	return l.current().NewStream(ctx, description, method, options...)
 }
 
-// Close closes the connection.
+// Close closes the connection. A call that still runs opens no new one.
 func (l *deciderLink) Close() error {
-	return l.current().Close() //nolint:wrapcheck // the end of the link
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.closed = true
+
+	return l.conn.Close() //nolint:wrapcheck // the end of the link
 }
 
 func (l *deciderLink) current() *grpc.ClientConn {
@@ -130,7 +137,7 @@ func (l *deciderLink) note(conn *grpc.ClientConn, code codes.Code) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	if conn != l.conn || code == codes.Canceled {
+	if l.closed || conn != l.conn || code == codes.Canceled {
 		return
 	}
 

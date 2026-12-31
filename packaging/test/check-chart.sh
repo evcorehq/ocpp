@@ -2,7 +2,7 @@
 # Installs the Helm chart on the current cluster and checks it with a
 # simulated station: first the default install, then an upgrade that adds
 # ocpp-proxy and a second core, then an install after an uninstall. It also
-# checks who can reach the queue.
+# checks who can reach the queue and the gateway.
 #
 #   packaging/test/check-chart.sh [helm option...]
 #
@@ -92,6 +92,16 @@ check "$@" --set proxy.enabled=true,core.replicas=2
 # 40 for each of the two cores and for a third during an update, and 20 more.
 expect 140 kubectl exec "${release}-database-0" -- \
   psql -U ocpp -d ocpp -tAc "SHOW max_connections"
+
+echo "== Behind ocpp-proxy, other pods do not reach the gateway"
+# shellcheck disable=SC2016 # The shell of the pod reads the variable.
+expect "stations open, gateway closed" kubectl run stranger --rm --stdin \
+  --restart Never --image valkey/valkey:9 --command -- bash -c '
+    try() {
+      timeout 5 bash -c ": </dev/tcp/$0-$1/9000" 2>/dev/null &&
+        echo -n open || echo -n closed
+    }
+    echo "stations $(try stations), gateway $(try gateway)"' "${release}"
 
 echo "== Again, after an uninstall"
 helm uninstall "${release}" --wait

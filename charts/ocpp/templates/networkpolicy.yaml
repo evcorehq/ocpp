@@ -7,6 +7,11 @@
 ---
 {{- include "ocpp.ingress" (dict "root" . "part" "database" "port" "postgresql" "from" (list "core" "proxy")) }}
 {{- end }}
+{{- if and .Values.proxy.enabled .Values.gateway.enabled }}
+---
+# The stations connect to the proxy, so nothing else needs the gateway.
+{{- include "ocpp.ingress" (dict "root" . "part" "gateway" "port" "stations" "from" (list "proxy")) }}
+{{- end }}
 {{- if .Values.proxy.enabled }}
 ---
 # The admin port has no login. The checks of the node still reach it.

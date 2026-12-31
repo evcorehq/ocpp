@@ -233,3 +233,24 @@ func TestDeciderLink_reconnects(t *testing.T) {
 		t.Errorf("longest wait %v, want %v", got, maxReconnect)
 	}
 }
+
+// The calls that end after Close must not open a connection that nobody closes.
+func TestDeciderLink_closed(t *testing.T) {
+	t.Parallel()
+
+	link := linkTo(t, "127.0.0.1:1")
+	last := link.current()
+
+	err := link.Close()
+	if err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	for range maxSilent {
+		link.note(last, codes.DeadlineExceeded)
+	}
+
+	if link.current() != last {
+		t.Error("a closed link opened a new connection")
+	}
+}
