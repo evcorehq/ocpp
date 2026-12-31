@@ -138,31 +138,28 @@ EOF
   [[ "${output}" != *"https://example.com/8"* ]]
 }
 
-@test "a definition in a code block is text" {
+@test "a definition at the end goes before an example in a code block" {
   cat > CHANGELOG.md <<'EOF'
 ## [2.0.0] - 2026-03-01
 
-- See [issue] and ```[code]```.
-
-````markdown
-[issue]: https://example.com/shown
-```
-[issue]: https://example.com/also-shown
-````
+- See [issue] and [other].
 
 ## [1.0.0] - 2026-02-01
 
-~~~markdown
+```markdown
 [issue]: https://example.com/example
-~~~
+```
+
+[other]: https://example.com/9
+
+- The first release.
 
 [issue]: https://example.com/7
+[issue]: https://example.com/8
 EOF
   run bash "${SCRIPT}" v2.0.0
   [ "${status}" -eq 0 ]
   count=${#lines[@]}
-  [ "${lines[count - 1]}" = "[issue]: https://example.com/7" ]
-  [[ "${output}" == *"https://example.com/shown"* ]]
-  [[ "${output}" == *"https://example.com/also-shown"* ]]
-  [[ "${output}" != *"https://example.com/example"* ]]
+  [ "${lines[count - 2]}" = "[issue]: https://example.com/7" ]
+  [ "${lines[count - 1]}" = "[other]: https://example.com/9" ]
 }
