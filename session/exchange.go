@@ -34,6 +34,9 @@ type Exchange interface {
 // work only wakes the session, so that the next CALL goes out when the one
 // before it has timed out.
 type work struct {
+	// ConnectionID is the connection of the station when the caller asked for
+	// Frame. It is empty when the station had none.
+	ConnectionID string `json:"connectionId,omitempty"`
 	// Until is when the caller of Frame gives up. Later, nobody waits for it.
 	Until time.Time `json:"until"`
 	// Subprotocol gives the OCPP version of Frame.

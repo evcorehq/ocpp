@@ -23,10 +23,13 @@ setup_file() {
   cd "${BATS_FILE_TMPDIR}"
   commands ca > ca.sh
   commands gateway > gateway.sh
+  commands revocation > revocation.sh
   [ -s ca.sh ]
   [ -s gateway.sh ]
+  [ -s revocation.sh ]
   bash -euo pipefail ca.sh
   bash -euo pipefail gateway.sh
+  bash -euo pipefail revocation.sh
 }
 
 setup() {
@@ -64,5 +67,12 @@ setup() {
 @test "a root fits in InstallCertificate of OCPP 1.6 (5500 characters)" {
   for algorithm in ecdsa rsa; do
     [ "$(wc -c < "ca-${algorithm}.crt")" -le 5500 ]
+  done
+}
+
+@test "the revocation lists have version 2, which the gateway needs" {
+  for algorithm in ecdsa rsa; do
+    run -0 openssl crl -in "stations-${algorithm}.crl" -noout -text
+    [[ "${output}" == *"Version 2 "* ]]
   done
 }

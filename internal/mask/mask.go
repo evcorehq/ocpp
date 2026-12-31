@@ -241,13 +241,14 @@ func fields(object map[string]any, named bool) map[string]any {
 
 // hideKeyCode hides the idToken of an IdTokenType with the type KeyCode, the
 // PIN of a driver: "The Charging Station or CSMS SHALL NOT show the IdToken in
-// any logging" (OCPP 2.0.1 and 2.1 Part 2, C04.FR.04).
+// any logging" (OCPP 2.0.1 and 2.1 Part 2, C04.FR.04). In the APIs of OCPP
+// 2.0.1 the type is ID_TOKEN_ENUM_TYPE_KEY_CODE.
 func hideKeyCode(object map[string]any) {
 	const token = "idToken"
 
 	kind, isText := object["type"].(string)
 	if _, hasToken := object[token]; hasToken && isText &&
-		strings.EqualFold(kind, "KeyCode") {
+		strings.HasSuffix(plain(kind), "keycode") {
 		object[token] = Hidden
 	}
 }

@@ -231,7 +231,9 @@ with no certificate in them:
 for name in ecdsa rsa; do
     touch "index-$name.txt"
     printf '%s\n' "[ca]" "default_ca = own" "[own]" \
-        "database = index-$name.txt" "default_md = sha256" > "crl-$name.cnf"
+        "database = index-$name.txt" "default_md = sha256" \
+        "crl_extensions = ext" "[ext]" "authorityKeyIdentifier = keyid" \
+        > "crl-$name.cnf"
     openssl ca -gencrl -config "crl-$name.cnf" -crldays 30 \
         -cert "ca-$name.crt" -keyfile "ca-$name.key" \
         -passin env:CA_PASSPHRASE -out "stations-$name.crl"

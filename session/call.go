@@ -51,10 +51,16 @@ func (r *Runner) Call(
 	address, replies, stop := r.config.Exchange.Expect()
 	defer stop()
 
-	err := r.post(ctx, command.StationID, work{
-		Until:       r.config.Now().Add(r.config.Timeout),
-		Subprotocol: command.Subprotocol,
-		Caller:      address, Cancel: "", Frame: command.Call.Frame,
+	current, err := r.load(ctx, command.StationID)
+	if err != nil {
+		return engine.Message{}, err
+	}
+
+	err = r.post(ctx, command.StationID, work{
+		ConnectionID: current.ConnectionId,
+		Until:        r.config.Now().Add(r.config.Timeout),
+		Subprotocol:  command.Subprotocol,
+		Caller:       address, Cancel: "", Frame: command.Call.Frame,
 	})
 	if err != nil {
 		if ctx.Err() != nil {
@@ -155,7 +161,7 @@ func (r *Runner) takeBack(
 	defer stop()
 
 	return r.post(ctx, command.StationID, work{
-		Until: time.Time{}, Subprotocol: "", Caller: address,
+		ConnectionID: "", Until: time.Time{}, Subprotocol: "", Caller: address,
 		Cancel: command.Call.ID, Frame: nil,
 	})
 }
@@ -233,41 +239,55 @@ func (r *Runner) enqueue(
 	}
 
 	if r.config.Now().After(task.Until) {
-		return errors.Join(
+		return r.refuse(ctx, current, task, taken)(
 			fmt.Errorf(wrapStation, stationID, ErrNotSent),
-			r.discardStale(ctx, current, task, call.ID),
 		)
 	}
 
 	next, err := r.config.Engine().Send(ctx, r.expire(ctx, current), call)
 	if err != nil {
-		return errors.Join(
+		return r.refuse(ctx, current, task, taken)(
 			fmt.Errorf(wrapSession, err),
-			r.discardStale(ctx, current, task, call.ID),
 		)
 	}
 
 	return r.queue(ctx, next, call, taken)
 }
 
-// discardStale ends the change of a password of a CALL that no core will send.
-// An earlier try of the same work can have opened it, and left it open after an
-// ErrConflict.
+// refuse returns the function that gives reason to the caller of a CALL that
+// this core does not send, and ends the change of a password that it carries.
+// An earlier try of the same work can have opened it, and left it open after
+// an ErrConflict.
 //
-// It changes nothing when the station connected after the caller asked for the
-// CALL: a core can have sent it on the connection before.
-func (r *Runner) discardStale(
+// First it saves that the CALL was taken, so that no other core can still send
+// it. When another core took it before, the caller gets the answer from there.
+//
+// The change stays when the station has another connection than the one that
+// the caller saw: a core can have sent the CALL on that one.
+func (r *Runner) refuse(
 	ctx context.Context,
 	current ocppcore.Session,
 	task work,
-	messageID string,
-) error {
-	asked := task.Until.Add(-r.config.Timeout)
-	if !current.ConnectedAt.Before(asked) {
-		return nil
-	}
+	taken ocppcore.MessageKey,
+) func(reason error) error {
+	return func(reason error) error {
+		if current.ConnectionId != task.ConnectionID {
+			return reason
+		}
 
-	return r.discard(ctx, current.Identity, []string{messageID})
+		_, err := r.save(ctx, current, taken)
+		if errors.Is(err, ocppcore.ErrDuplicateMessageId) {
+			return nil
+		}
+
+		if err != nil {
+			return errors.Join(reason, err)
+		}
+
+		return errors.Join(
+			reason, r.discard(ctx, taken.Identity, []string{taken.MessageId}),
+		)
+	}
 }
 
 // queue saves current, with call in its outbox, and that call was taken.
@@ -424,8 +444,8 @@ func (r *Runner) wakeLater(ctx context.Context, current ocppcore.Session) {
 
 			// After an error, the next event of the station does the work.
 			_ = r.post(ctx, current.Identity, work{
-				Until: time.Time{}, Subprotocol: "", Caller: nobody,
-				Cancel: "", Frame: nil,
+				ConnectionID: "", Until: time.Time{}, Subprotocol: "",
+				Caller: nobody, Cancel: "", Frame: nil,
 			})
 		},
 	)

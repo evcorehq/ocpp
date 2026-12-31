@@ -1058,6 +1058,7 @@ func newShared(t *testing.T) (fixture, *session.Runner, *shared) {
 
 	link := &shared{Exchange: back, worker: worker.runner, posted: nil}
 	config.Engine = func() *engine.Engine { return worker.rules }
+	config.Store = worker.store
 	config.Exchange = link
 
 	return worker, session.New(config), link

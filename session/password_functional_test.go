@@ -16,6 +16,7 @@ const (
 	keyCall = `[2,"key-1","ChangeConfiguration",` +
 		`{"key":"AuthorizationKey",` +
 		`"value":"46454443424139383736353433323130"}]`
+	keyResult = `[3,"key-1",{"status":"Accepted"}]`
 	noChanges = 0
 	oneChange = 1
 )
@@ -171,7 +172,7 @@ func (fix fixture) expire(t *testing.T) {
 func (fix fixture) replace(t *testing.T) {
 	t.Helper()
 
-	err := fix.otherCore().Open(
+	err := fix.otherCore(nil).Open(
 		t.Context(), connection("conn-2", engine.OCPP16),
 	)
 	if err != nil {
@@ -200,7 +201,7 @@ func TestCall_PasswordSavedByOther(t *testing.T) {
 
 			fix.store.before = func() { test.change(fix, t) }
 
-			err := fix.runner.Work(t.Context(), station, <-posted)
+			err := fix.runner.Work(t.Context(), station, <-posted.bodies)
 			wantError(t, err, test.want)
 			fix.wantChanges(t, oneChange)
 			fix.sent.want(t)
@@ -227,8 +228,9 @@ func (fix fixture) take16(t *testing.T) {
 }
 
 // otherCore returns the Runner of another core with the same stores.
-func (fix fixture) otherCore() *session.Runner {
+func (fix fixture) otherCore(exchange session.Exchange) *session.Runner {
 	config := noConfig()
+	config.Exchange = exchange
 	config.Engine = func() *engine.Engine { return fix.rules }
 	config.Store, config.Sender = fix.store, fix.sent
 
@@ -251,14 +253,14 @@ func TestWork_QueuedByOther(t *testing.T) {
 
 			fix, posted, _ := lateFixture(t)
 			fix.callAsync(t.Context(), t, clearCall)
-			fix.work(t, <-posted)
+			fix.work(t, <-posted.bodies)
 			fix.sent.want(t, clearCall)
 
 			fix.callAsync(t.Context(), t, keyCall)
 
-			body := <-posted
+			body := <-posted.bodies
 			other := fix
-			other.runner = fix.otherCore()
+			other.runner = fix.otherCore(posted)
 			fix.store.before = func() {
 				other.work(t, body)
 				change(fix)
@@ -268,6 +270,13 @@ func TestWork_QueuedByOther(t *testing.T) {
 			fix.store.allow(allSaves)
 			fix.wantQueued(t)
 			fix.wantChanges(t, oneChange)
+			posted.wantReplies(t)
+
+			fix.frame(t, clearResult)
+			fix.sent.want(t, clearCall, keyCall)
+			fix.frame(t, keyResult)
+			posted.wantReplies(t, "frame", "frame")
+			fix.wantChanges(t, noChanges)
 		})
 	}
 }
