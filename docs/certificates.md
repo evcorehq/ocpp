@@ -4,7 +4,8 @@ In security profiles 2 and 3 the stations connect with `wss`, and the gateway
 needs a certificate. This page makes it with a CA of your own, puts the CA on
 the stations and moves them to profile 2.
 
-You need OpenSSL 3, `curl` and `jq`.
+You need Bash, OpenSSL 3, `curl` and `jq`. The commands use features that
+other shells do not have.
 
 ## What the spec asks for
 
@@ -69,7 +70,7 @@ your CSMS.
 
 <!-- commands: gateway -->
 
-```sh
+```bash
 openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc \
     -subj "/O=$CSMS_OWNER/CN=$CSMS_HOST" -keyout csms-ecdsa.key |
     openssl x509 -req -sha256 -days 365 -CAcreateserial \
