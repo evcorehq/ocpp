@@ -12,9 +12,9 @@ with the section names of Conventional Changelog. The project follows
 
 - The gateway needs an organizationName in its certificate (A00.FR.509). It does
   not start with a domain-validated certificate, for example from Let's Encrypt.
-  Use an organization-validated one, or one of your own CA. Check the ones in
-  `OCPP_TLS_CERT_DIR` too: the gateway warns, and serves the default certificate
-  for that host name.
+  Use an organization-validated one, or one of your own CA, as
+  `docs/certificates.md` shows. Check the ones in `OCPP_TLS_CERT_DIR` too:
+  the gateway warns, and serves the default certificate for that host name.
 - A command with a missing or wrong field, or for a message that the CSMS does
   not send, answers `INVALID_ARGUMENT` in every OCPP version. Nothing is sent.
 - A command whose answer has the results of another request answers `INTERNAL`
