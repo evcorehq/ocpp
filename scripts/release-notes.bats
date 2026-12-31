@@ -137,3 +137,32 @@ EOF
   [[ "${output}" == *"[issue]: https://example.com/7"* ]]
   [[ "${output}" != *"https://example.com/8"* ]]
 }
+
+@test "a definition in a code block is text" {
+  cat > CHANGELOG.md <<'EOF'
+## [2.0.0] - 2026-03-01
+
+- See [issue] and ```[code]```.
+
+````markdown
+[issue]: https://example.com/shown
+```
+[issue]: https://example.com/also-shown
+````
+
+## [1.0.0] - 2026-02-01
+
+~~~markdown
+[issue]: https://example.com/example
+~~~
+
+[issue]: https://example.com/7
+EOF
+  run bash "${SCRIPT}" v2.0.0
+  [ "${status}" -eq 0 ]
+  count=${#lines[@]}
+  [ "${lines[count - 1]}" = "[issue]: https://example.com/7" ]
+  [[ "${output}" == *"https://example.com/shown"* ]]
+  [[ "${output}" == *"https://example.com/also-shown"* ]]
+  [[ "${output}" != *"https://example.com/example"* ]]
+}
