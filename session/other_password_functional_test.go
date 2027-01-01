@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evcorehq/ocpp/session"
 	"github.com/evcorehq/ocpp16/memstore"
 	"github.com/evcorehq/ocppcore"
 	"github.com/evcorehq/ocppcore/engine"
@@ -48,7 +49,7 @@ func TestWork_EndOfOtherPasswordFails(t *testing.T) {
 	clock.move(answerTime + time.Second)
 	fix.failsOnce(t, posted, stations, errBroken)
 
-	posted.wantReplies(t, `"no_answer"`, notSent)
+	posted.wantReplies(t, "caller-1 no_answer", "caller-2 "+notSent)
 	fix.sent.want(t, clearCall, unlockCall)
 }
 
@@ -72,7 +73,7 @@ func TestWork_EndOfOtherPasswordFailsWhileWaiting(t *testing.T) {
 			clock.move(answerTime + time.Second)
 			fix.failsOnce(t, posted, stations, fault)
 
-			posted.wantReplies(t, `"frame"`, notSent)
+			posted.wantReplies(t, "caller-1 frame", "caller-3 "+notSent)
 			fix.frame(t, `[3,"clear-2",{"status":"Accepted"}]`)
 			fix.sent.want(t, clearCall, second, unlockCall)
 		})
@@ -89,9 +90,9 @@ func TestCall_EndOfOtherPasswordFails(t *testing.T) {
 	fix := newFixture(t, engine.OCPP16, config)
 	fix.useStations(stations)
 
-	fix.callAsync(t.Context(), t, clearCall)
+	first := fix.callAsync(t.Context(), t, clearCall)
 	fix.sent.want(t, clearCall)
-	fix.callAsync(t.Context(), t, keyCall)
+	password := fix.callAsync(t.Context(), t, keyCall)
 	fix.wantQueued(t)
 	clock.move(answerTime + time.Second)
 
@@ -100,6 +101,8 @@ func TestCall_EndOfOtherPasswordFails(t *testing.T) {
 	fix.sent.want(t, clearCall, unlockCall)
 	fix.frame(t, unlockResult)
 	wantAnswer(t, results, unlockResult)
+	wantError(t, (<-first).err, session.ErrNoAnswer)
+	wantError(t, (<-password).err, session.ErrNotSent)
 }
 
 // notSent is a part of the reply that says that a CALL did not go out.

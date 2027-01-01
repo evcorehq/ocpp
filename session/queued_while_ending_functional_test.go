@@ -3,7 +3,6 @@
 package session_test
 
 import (
-	"bytes"
 	"context"
 	"testing"
 )
@@ -55,16 +54,5 @@ func TestClosed_CallQueuedMeanwhile(t *testing.T) {
 	fix.sent.want(t, clearCall)
 	fix.wantChanges(t, noChanges)
 
-	var offline bool
-	for range len(posted.replies) {
-		offline = offline || containsOffline(<-posted.replies)
-	}
-
-	if !offline {
-		t.Error("the caller of the CALL in the outbox got no ErrOffline")
-	}
-}
-
-func containsOffline(body []byte) bool {
-	return bytes.Contains(body, []byte(`"offline"`))
+	posted.wantReplies(t, "caller-1 no_answer", `caller-2 "offline"`)
 }
