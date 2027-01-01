@@ -241,6 +241,26 @@ func (q *Queries) HoldSession(ctx context.Context, arg HoldSessionParams) (int64
 	return revision, err
 }
 
+const lockSession = `-- name: LockSession :exec
+SELECT revision
+FROM station_session
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+FOR UPDATE
+`
+
+type LockSessionParams struct {
+	OperatorID string
+	Identity   string
+}
+
+// LockSession waits until no transaction holds or changes the session, and
+// keeps them all waiting until this one ends.
+func (q *Queries) LockSession(ctx context.Context, arg LockSessionParams) error {
+	_, err := q.db.ExecContext(ctx, lockSession, arg.OperatorID, arg.Identity)
+	return err
+}
+
 const replaceSession = `-- name: ReplaceSession :one
 UPDATE station_session
 SET identity = $1,

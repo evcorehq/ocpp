@@ -237,6 +237,16 @@ func connection(connectionID, subprotocol string) session.Connection {
 	}
 }
 
+// open starts the session of the connection of the fixture.
+func (fix fixture) open(t *testing.T) {
+	t.Helper()
+
+	err := fix.runner.Open(t.Context(), fix.conn)
+	if err != nil {
+		t.Fatalf(openFailed, err)
+	}
+}
+
 func (fix fixture) take(t *testing.T, frame string) error {
 	t.Helper()
 
@@ -380,8 +390,8 @@ func TestFrame_RetriedCall(t *testing.T) {
 	fix.sent.want(t, bootAnswer, bootAnswer)
 }
 
-// A frame shows that its connection is open, also when the store lost the
-// session.
+// A frame without a session changes nothing: its connection can be over. It
+// counts after Open.
 func TestFrame_WithoutSession(t *testing.T) {
 	t.Parallel()
 
@@ -392,14 +402,24 @@ func TestFrame_WithoutSession(t *testing.T) {
 		t.Fatalf("Delete: %v", err)
 	}
 
+	const invalid = `[3,"clear-1"]`
+
+	wantError(t, fix.take(t, heartbeat), ocppcore.ErrNoSession)
+	wantError(t, fix.take(t, invalid), session.ErrHandled)
+	fix.sent.want(t)
+
+	_, err = fix.store.Load(t.Context(), station)
+	wantError(t, err, ocppcore.ErrNoSession)
+
+	fix.open(t)
 	fix.frame(t, heartbeat)
 	fix.sent.want(t, answered)
 }
 
-// The caller gives only frames of the open connection. So a frame ends the
-// session of another connection, that a late Open left: else no frame of the
-// station would ever be handled.
-func TestFrame_ReplacesSession(t *testing.T) {
+// A frame leaves the session of another connection alone: its own connection
+// can be the older one. Open ends that session, so the frames of the station
+// count also when a late Open left it.
+func TestFrame_OtherSession(t *testing.T) {
 	t.Parallel()
 
 	fix := newFixture16(t)
@@ -409,9 +429,13 @@ func TestFrame_ReplacesSession(t *testing.T) {
 	fix.sent.want(t, answered, clearCall)
 
 	fix.conn = connection(newerConn, engine.OCPP16)
+	wantError(t, fix.take(t, heartbeat), ocppcore.ErrNoSession)
+	fix.sent.want(t, answered, clearCall)
+
+	fix.open(t)
+	wantError(t, (<-results).err, session.ErrNoAnswer)
 	fix.frame(t, heartbeat)
 	fix.sent.want(t, answered, clearCall, answered)
-	wantError(t, (<-results).err, session.ErrNoAnswer)
 
 	// The message IDs of the replaced connection are gone.
 	seen, err := fix.store.Seen(t.Context(), ocppcore.MessageKey{
