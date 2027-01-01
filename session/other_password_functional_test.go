@@ -79,6 +79,29 @@ func TestWork_EndOfOtherPasswordFailsWhileWaiting(t *testing.T) {
 	}
 }
 
+// The same in a program with one instance, where Call does the work itself.
+func TestCall_EndOfOtherPasswordFails(t *testing.T) {
+	t.Parallel()
+
+	stations, clock := new(brokenStations), new(lateClock)
+	config := noConfig()
+	config.Now = clock.now
+	fix := newFixture(t, engine.OCPP16, config)
+	fix.useStations(stations)
+
+	fix.callAsync(t.Context(), t, clearCall)
+	fix.sent.want(t, clearCall)
+	fix.callAsync(t.Context(), t, keyCall)
+	fix.wantQueued(t)
+	clock.move(answerTime + time.Second)
+
+	stations.err = errBroken
+	results := fix.callAsync(t.Context(), t, unlockCall)
+	fix.sent.want(t, clearCall, unlockCall)
+	fix.frame(t, unlockResult)
+	wantAnswer(t, results, unlockResult)
+}
+
 // notSent is a part of the reply that says that a CALL did not go out.
 const notSent = `"not_sent"`
 
@@ -89,14 +112,19 @@ func brokenFixture(
 	t.Helper()
 
 	fix, posted, clock := lateFixture(t)
+	fix.useStations(stations)
+
+	return fix, posted, clock
+}
+
+// useStations makes the engine use stations, with the station of the fixture.
+func (fix fixture) useStations(stations *brokenStations) {
 	stations.Memory = fix.stations
 
 	//nolint:exhaustruct_v5 // The version of the test, no Decider.
 	*fix.rules = *engine.New(engine.Config{
 		Stations: stations, Store16: memstore.New(),
 	})
-
-	return fix, posted, clock
 }
 
 // queued does the work of the calls.

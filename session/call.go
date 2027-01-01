@@ -63,7 +63,11 @@ func (r *Runner) Call(
 		Subprotocol:  command.Subprotocol,
 		Caller:       address, Cancel: "", Frame: command.Call.Frame,
 	})
-	if err != nil {
+
+	// An Exchange that does the work at once gives its error too. This one is
+	// of another CALL: the one of command waits for its turn or went out.
+	_, queued := errors.AsType[changeOpenError](err)
+	if err != nil && !queued {
 		if ctx.Err() != nil {
 			err = errors.Join(fmt.Errorf(wrapSession, context.Cause(ctx)), err)
 		}
