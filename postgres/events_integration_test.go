@@ -4,6 +4,7 @@ package postgres_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -25,6 +26,7 @@ import (
 	shared "github.com/evcorehq/ocppapi/events"
 	pb "github.com/evcorehq/ocppapi/ocpp16/events"
 	"github.com/evcorehq/ocppcore/engine"
+	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/testkit/testdb"
 )
 
@@ -46,6 +48,14 @@ func record(t *testing.T, event domain.Event) domain.Record {
 	t.Helper()
 
 	return domain.Record{Event: event, ReceivedAt: received(t)}
+}
+
+// registerStation puts a station in the registry.
+func registerStation(t *testing.T, database *sql.DB, stationID string) {
+	t.Helper()
+
+	check(t, postgres.NewStations(database, operator.DefaultID).
+		Create(t.Context(), registry.New(stationID)))
 }
 
 func connected(t *testing.T) domain.Record {
@@ -84,6 +94,7 @@ func TestEventLog(t *testing.T) {
 	charge := postgres.NewStore16(database, operator.DefaultID)
 	log := postgres.NewEventLog(database, operator.DefaultID)
 
+	registerStation(t, database, identity)
 	eventsAfter(t, log, "", allEvents, noEvents)
 
 	// The queue can deliver a Connect twice.
@@ -368,6 +379,9 @@ func oldEvents() map[string]string {
 	}
 }
 
+// pointID is the station of the stored events.
+const pointID = "CP001"
+
 // One log has the events of every OCPP version, each in its own form. An event
 // of an older release stays valid.
 func TestEventLog_everyVersion(t *testing.T) {
@@ -401,7 +415,7 @@ func TestEventLog_everyVersion(t *testing.T) {
 		}
 		want[order[index]] = order[index]
 
-		if !maps.Equal(got, want) || event.GetStationId() != "CP001" ||
+		if !maps.Equal(got, want) || event.GetStationId() != pointID ||
 			event.GetReceivedAt().GetSeconds() != receivedSeconds {
 			t.Errorf("event %d = %v, want one of %s", index, event,
 				order[index])
@@ -417,11 +431,12 @@ func TestEventLog_storedForm(t *testing.T) {
 	database := testdb.Pool(t)
 	event := domain.Record{
 		Event: chargepoint.Connected{
-			Identity: "CP001", Subprotocol: engine.OCPP16,
+			Identity: pointID, Subprotocol: engine.OCPP16,
 		},
 		ReceivedAt: time.Unix(receivedSeconds, noNanos),
 	}
 
+	registerStation(t, database, pointID)
 	check(t, postgres.NewStore16(database, operator.DefaultID).
 		SaveConnectionEvent(t.Context(), connectionOne, event))
 

@@ -100,6 +100,18 @@ func newBench(
 	}
 }
 
+// open starts the session of the station.
+func (b bench) open(t *testing.T) bench {
+	t.Helper()
+
+	err := b.runner.Open(t.Context(), sessionOf(b.conn))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+
+	return b
+}
+
 func keepStores(*engine.Config) {}
 
 func (b bench) frame(t *testing.T, frame string, receivedAt time.Time) {
@@ -127,7 +139,9 @@ func TestVersionEngine_LogsRefusals(t *testing.T) {
 
 			record := newRecording()
 			logger := slog.New(slog.NewJSONHandler(record.logs, nil))
-			test := newBench(t, version, noRecord(), logger, keepStores)
+			test := newBench(
+				t, version, noRecord(), logger, keepStores,
+			).open(t)
 
 			test.frame(t, validHeartbeat, time.Now())
 			test.frame(t, refusedHeartbeat, time.Now())
@@ -183,7 +197,7 @@ func TestVersionEngine_LogsFault(t *testing.T) {
 		func(stores *engine.Config) {
 			stores.Store16 = closedStore16{Store: memstore16.New()}
 		},
-	)
+	).open(t)
 
 	test.frame(t, bootCall, time.Now())
 
@@ -264,7 +278,7 @@ func TestVersionEngine_Send(t *testing.T) {
 	kept := memstore21.New()
 	test := newBench(t, ocpp21, providers, record.logger(),
 		func(stores *engine.Config) { stores.Store21 = kept },
-	)
+	).open(t)
 
 	test.frame(t, fmt.Sprintf(streamSend, streamData21), now)
 	test.frame(t, strings.Replace(
@@ -281,7 +295,7 @@ func TestVersionEngine_Send(t *testing.T) {
 		func(stores *engine.Config) {
 			stores.Store21 = closedStore21{Store: kept}
 		},
-	)
+	).open(t)
 
 	err := closed.Frame(t.Context(), closed.conn, link.Frame{
 		Data:       []byte(fmt.Sprintf(streamSend, streamData21)),

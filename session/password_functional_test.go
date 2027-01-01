@@ -311,9 +311,10 @@ func TestCall_TooManyPasswords(t *testing.T) {
 	for index := range limit {
 		err := fix.stations.Update(t.Context(), station,
 			func(known registry.Station) registry.Station {
-				return known.ProposeKey(
-					strconv.Itoa(index), "", hash,
-				)
+				return known.ProposeKey(registry.Call{
+					MessageID: strconv.Itoa(index),
+					Action:    "ChangeConfiguration",
+				}, "", hash)
 			},
 		)
 		if err != nil {

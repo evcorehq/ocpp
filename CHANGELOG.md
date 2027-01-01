@@ -27,6 +27,10 @@ with the section names of Conventional Changelog. The project follows
   `link.Routes` must keep it, and has the new method `Settle`. A migration adds
   it to the table `station_connection`.
   ([#126](https://github.com/evcorehq/ocpp/issues/126))
+- `session.Runner.Frame` no longer starts a session. Without one of its
+  connection, a valid message changes nothing, and `Frame` returns
+  `ocppcore.ErrNoSession`. So call `Open` before the first `Frame`.
+  ([#151](https://github.com/evcorehq/ocpp/pull/151))
 - `link.Engine` has the new method `AllowsProfile`.
   ([#119](https://github.com/evcorehq/ocpp/pull/119))
 - The Command API refuses a new password with FailedPrecondition when the station
@@ -44,6 +48,35 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- A station of OCPP 2.1 that refuses a new password of a network profile can
+  still connect with the older one (A01.FR.04). Before, the core refused it with
+  HTTP 401 when a third password was in the same SetVariables.
+  ([#146](https://github.com/evcorehq/ocpp/pull/146))
+- An accepted password of a network profile no longer counts as one of the 4
+  that wait for an answer (OCPP 2.1). Before, four of them blocked every later
+  change of the password and the network profile.
+  ([#146](https://github.com/evcorehq/ocpp/pull/146))
+- A late answer to another CALL with the same message ID no longer ends the
+  change of a password or of a security profile.
+  ([#146](https://github.com/evcorehq/ocpp/pull/146))
+- A trigger ends when an accepted station answers it, also after a reboot into
+  Pending, and a trigger for one certificate does not allow a request for
+  another one (OCPP 2.0.1 and 2.1, B02.FR.09). OCPP 1.6 follows the same rule
+  for the connectors.
+  ([#146](https://github.com/evcorehq/ocpp/pull/146))
+- The Command API refuses a SignedUpdateFirmware without a certificate or a
+  signature (OCPP 1.6, L01.FR.09 and L01.FR.11), and a DER control that the spec
+  forbids (OCPP 2.1, R04.FR.12 and errata 2026-09, item 2.30).
+  ([#146](https://github.com/evcorehq/ocpp/pull/146))
+- The Command API names every rule that a refused request breaks, not only the
+  first one. ([#146](https://github.com/evcorehq/ocpp/pull/146))
+- A station that loses its connection while the queue is away for more than 30
+  seconds is offline once the queue is back. Before, GetStation could show it as
+  connected until it connected again.
+  ([ocppgateway#53](https://github.com/evcorehq/ocppgateway/pull/53))
+- No error at the start shows a part of the password of the queue or of the
+  database, also when a `/` or a `?` in it is not escaped.
+  ([#146](https://github.com/evcorehq/ocpp/pull/146))
 - A Decider that hangs delays the stations of other operators for 5 seconds at
   most. It could be 10 seconds (ADR 0017).
   ([#123](https://github.com/evcorehq/ocpp/pull/123))
@@ -66,6 +99,14 @@ with the section names of Conventional Changelog. The project follows
 - DeleteStation never deletes a station that the CSMS created again after the
   request timed out.
   ([#139](https://github.com/evcorehq/ocpp/issues/139))
+- A Decider that is slow or hangs delays the stations of other operators by about
+  1 second. Before, a slow one could delay them for 20 seconds, so that the gateway
+  refused them. A Decider that needs more than 1 second for an answer now loses
+  calls in a burst: those messages get the fallback of ADR 0017 (ADR 0048).
+  ([#123](https://github.com/evcorehq/ocpp/pull/123),
+  [#147](https://github.com/evcorehq/ocpp/pull/147))
+- A Decider that works no longer counts as one that hangs because other ones took
+  every place. ([#147](https://github.com/evcorehq/ocpp/pull/147))
 - A command never reaches the station after its caller gave up, also when the
   core that had the caller stopped.
   ([#118](https://github.com/evcorehq/ocpp/pull/118))
@@ -73,6 +114,15 @@ with the section names of Conventional Changelog. The project follows
   since. Before, its late save could make an accepted station pending again, or
   store data of a station that was deleted (ADR 0033).
   ([#118](https://github.com/evcorehq/ocpp/pull/118))
+- A core that hangs before it loads the session can no longer undo what another
+  one saved since, or bring back a station that was deleted (ADR 0043).
+  ([#151](https://github.com/evcorehq/ocpp/pull/151))
+- A station that is deleted while another core saves its data leaves nothing of
+  its identity behind: no transaction, event or message ID (ADR 0033).
+  ([#151](https://github.com/evcorehq/ocpp/pull/151))
+- Deleting a station with a long history no longer holds up the events of the
+  other stations.
+  ([#151](https://github.com/evcorehq/ocpp/pull/151))
 - The last connector status that arrives counts. Before, a station that set a fast
   clock back kept an old status until the clock caught up.
   ([#118](https://github.com/evcorehq/ocpp/pull/118))

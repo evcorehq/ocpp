@@ -205,16 +205,56 @@ func (s *Stations) Delete(ctx context.Context, identity string) error {
 			return unknownStation(identity)
 		}
 
-		err = queries.MoveStationData(ctx, gen.MoveStationDataParams{
-			OperatorID: queries.operatorID,
-			Identity:   identity, Pseudonym: pseudonym,
-		})
+		err = moveStationData(ctx, queries, identity, pseudonym)
 		if err != nil {
-			return fmt.Errorf("postgres: move station data: %w", err)
+			return err
 		}
 
 		return anonymize(ctx, queries, pseudonym)
 	})
+}
+
+// moveStationData removes what is live of a station, and gives its history the
+// pseudonym.
+func moveStationData(
+	ctx context.Context,
+	queries scopedQueries,
+	identity, pseudonym string,
+) error {
+	// A save in progress ends first. The next statement then sees its rows.
+	err := queries.LockSession(ctx, gen.LockSessionParams{
+		OperatorID: queries.operatorID, Identity: identity,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: lock session: %w", err)
+	}
+
+	err = queries.MoveStationData(ctx, gen.MoveStationDataParams{
+		OperatorID: queries.operatorID,
+		Identity:   identity, Pseudonym: pseudonym,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: move station data: %w", err)
+	}
+
+	return nil
+}
+
+// holdStation keeps the station from being deleted until the transaction ends.
+// It returns an error that wraps registry.ErrUnknownStation when it is gone.
+func holdStation(
+	ctx context.Context,
+	queries scopedQueries,
+	identity string,
+) error {
+	_, err := queries.HoldStation(ctx, gen.HoldStationParams{
+		OperatorID: queries.operatorID, Identity: identity,
+	})
+	if err != nil {
+		return stationError(identity, err)
+	}
+
+	return nil
 }
 
 // stationError returns the error of a query for one station.
@@ -245,11 +285,15 @@ type keyChange struct {
 	Slot       string `json:"slot,omitempty"`
 	ActiveSlot string `json:"activeSlot,omitempty"`
 	KeyHash    string `json:"keyHash"`
+	// Action is empty for a change that an older version stored.
+	Action string `json:"action,omitempty"`
 }
 
-// profileChange is the stored form of a registry.ProfileChange.
+// profileChange is the stored form of a registry.ProfileChange. Action is as in
+// a keyChange.
 type profileChange struct {
 	MessageID string `json:"messageId"`
+	Action    string `json:"action,omitempty"`
 	Slot      string `json:"slot,omitempty"`
 	Profile   int    `json:"profile"`
 }
@@ -267,14 +311,15 @@ func encodeStation(station registry.Station) (gen.GetStationRow, error) {
 		keys[index] = keyChange{
 			MessageID: change.MessageID, Slot: change.Slot,
 			ActiveSlot: change.ActiveSlot, KeyHash: encodeHash(change.Key),
+			Action: change.Action,
 		}
 	}
 
 	profiles := make([]profileChange, len(station.ProfileChanges))
 	for index, change := range station.ProfileChanges {
 		profiles[index] = profileChange{
-			MessageID: change.MessageID, Slot: change.Slot,
-			Profile: int(change.Profile),
+			MessageID: change.MessageID, Action: change.Action,
+			Slot: change.Slot, Profile: int(change.Profile),
 		}
 	}
 
@@ -399,6 +444,7 @@ func decodeKeyChanges(text json.RawMessage) ([]registry.KeyChange, error) {
 		changes[index] = registry.KeyChange{
 			MessageID: change.MessageID, Slot: change.Slot,
 			ActiveSlot: change.ActiveSlot, Key: hash,
+			Action: change.Action,
 		}
 	}
 
@@ -419,6 +465,7 @@ func decodeProfileChanges(
 	for index, change := range stored {
 		changes[index] = registry.ProfileChange{
 			MessageID: change.MessageID,
+			Action:    change.Action,
 			Slot:      change.Slot,
 			Profile:   ocppsecurity.Profile(change.Profile),
 		}

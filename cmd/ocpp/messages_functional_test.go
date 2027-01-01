@@ -464,7 +464,7 @@ func TestMessages_signedPIN(t *testing.T) {
 		providers.Payloads = true
 
 		newBench(t, version, providers, record.logger(), keepStores).
-			frame(t, authorize, time.Now())
+			open(t).frame(t, authorize, time.Now())
 
 		shown := spanTexts(record)
 		if !strings.Contains(shown, `"payload":{"idToken"`) ||

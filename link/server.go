@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppcore"
 	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/ocppgateway/traceparent"
 	"github.com/evcorehq/ocppqueue"
@@ -377,11 +378,35 @@ func (s *Server) frame(ctx context.Context, conn Conn, frame Frame) error {
 		return nil
 	}
 
-	// When the server does not know the connection, for example after a
-	// core restart with the in-memory store, the message describes it
-	// (docs/adr/0030 section 4). The engine opens it before the route
-	// is stored, so a failed Open stores nothing and the queue delivers
-	// the Frame again.
+	err := s.deliver(ctx, conn, frame, s.Engines[conn.Subprotocol].Frame)
+	if errors.Is(err, ocppcore.ErrNoSession) {
+		// This core hung while another one ended the connection, or the engine
+		// lost the session of an open connection. The route tells.
+		err = s.deliver(ctx, conn, frame, s.openAndFrame)
+	}
+
+	if errors.Is(err, ErrRefused) {
+		return s.shut(
+			ctx, conn, Closure{Code: closePolicy, Reason: reasonRefused},
+		)
+	}
+
+	return err
+}
+
+// deliver gives a frame of conn to handle, if conn is the open connection of
+// its station.
+//
+// When the server does not know the connection, for example after a core
+// restart with the in-memory store, the message describes it (docs/adr/0030
+// section 4). The engine opens it before the route is stored, so a failed Open
+// stores nothing and the queue delivers the Frame again.
+func (s *Server) deliver(
+	ctx context.Context,
+	conn Conn,
+	frame Frame,
+	handle func(context.Context, Conn, Frame) error,
+) error {
 	taken, err := s.takeOver(ctx, conn, false, s.open)
 	if err != nil {
 		return err
@@ -398,18 +423,27 @@ func (s *Server) frame(ctx context.Context, conn Conn, frame Frame) error {
 	default:
 	}
 
-	err = s.Engines[conn.Subprotocol].Frame(ctx, conn, frame)
-	if errors.Is(err, ErrRefused) {
-		return s.shut(
-			ctx, conn, Closure{Code: closePolicy, Reason: reasonRefused},
-		)
-	}
-
+	err = handle(ctx, conn, frame)
 	if err != nil {
 		return fmt.Errorf("link: frame %s: %w", conn.Subprotocol, err)
 	}
 
 	return nil
+}
+
+// openAndFrame starts the session of conn in its engine, and gives it frame.
+func (s *Server) openAndFrame(
+	ctx context.Context,
+	conn Conn,
+	frame Frame,
+) error {
+	err := s.open(ctx, conn)
+	if err != nil {
+		return err
+	}
+
+	//nolint:wrapcheck // deliver wraps it.
+	return s.Engines[conn.Subprotocol].Frame(ctx, conn, frame)
 }
 
 // closeCode returns the close code of a Closed message. A number that is no

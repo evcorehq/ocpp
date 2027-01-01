@@ -173,9 +173,12 @@ func (r *Runner) Closed(ctx context.Context, conn Connection) error {
 // receivedAt: it applies the rules of [engine.Engine.Receive], saves the
 // session, and then sends the frames that may go on the wire, in order.
 //
-// The frame shows that conn is the open connection of its station, so it starts
-// a session when the store has none, or one of another connection. The caller
-// must not give Frame a late frame of a connection that a newer one replaced.
+// Frame needs the session that [Runner.Open] started for conn. Without it,
+// Frame changes nothing and returns an error that wraps
+// [ocppcore.ErrNoSession]. The connection is then over in most cases: it
+// closed, a newer one replaced it or the station was removed while this
+// instance hung. A caller that knows that conn is still open calls Open, and
+// then Frame again.
 //
 // A CALL or SEND that was taken before on the same connection is applied once.
 // In OCPP 1.6 it is a repeat of an at-least-once delivery, and Frame sends the
@@ -188,6 +191,8 @@ func (r *Runner) Closed(ctx context.Context, conn Connection) error {
 // caller gets [ErrInvalidAnswer].
 //
 // Frame ignores a frame with an unknown message type (OCPP-J section 4.1.3).
+// For such a frame, and for one that is no valid message, the result is never
+// ErrNoSession.
 //
 // An error that wraps [ErrHandled] tells of a fault in a frame that needs no
 // more work. After any other error, handle the same frame again.
@@ -223,7 +228,7 @@ func (r *Runner) Frame(
 		return err
 	}
 
-	current, err := r.session(ctx, conn)
+	current, err := r.opened(ctx, conn)
 	if err != nil {
 		return err
 	}
@@ -261,7 +266,12 @@ func (r *Runner) endInvalid(
 		return nil
 	}
 
-	current, err := r.session(ctx, conn)
+	current, err := r.opened(ctx, conn)
+	if errors.Is(err, ocppcore.ErrNoSession) {
+		// No CALL waits for the answer.
+		return nil
+	}
+
 	if err != nil {
 		return err
 	}
@@ -422,9 +432,29 @@ func (r *Runner) seen(
 // notSaved is the revision of a session that the store does not have.
 const notSaved = 0
 
-// session returns the session of conn. When the store has none, for example
-// after a restart with the in-memory store, it returns a new one that is not
-// saved. One of another connection ends first: conn has replaced it.
+// opened returns the session that Open started for conn.
+func (r *Runner) opened(
+	ctx context.Context,
+	conn Connection,
+) (ocppcore.Session, error) {
+	current, err := r.config.Store.Load(ctx, conn.StationID)
+	if err != nil {
+		return ocppcore.Session{}, fmt.Errorf(wrapLoad, err)
+	}
+
+	if current.ConnectionId != conn.ConnectionID {
+		return ocppcore.Session{}, fmt.Errorf(
+			"session: %s on %s: %w",
+			conn.StationID, conn.ConnectionID, ocppcore.ErrNoSession,
+		)
+	}
+
+	return current, nil
+}
+
+// session returns the session of conn. When the store has none, it returns a
+// new one that is not saved. One of another connection ends first: conn has
+// replaced it.
 func (r *Runner) session(
 	ctx context.Context,
 	conn Connection,
