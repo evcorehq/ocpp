@@ -297,9 +297,10 @@ func (fix fixture) redial(
 func newConnID() string {
 	const low = 1 << 16
 
-	now := time.Now().UnixMilli()
+	nowMilli := time.Now().UnixMilli()
 
-	return fmt.Sprintf("%08x-%04x-7000-8000-000000000001", now/low, now%low)
+	return fmt.Sprintf("%08x-%04x-7000-8000-000000000001",
+		nowMilli/low, nowMilli%low)
 }
 
 // ask publishes the Connect of a connection.

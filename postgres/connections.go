@@ -146,6 +146,21 @@ func (c *Connections) Open(ctx context.Context, conn link.Conn) error {
 	return nil
 }
 
+// Settle implements [link.Routes].
+func (c *Connections) Settle(ctx context.Context, conn link.Conn) error {
+	err := c.queries().SettleConnection(ctx, gen.SettleConnectionParams{
+		OperatorID:   c.operatorID,
+		Identity:     conn.StationID,
+		ConnectionID: conn.ConnectionID,
+		GatewayID:    conn.GatewayID,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: settle connection: %w", err)
+	}
+
+	return nil
+}
+
 // Close implements [link.Routes].
 func (c *Connections) Close(
 	ctx context.Context,

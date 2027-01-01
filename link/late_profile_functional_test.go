@@ -3,6 +3,7 @@
 package link
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -123,6 +124,45 @@ func TestHandle_profileAgeOfConnect(t *testing.T) {
 			fix := newFixture(t)
 			lateConnect(t, fix, test.age)
 			wantProfile(t, fix, test.profile, test.changes)
+		})
+	}
+}
+
+// The core takes a Connect in time, and then fails, for example because the
+// database or the queue goes away. The gateway refuses the upgrade, so the
+// station did not connect and can go back to its old profile (A05.FR.08).
+func TestHandle_profileChangeOfFailedConnect(t *testing.T) {
+	t.Parallel()
+
+	for name, breakPart := range map[string]func(fixture, error){
+		"session": func(fix fixture, err error) { fix.engine.err = err },
+		"answer":  func(fix fixture, err error) { fix.queue.publishErr = err },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fix := newFixture(t)
+			added, header := profileStation(t)
+			fix.add(t, added)
+
+			msg := connectMsg(secured, firstConn, gatewayA, ocpp16)
+			msg.GetConnect().Authorization = header
+
+			breakPart(fix, errBroken)
+
+			err := fix.server.Handle(t.Context(), msg)
+			if !errors.Is(err, errBroken) {
+				t.Fatalf(wantBroken, err)
+			}
+
+			breakPart(fix, nil)
+
+			fix.server.Now = func() time.Time {
+				return time.UnixMilli(madeAt).Add(gatewayWait)
+			}
+			fix.handle(t, msg)
+			wantAccepted(t, fix.next(t, gatewayA), ocpp16)
+			wantProfile(t, fix, ocppsecurity.ProfileNone, oneChange)
 		})
 	}
 }

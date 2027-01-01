@@ -299,7 +299,12 @@ func (s *Server) accept(ctx context.Context, conn Conn) error {
 		return err
 	}
 
-	return s.publish(ctx, conn, accepted(conn.Subprotocol))
+	err = s.publish(ctx, conn, accepted(conn.Subprotocol))
+	if err != nil {
+		return err
+	}
+
+	return s.settleAccepted(ctx, conn)
 }
 
 // connectLimit is the age from which a Connect has no upgrade behind it: the
@@ -503,8 +508,8 @@ func (s *Server) takeOver(
 // The newest connection is the one whose Connect came last in queue
 // order (docs/adr/0030 section 4, docs/adr/0013). So a Connect always
 // takes over, while a Frame takes over only when the server has no record of
-// the station at all. The first Frame of the open connection settles its
-// security profile.
+// the station at all. A Frame of the open connection settles the security
+// profile that waits.
 func (s *Server) makeRoom(
 	ctx context.Context,
 	conn Conn,
@@ -692,7 +697,7 @@ func (s *Server) admitted(
 		return station, noProfile, errProfile
 	}
 
-	admitted, pending := s.holdProfile(conn, station, admitted)
+	admitted, pending := holdProfile(station, admitted)
 
 	return connectedWith(admitted, conn.Subprotocol), pending, nil
 }

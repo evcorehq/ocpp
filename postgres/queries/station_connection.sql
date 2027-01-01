@@ -68,6 +68,16 @@ SET identity = excluded.identity,
     pending_profile = excluded.pending_profile,
     open = true;
 
+-- SettleConnection takes the pending profile of an open connection away.
+-- name: SettleConnection :exec
+UPDATE station_connection
+SET pending_profile = 0
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
+    AND connection_id = sqlc.arg(connection_id)
+    AND gateway_id = sqlc.arg(gateway_id)
+    AND open;
+
 -- name: CloseConnection :execrows
 UPDATE station_connection
 SET open = false

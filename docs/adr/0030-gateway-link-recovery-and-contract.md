@@ -163,13 +163,15 @@ lives in the session store: PostgreSQL in the engine
   socket. When the station has another open connection, the core drops such a
   Connect and logs a warning, because the clock of the gateway can be wrong too.
   Without one, it handles it as any other.
-- **A Connect of 10 seconds or older settles no security profile.** Its gateway
-  has probably refused it with 503, and the station then goes back to its old
-  profile (Security Whitepaper, A05.FR.08). The core stores the new profile with
-  the connection. The first frame on it proves that the station is connected,
-  and from then on the core refuses the old profile (A05.FR.09). The same holds
-  for a Connect without a subprotocol that the core serves: its socket closes at
-  once, so the profile never changes.
+- **A new security profile counts once the station has the connection.** Until
+  then the station can go back to its old profile (Security Whitepaper,
+  A05.FR.08). So the core first stores the new profile with the connection. It
+  settles the profile as the last step of the Connect, after its answer is on the
+  queue. From then on the core refuses the old profile (A05.FR.09). A Connect
+  that fails halfway settles nothing. Neither does one of 10 seconds or older,
+  because its gateway has probably refused it with 503: there, the first frame
+  settles the profile. A Connect without a subprotocol that the core serves never
+  does, because its socket closes at once.
 - **A refused Connect leaves no open connection.** The gateway sends no Closed
   after a refusal. So the core ends the connection when an earlier delivery of
   the same Connect opened it.

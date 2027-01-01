@@ -262,3 +262,31 @@ func (q *Queries) OpenConnection(ctx context.Context, arg OpenConnectionParams) 
 	)
 	return err
 }
+
+const settleConnection = `-- name: SettleConnection :exec
+UPDATE station_connection
+SET pending_profile = 0
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND connection_id = $3
+    AND gateway_id = $4
+    AND open
+`
+
+type SettleConnectionParams struct {
+	OperatorID   string
+	Identity     string
+	ConnectionID string
+	GatewayID    string
+}
+
+// SettleConnection takes the pending profile of an open connection away.
+func (q *Queries) SettleConnection(ctx context.Context, arg SettleConnectionParams) error {
+	_, err := q.db.ExecContext(ctx, settleConnection,
+		arg.OperatorID,
+		arg.Identity,
+		arg.ConnectionID,
+		arg.GatewayID,
+	)
+	return err
+}

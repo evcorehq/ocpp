@@ -24,8 +24,8 @@ with the section names of Conventional Changelog. The project follows
   1.6 does not change (ADR 0047).
   ([#119](https://github.com/evcorehq/ocpp/pull/119))
 - `link.Conn` has the new field `PendingProfile`. A store that implements
-  `link.Routes` must keep it. A migration adds it to the table
-  `station_connection`.
+  `link.Routes` must keep it, and has the new method `Settle`. A migration adds
+  it to the table `station_connection`.
   ([#126](https://github.com/evcorehq/ocpp/issues/126))
 - `link.Engine` has the new method `AllowsProfile`.
   ([#119](https://github.com/evcorehq/ocpp/pull/119))
@@ -56,8 +56,8 @@ with the section names of Conventional Changelog. The project follows
   ([#118](https://github.com/evcorehq/ocpp/pull/118))
 - A station that changes its security profile while no core runs can go back to
   its old profile (A05.FR.08). The core took the late Connect as a successful
-  connection and refused the old profile. The same happened after a Connect
-  without a subprotocol that the core serves.
+  connection and refused the old profile. The same happened after a Connect that
+  failed halfway, and after one without a subprotocol that the core serves.
   ([#126](https://github.com/evcorehq/ocpp/issues/126),
   [#127](https://github.com/evcorehq/ocpp/issues/127))
 - A station that the core refuses is offline. Before, it could stay online when
