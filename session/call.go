@@ -63,7 +63,11 @@ func (r *Runner) Call(
 		Subprotocol:  command.Subprotocol,
 		Caller:       address, Cancel: "", Frame: command.Call.Frame,
 	})
-	if err != nil {
+
+	// An Exchange that does the work at once gives its error too. This one is
+	// of another CALL: the one of command waits for its turn or went out.
+	_, queued := errors.AsType[changeOpenError](err)
+	if err != nil && !queued {
 		if ctx.Err() != nil {
 			err = errors.Join(fmt.Errorf(wrapSession, context.Cause(ctx)), err)
 		}
@@ -202,6 +206,11 @@ func (r *Runner) Work(
 		return err
 	}
 
+	if _, queued := errors.AsType[changeOpenError](err); queued {
+		// The caller waits for the answer.
+		return err
+	}
+
 	return r.reply(ctx, task.Caller, failed(err))
 }
 
@@ -299,15 +308,19 @@ func (r *Runner) queue(
 		return r.notSaved(ctx, err, current, taken)
 	}
 
-	// An error of only the answers leaves the CALL as it must be: it is saved,
-	// and keeps its turn or went out.
+	// The CALL is as it must be: it is saved, and keeps its turn or went out.
+	// Another CALL left its change open, so the error goes on, but not to the
+	// caller.
+	if _, queued := errors.AsType[changeOpenError](err); queued {
+		return err
+	}
+
+	// An error of only the answers concerns no CALL.
 	_, queued := errors.AsType[answersKeptError](err)
 	if err != nil && !queued {
 		// The caller gets the error, so the CALL must not go out later.
 		return errors.Join(err, r.unqueue(ctx, current.Identity, call.ID))
 	}
-
-	r.wakeLater(ctx, current)
 
 	return nil
 }
@@ -420,41 +433,57 @@ func (r *Runner) wake(
 		return nil
 	}
 
-	if err != nil {
-		return err
-	}
-
-	// The timer ran on another instance, whose clock can be ahead. Then the
-	// CALL in flight has not timed out here yet.
-	r.wakeLater(ctx, current)
-
-	return nil
+	return err
 }
 
 // wakeLater wakes the session when the CALL in flight times out, if another
-// CALL waits behind it. A timer of an instance that stops is lost: then the
-// CALL waits for the next message of the station or the next command.
+// CALL waits behind it. One timer for each station is enough: a later CALL has
+// a later deadline, and each wake saves the session, which starts the next
+// timer. A timer of an instance that stops is lost. The next instance that
+// saves the session, for a message of the station or a command, starts its own.
 func (r *Runner) wakeLater(ctx context.Context, current ocppcore.Session) {
 	if current.ToStation.IsZero() ||
 		!slices.ContainsFunc(current.Outbox, isCall) {
 		return
 	}
 
-	time.AfterFunc(
+	r.wakeIn(
+		ctx, current.Identity,
 		current.ToStation.Deadline.Sub(r.config.Now()),
-		func() {
-			ctx, stop := context.WithTimeout(
-				context.WithoutCancel(ctx), cancelTimeout,
-			)
-			defer stop()
-
-			// After an error, the next event of the station does the work.
-			_ = r.post(ctx, current.Identity, work{
-				ConnectionID: "", Until: time.Time{}, Subprotocol: "",
-				Caller: nobody, Cancel: "", Frame: nil,
-			})
-		},
 	)
+}
+
+// wakeIn wakes the session of the station after the wait, unless the station
+// has a timer already. After a fault of the queue or the database it tries
+// again, because nothing else may send the CALL that waits.
+func (r *Runner) wakeIn(
+	ctx context.Context,
+	stationID string,
+	wait time.Duration,
+) {
+	station := key(stationID)
+
+	_, armed := r.waking.LoadOrStore(station, struct{}{})
+	if armed {
+		return
+	}
+
+	time.AfterFunc(wait, func() {
+		r.waking.Delete(station)
+
+		waking, stop := context.WithTimeout(
+			context.WithoutCancel(ctx), cancelTimeout,
+		)
+		defer stop()
+
+		err := r.post(waking, stationID, work{
+			ConnectionID: "", Until: time.Time{}, Subprotocol: "",
+			Caller: nobody, Cancel: "", Frame: nil,
+		})
+		if err != nil && !errors.Is(err, ErrOffline) {
+			r.wakeIn(ctx, stationID, wakeRetry)
+		}
+	})
 }
 
 // load returns the session of the station, or ErrOffline.

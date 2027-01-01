@@ -27,6 +27,7 @@ import (
 	"github.com/evcorehq/ocppcore"
 	"github.com/evcorehq/ocppcore/engine"
 	"github.com/evcorehq/ocppcore/registry"
+	"github.com/evcorehq/ocppsecurity"
 )
 
 // The frames of the tests of versionEngine.
@@ -94,6 +95,7 @@ func newBench(
 		conn: link.Conn{
 			StationID: stationID, ConnectionID: connID, GatewayID: gatewayID,
 			BootID: nodeBoot, Subprotocol: version,
+			PendingProfile: ocppsecurity.ProfileNone,
 		},
 	}
 }

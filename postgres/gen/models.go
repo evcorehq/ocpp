@@ -77,14 +77,15 @@ type Station struct {
 }
 
 type StationConnection struct {
-	IdentityKey  string
-	Identity     string
-	ConnectionID string
-	GatewayID    string
-	Subprotocol  string
-	Open         bool
-	OperatorID   string
-	BootID       string
+	IdentityKey    string
+	Identity       string
+	ConnectionID   string
+	GatewayID      string
+	Subprotocol    string
+	Open           bool
+	OperatorID     string
+	BootID         string
+	PendingProfile int32
 }
 
 type StationMessageID struct {

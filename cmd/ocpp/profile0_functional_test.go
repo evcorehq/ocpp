@@ -68,5 +68,6 @@ func (r profileRequest) allowed(t *testing.T) bool {
 	return engines[r.subprotocol].AllowsProfile(t.Context(), link.Conn{
 		StationID: stationID, ConnectionID: connID, GatewayID: gatewayID,
 		BootID: nodeBoot, Subprotocol: r.subprotocol,
+		PendingProfile: ocppsecurity.ProfileNone,
 	}, r.profile)
 }

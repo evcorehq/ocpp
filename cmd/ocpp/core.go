@@ -110,6 +110,8 @@ func newCore(config coreConfig) *core {
 	replies := link.NewReplies(config.Queue)
 	operators := &operatorCores{
 		cores:   map[string]*operatorCore{},
+		changed: map[string]uint64{},
+		changes: noChange,
 		replies: replies,
 		endings: endings{
 			streams: streams.Done(), commands: waiting.Done(),
@@ -164,14 +166,9 @@ func (c *core) setDefault(
 // services returns every service of the APIs: those of the default operator,
 // which has them all, and the gRPC health service.
 func (c *core) services(ctx context.Context) (*apiserver.Services, error) {
-	found, err := c.operators.config.Operators.Operator(
-		ctx, operator.DefaultID,
-	)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the store names its faults.
-	}
-
-	composed, err := c.operators.core(found)
+	composed, err := c.operators.find(func() (operator.Operator, error) {
+		return c.operators.config.Operators.Operator(ctx, operator.DefaultID)
+	})
 	if err != nil {
 		return nil, err
 	}

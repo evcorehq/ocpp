@@ -23,6 +23,10 @@ with the section names of Conventional Changelog. The project follows
   profile 1, 2 or 3, or set `OCPP_ALLOW_SECURITY_PROFILE_0=true` in a lab. OCPP
   1.6 does not change (ADR 0047).
   ([#119](https://github.com/evcorehq/ocpp/pull/119))
+- `link.Conn` has the new field `PendingProfile`. A store that implements
+  `link.Routes` must keep it, and has the new method `Settle`. A migration adds
+  it to the table `station_connection`.
+  ([#126](https://github.com/evcorehq/ocpp/issues/126))
 - `session.Runner.Frame` no longer starts a session. Without one of its
   connection, a valid message changes nothing, and `Frame` returns
   `ocppcore.ErrNoSession`. So call `Open` before the first `Frame`.
@@ -44,6 +48,17 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- After `SetOperatorDecider`, a request that began before can no longer connect
+  the old Decider again. After `DeleteOperator`, it can no longer bring the
+  operator back in memory.
+  ([#152](https://github.com/evcorehq/ocpp/pull/152))
+- A gRPC call without a valid token is refused at once, also when its message
+  never comes. Before, it stayed open.
+  ([#152](https://github.com/evcorehq/ocpp/pull/152))
+- A URL of the REST API that is not UTF-8 gets 400, not 500.
+  ([#152](https://github.com/evcorehq/ocpp/pull/152))
+- The install check `scripts/station` shows why the engine refused the Reset, and
+  ends at once. ([#152](https://github.com/evcorehq/ocpp/pull/152))
 - A station of OCPP 2.1 that refuses a new password of a network profile can
   still connect with the older one (A01.FR.04). Before, the core refused it with
   HTTP 401 when a third password was in the same SetVariables.
@@ -94,6 +109,18 @@ with the section names of Conventional Changelog. The project follows
 - A station that stored a new password, but whose answer got lost, can always
   connect with it (A01.FR.03). Before, 4 later changes locked it out.
   ([#118](https://github.com/evcorehq/ocpp/pull/118))
+- A station that changes its security profile while no core runs can go back to
+  its old profile (A05.FR.08). The core took the late Connect as a successful
+  connection and refused the old profile. The same happened after a Connect that
+  failed halfway, and after one without a subprotocol that the core serves.
+  ([#126](https://github.com/evcorehq/ocpp/issues/126),
+  [#127](https://github.com/evcorehq/ocpp/issues/127))
+- A station that the core refuses is offline. Before, it could stay online when
+  its first Connect failed halfway and the second one was refused.
+  ([#138](https://github.com/evcorehq/ocpp/issues/138))
+- DeleteStation never deletes a station that the CSMS created again after the
+  request timed out.
+  ([#139](https://github.com/evcorehq/ocpp/issues/139))
 - A Decider that is slow or hangs delays the stations of other operators by about
   1 second. Before, a slow one could delay them for 20 seconds, so that the gateway
   refused them. A Decider that needs more than 1 second for an answer now loses
@@ -121,6 +148,16 @@ with the section names of Conventional Changelog. The project follows
 - The last connector status that arrives counts. Before, a station that set a fast
   clock back kept an old status until the clock caught up.
   ([#118](https://github.com/evcorehq/ocpp/pull/118))
+- A station that answers no command no longer causes more and more work in the
+  core. After an hour with one command each 10 seconds, it was about 1,000 queue
+  messages a minute. Now it is 2.
+  ([#148](https://github.com/evcorehq/ocpp/pull/148))
+- A database fault while the core ends the password of one command no longer gives
+  an error to the caller of another command, and no longer takes that one back.
+  ([#148](https://github.com/evcorehq/ocpp/pull/148))
+- A command that one core takes while another core ends the connection hears at
+  once that the station is offline, and its new password ends. Before, its caller
+  waited for the timeout. ([#148](https://github.com/evcorehq/ocpp/pull/148))
 - A station of OCPP 2.0.1 or 2.1 that sends a message again gets the same answer
   for the last 16 messages, not 4.
   ([#118](https://github.com/evcorehq/ocpp/pull/118))

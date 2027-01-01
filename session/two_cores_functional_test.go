@@ -107,7 +107,7 @@ func TestRunner_NotSentOnlyWhenSaved(t *testing.T) {
 					`{"caller":"caller","cancel":"unlock-1"}`,
 				))
 			},
-			wrong: `"not_sent"`,
+			wrong: notSent,
 		},
 		"closed": {
 			end: func(ctx context.Context, fix fixture) error {

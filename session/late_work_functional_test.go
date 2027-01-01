@@ -5,7 +5,10 @@ package session_test
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,10 +16,15 @@ import (
 	"github.com/evcorehq/ocppcore/engine"
 )
 
+// nextCaller is the step between the numbers of two callers.
+const nextCaller = 1
+
 // postedWork is an Exchange that keeps the work of the test, as a queue does,
-// and the replies to the callers.
+// and the replies to the callers. Each reply starts with its caller: caller-1
+// for the first CALL.
 type postedWork struct {
 	bodies, replies chan []byte
+	callers         *atomic.Int64
 }
 
 func (p postedWork) Post(_ context.Context, _ string, body []byte) error {
@@ -25,17 +33,22 @@ func (p postedWork) Post(_ context.Context, _ string, body []byte) error {
 	return nil
 }
 
-func (postedWork) Expect() (string, <-chan []byte, func()) {
-	return "caller", make(chan []byte), func() {}
+func (p postedWork) Expect() (string, <-chan []byte, func()) {
+	caller := fmt.Sprintf("caller-%d", p.callers.Add(nextCaller))
+
+	return caller, make(chan []byte), func() {}
 }
 
-func (p postedWork) Reply(_ context.Context, _ string, body []byte) error {
-	p.replies <- body
+func (p postedWork) Reply(
+	_ context.Context, caller string, body []byte,
+) error {
+	p.replies <- append([]byte(caller+" "), body...)
 
 	return nil
 }
 
-// wantReplies checks the start of each reply that came.
+// wantReplies checks each reply that came. A part is the caller and a piece of
+// the reply, with a space between them, or only the piece.
 func (p postedWork) wantReplies(t *testing.T, parts ...string) {
 	t.Helper()
 
@@ -44,8 +57,12 @@ func (p postedWork) wantReplies(t *testing.T, parts ...string) {
 	}
 
 	for _, part := range parts {
-		if body := <-p.replies; !bytes.Contains(body, []byte(part)) {
-			t.Errorf("reply %s, want %q in it", body, part)
+		body := <-p.replies
+
+		for piece := range strings.FieldsSeq(part) {
+			if !bytes.Contains(body, []byte(piece)) {
+				t.Errorf("reply %s, want %q in it", body, piece)
+			}
 		}
 	}
 }
@@ -144,6 +161,7 @@ func lateFixture(t *testing.T) (fixture, postedWork, *lateClock) {
 	posted := postedWork{
 		bodies:  make(chan []byte, enough),
 		replies: make(chan []byte, enough),
+		callers: new(atomic.Int64),
 	}
 	clock := new(lateClock)
 	config := noConfig()
@@ -211,5 +229,6 @@ func TestFrame_LateCallsInOutbox(t *testing.T) {
 
 	fix.sent.want(t, clearCall, answered)
 	fix.wantChanges(t, noChanges)
-	posted.wantReplies(t, "no_answer", "not_sent", "not_sent")
+	posted.wantReplies(t,
+		"caller-1 no_answer", "caller-2 "+notSent, "caller-3 "+notSent)
 }

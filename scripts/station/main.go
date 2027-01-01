@@ -32,6 +32,7 @@ const (
 	// can start after its container does.
 	again       = time.Second
 	exitFailure = 1
+	oneAnswer   = 1
 
 	bootCall = `[2,"boot-1","BootNotification",` +
 		`{"chargePointVendor":"evcore","chargePointModel":"check"}]`
@@ -114,18 +115,29 @@ func (i install) connected(ctx context.Context) error {
 	return i.reset(ctx, conn)
 }
 
-// reset asks the API for a Reset, and answers it as the station.
+// reset asks the API for a Reset, and answers it as the station. When the API
+// refuses it, no CALL comes, so the answer of the API ends the wait.
 func (i install) reset(ctx context.Context, conn *websocket.Conn) error {
-	done := make(chan error)
+	waiting, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+
+	done := make(chan error, oneAnswer)
 
 	go func() {
-		done <- i.request(ctx, http.MethodPost,
+		err := i.request(ctx, http.MethodPost,
 			"/v1/stations/"+identity+"/commands/Reset", resetBody)
+		if err != nil {
+			stop(err)
+		}
+
+		done <- err
 	}()
 
-	_, call, err := conn.Read(ctx)
+	_, call, err := conn.Read(waiting)
 	if err != nil {
-		return fmt.Errorf("no Reset: %w", err)
+		return fmt.Errorf(
+			"no Reset: %w", errors.Join(context.Cause(waiting), err),
+		)
 	}
 
 	// [2,"<UniqueId>","Reset",{...}]

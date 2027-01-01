@@ -260,3 +260,22 @@ func FuzzREST_body(f *testing.F) {
 		}
 	})
 }
+
+// A URL with text that is not UTF-8 is a mistake of the caller: 400, and not a
+// fault of the engine.
+func TestServer_InvalidUTF8(t *testing.T) {
+	t.Parallel()
+
+	address := scheme + start(t)
+
+	for _, path := range []string{
+		"/v1/stations/%FF", "/v1/stations?pageToken=%FF",
+		"/v1/events?afterEventId=%FF",
+	} {
+		code, body := request(t, http.MethodGet, address+path, "", nil)
+		if code != http.StatusBadRequest {
+			t.Errorf("%s: %d %s, want %d",
+				path, code, body, http.StatusBadRequest)
+		}
+	}
+}

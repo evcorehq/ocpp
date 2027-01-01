@@ -253,6 +253,9 @@ func TestRemove_fails(t *testing.T) {
 	fix.wantMethods(t, opened+firstConn, closed+firstConn)
 }
 
+// removeWait is long enough to take a removal before its caller gives up.
+const removeWait = 10 * quiet
+
 // The reply to a removal is lost. Nobody removes the station again: that would
 // tell the caller that there was no such station.
 func TestRemove_replyLost(t *testing.T) {
@@ -263,15 +266,19 @@ func TestRemove_replyLost(t *testing.T) {
 		&brokenQueue{Queue: fix.queue, publishErr: errBroken},
 	)
 
-	ctx, cancel := context.WithTimeout(t.Context(), quiet)
-	defer cancel()
+	ctx, giveUp := context.WithTimeout(t.Context(), removeWait)
+	defer giveUp()
 
-	err := fix.server.Remove(ctx, station)
+	result := make(chan error, oneMessage)
+
+	go func() { result <- fix.server.Remove(ctx, station) }()
+
+	fix.wantFailure(t, errBroken)
+
+	err := <-result
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Remove: %v, want context.DeadlineExceeded", err)
 	}
-
-	fix.wantFailure(t, errBroken)
 
 	_, err = fix.registry.Station(t.Context(), station)
 	if !errors.Is(err, registry.ErrUnknownStation) {

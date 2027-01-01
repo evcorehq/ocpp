@@ -409,7 +409,10 @@ password is in clear text in two places, each for a short time:
 A new password or profile that was sent to the station is an open change. Until
 the station answers, both passwords are right, because the answer can get lost.
 A change of the profile ends when the station connects with the new profile: it
-goes back to the old one when it cannot (Security Whitepaper, A05.FR.08).
+goes back to the old one when it cannot (Security Whitepaper, A05.FR.08). When
+the core handles a Connect so late that the gateway can have refused it, after 5
+of its 10 seconds, the change ends with the first frame of that connection ([ADR
+0030](adr/0030-gateway-link-recovery-and-contract.md), section 4).
 
 DeleteStation is a soft delete
 ([ADR 0033](adr/0033-soft-delete-of-stations.md)): the history of the station
