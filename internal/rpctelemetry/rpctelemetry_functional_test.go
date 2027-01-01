@@ -154,20 +154,36 @@ func checkSpans(t *testing.T, ended []sdktrace.ReadOnlySpan) {
 func TestRecorder_payloads(t *testing.T) {
 	t.Parallel()
 
-	request := attribute.String("ocpp.rpc.request",
-		`{"basicAuthPassword":"***","stationId":"CP001"}`)
-	answer := attribute.String("ocpp.rpc.response",
-		`{"basicAuthPassword":"***"}`)
+	masked := []attribute.KeyValue{
+		attribute.String("ocpp.rpc.request",
+			`{"basicAuthPassword":"***","stationId":"CP001"}`),
+		attribute.String("ocpp.rpc.response", `{"basicAuthPassword":"***"}`),
+	}
 
-	for _, payloads := range []bool{true, false} {
-		for _, span := range createStation(t, payloads) {
-			if slices.Contains(span.Attributes(), request) != payloads ||
-				slices.Contains(span.Attributes(), answer) != payloads {
-				t.Errorf("payloads %v: attributes = %v",
-					payloads, span.Attributes())
-			}
+	for _, span := range createStation(t, true) {
+		if got := payloadsOf(span); !slices.Equal(got, masked) {
+			t.Errorf("payloads = %v, want %v", got, masked)
 		}
 	}
+
+	for _, span := range createStation(t, false) {
+		if got := payloadsOf(span); got != nil {
+			t.Errorf("payloads = %v, want none", got)
+		}
+	}
+}
+
+// payloadsOf returns the request and the answer that span holds.
+func payloadsOf(span sdktrace.ReadOnlySpan) []attribute.KeyValue {
+	var payloads []attribute.KeyValue
+
+	for _, held := range span.Attributes() {
+		if held.Key == "ocpp.rpc.request" || held.Key == "ocpp.rpc.response" {
+			payloads = append(payloads, held)
+		}
+	}
+
+	return payloads
 }
 
 // createStation sends a password in a CreateStation, and returns the spans of
