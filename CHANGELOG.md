@@ -48,6 +48,12 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- The Command API refuses a certificate that is not PEM encoded in
+  CertificateSigned, InstallCertificate and UpdateFirmware (A00.FR.507). So a
+  private key that is there by mistake never goes to a station.
+  ([ocpp16#71](https://github.com/evcorehq/ocpp16/issues/71),
+  [ocpp201#63](https://github.com/evcorehq/ocpp201/issues/63),
+  [ocpp21#60](https://github.com/evcorehq/ocpp21/issues/60))
 - The Command API refuses a SetVariables that sets one variable twice, also when
   only one of the entries has an empty instance (OCPP 2.0.1 and 2.1, B05.FR.13).
   ([ocpp201#60](https://github.com/evcorehq/ocpp201/issues/60),

@@ -1,6 +1,6 @@
 {
  "full": {
-  "certificateChain": "s",
+  "certificateChain": "-----BEGIN CERTIFICATE-----\nMAA=\n-----END CERTIFICATE-----\n",
   "certificateType": "ChargingStationCertificate",
   "requestId": 1,
   "customData": {
@@ -9,6 +9,6 @@
   }
  },
  "minimal": {
-  "certificateChain": "s"
+  "certificateChain": "-----BEGIN CERTIFICATE-----\nMAA=\n-----END CERTIFICATE-----\n"
  }
 }

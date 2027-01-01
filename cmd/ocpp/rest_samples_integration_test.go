@@ -33,6 +33,11 @@ func station16() speaker {
 	}
 }
 
+// pemText is a JSON string with a certificate in PEM format. Its content is an
+// empty ASN.1 sequence, because the engine does not read it.
+const pemText = `"-----BEGIN CERTIFICATE-----\nMAA=\n` +
+	`-----END CERTIFICATE-----\n"`
+
 // commands16 has a request of each command that OCPP 1.6 has (chapter 5 and
 // the Security Whitepaper), and the answer of the station.
 //
@@ -40,7 +45,7 @@ func station16() speaker {
 func commands16() map[string]restCommand {
 	return map[string]restCommand{
 		"CancelReservation": {`{"reservationId":7}`, acceptedConf},
-		"CertificateSigned": {`{"certificateChain":"PEM"}`, acceptedConf},
+		"CertificateSigned": {`{"certificateChain":` + pemText + `}`, acceptedConf},
 		"ChangeAvailability": {
 			`{"operationalStatus":"Operative"}`, acceptedConf,
 		},
@@ -78,7 +83,7 @@ func commands16() map[string]restCommand {
 		},
 		"InstallCertificate": {
 			`{"certificateType":"ManufacturerRootCertificate",` +
-				`"certificate":"PEM"}`,
+				`"certificate":` + pemText + `}`,
 			acceptedConf,
 		},
 		requestStart: {
