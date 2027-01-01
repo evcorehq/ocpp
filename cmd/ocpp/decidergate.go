@@ -68,19 +68,33 @@ func newDeciderGate(shared *deciderGate) *deciderGate {
 	return gate
 }
 
-// call runs invoke, a call to the Decider, when this gate and the shared one
-// have a place for it.
+// call runs invoke, a call to the Decider, when it gets its turn. A Decider
+// that hangs gets one call at a time.
 func (g *deciderGate) call(ctx context.Context, invoke func() error) error {
 	if g.stuck.Load() {
 		if !g.probe.TryLock() {
 			return errNoTurn //nolint:wrapcheck // it is ours.
 		}
 		defer g.probe.Unlock()
+
+		return g.ask(ctx, invoke)
 	}
 
+	return g.ask(ctx, func() error {
+		if g.stuck.Load() {
+			// It waited while the Decider turned out to hang.
+			return errNoTurn //nolint:wrapcheck // it is ours.
+		}
+
+		return invoke()
+	})
+}
+
+// ask runs invoke when this gate and the shared one have a place for it.
+func (g *deciderGate) ask(ctx context.Context, invoke func() error) error {
 	return g.run(ctx, func() error {
 		err := g.shared.run(ctx, invoke)
-		if errors.Is(err, errNoTurn) && ctx.Err() == nil {
+		if !hasAnswered(err) && g.shared.stuck.Load() {
 			// The Deciders that hang hold every place. Find out whether this
 			// one is among them.
 			g.patience()

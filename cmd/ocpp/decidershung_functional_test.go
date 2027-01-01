@@ -156,6 +156,8 @@ func runCore(t *testing.T, composed *core) {
 		if err != nil {
 			t.Errorf("serve: %v", err)
 		}
+
+		composed.operators.close()
 	})
 }
 

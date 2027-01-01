@@ -176,11 +176,7 @@ func hang(t *testing.T, gates []*deciderGate, hanging <-chan struct{}) {
 
 	for range maxDeciderCalls {
 		for _, gate := range gates {
-			go ask(t.Context(), gate, func(context.Context) error {
-				<-hanging
-
-				return status.Error(codes.DeadlineExceeded, "")
-			})
+			go ask(t.Context(), gate, silentUntil(hanging))
 		}
 	}
 
@@ -193,5 +189,79 @@ func wantRunning(t *testing.T, shared *deciderGate, want int) {
 
 	if len(shared.places) != want {
 		t.Errorf("%d calls run, want %d", len(shared.places), want)
+	}
+}
+
+// Two Deciders hang and hold every shared place, and none of their calls was
+// refused. Each of them still gets one call at a time afterwards.
+func TestDeciderGate_hangWithoutWaiters(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		shared := newSharedGate()
+		first, second := newDeciderGate(shared), newDeciderGate(shared)
+		hanging := make(chan struct{})
+
+		hang(t, []*deciderGate{first}, hanging)
+
+		for range maxSharedCalls - maxDeciderCalls {
+			go ask(t.Context(), second, silentUntil(hanging))
+		}
+
+		synctest.Wait()
+		wantFull(t, newDeciderGate(shared), deciderPatience)
+		close(hanging)
+		synctest.Wait()
+
+		hanging = make(chan struct{})
+		defer close(hanging)
+
+		both := []*deciderGate{first, second}
+		hang(t, both, hanging)
+		wantRunning(t, shared, len(both))
+	})
+}
+
+// A call that waits for its turn while the Decider turns out to hang gets no
+// turn, so that only one call at a time asks whether it is back.
+func TestDeciderGate_waiterOfStuck(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		const waiters = 2
+
+		gate, hanging := newDeciderGate(newSharedGate()), make(chan struct{})
+		hang(t, []*deciderGate{gate}, hanging)
+
+		go ask(t.Context(), gate, answers)
+
+		time.Sleep(deciderPatience / waiters)
+
+		results := make(chan codes.Code, waiters)
+
+		for range cap(results) {
+			go func() {
+				code, _ := ask(t.Context(), gate, answers)
+				results <- code
+			}()
+		}
+
+		time.Sleep(deciderPatience / waiters)
+		synctest.Wait()
+		close(hanging)
+
+		for range cap(results) {
+			wantCode(t, results, codes.ResourceExhausted)
+		}
+	})
+}
+
+// silentUntil is a Decider whose calls end without an answer when hanging
+// closes.
+func silentUntil(hanging <-chan struct{}) func(context.Context) error {
+	return func(context.Context) error {
+		<-hanging
+
+		return status.Error(codes.DeadlineExceeded, "")
 	}
 }
