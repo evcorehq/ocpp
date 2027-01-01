@@ -127,6 +127,8 @@ func TestLoad_QueueURL(t *testing.T) {
 		"redis://:a%2Fb@queue/0":       nil,
 		"rediss://queue:6379/0":        nil,
 		"unix:///run/q.sock":           nil,
+		"unix://:a%2Fb@/run/q@1.sock":  nil,
+		"unix://:7/RET-7@/run/q.sock":  ErrInvalid,
 		"unix://":                      ErrInvalid,
 	} {
 		_, err := Load(lookupFrom(map[string]string{

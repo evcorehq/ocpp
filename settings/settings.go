@@ -294,7 +294,9 @@ func isQueue(server *url.URL) bool {
 			server.Path+server.RawQuery+server.Fragment, "@",
 		)
 	case "unix":
-		return server.Path != ""
+		// A socket has no host. What looks like one is the start of a password
+		// with a / that is not escaped.
+		return server.Host == "" && server.Path != ""
 	default:
 		return false
 	}

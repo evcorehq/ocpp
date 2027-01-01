@@ -262,13 +262,15 @@ func hasSplitPassword(address string) bool {
 	return strings.Contains(host+path, userEnd)
 }
 
-// hasLatePassword reports whether the first @ of a URL comes after its
-// authority: a / in the password can have ended that.
+// hasLatePassword reports whether an @ of a URL comes after its authority: a /
+// or a ? in the password can have ended that.
 func hasLatePassword(address string) bool {
 	_, rest, _ := strings.Cut(address, "://")
-	authority, _, found := strings.Cut(rest, userEnd)
+	afterAuthority := strings.TrimLeftFunc(rest, func(char rune) bool {
+		return char != '/' && char != '?'
+	})
 
-	return found && strings.ContainsAny(authority, "/?")
+	return strings.Contains(afterAuthority, userEnd)
 }
 
 // openDatabase opens the database at address with the pgx driver (ADR 0020).
