@@ -10,6 +10,7 @@ package mask
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -25,6 +26,11 @@ const Hidden = "***"
 // maxLength is the most bytes of one payload. The rest is cut: a frame can
 // have 1 MiB, and a collector refuses a large span.
 const maxLength = 16 << 10
+
+// readToken is the variable of a TokenReader with the last token that it read,
+// in lower case. That can be the PIN of a driver (OCPP 2.0.1 Part 2, appendix
+// 3). It is no part of secretNames, because idToken and TokenType have it too.
+const readToken = "token"
 
 // cut ends a payload that was too long.
 const cut = "…"
@@ -44,7 +50,7 @@ const keyField = "key"
 var secretNames = []string{
 	"password", "passwd", "passphrase", "secret", "credential",
 	"authorizationkey", "privatekey", "apikey", "accesstoken", "sharedkey",
-	"simpin", "apitoken", "tokenhash", "vpnkey",
+	"simpin", "apitoken", "tokenhash", "vpnkey", "authtoken", "psk", "pwd",
 }
 
 var (
@@ -66,7 +72,7 @@ var (
 // in the order of their names. For data that is not JSON it returns the size
 // only.
 func JSON(data []byte) string {
-	masked, ok := object(data)
+	masked, ok := maskJSON(data)
 	if !ok {
 		return fmt.Sprintf("[%d bytes that are not JSON]", len(data))
 	}
@@ -111,7 +117,7 @@ func names(argument any) bool {
 // isSecretName reports whether value is the name of a secret. JSON is no name:
 // it is masked by its fields.
 func isSecretName(value string) bool {
-	return !json.Valid([]byte(value)) && isSecret(value)
+	return !json.Valid([]byte(value)) && hasSecretValue(value)
 }
 
 // render returns one argument of a query as text. It shows only the types that
@@ -161,8 +167,8 @@ func list[T any](values []T, show func(T) string) string {
 	return "[" + strings.Join(shown, ", ") + "]"
 }
 
-// object masks JSON data. It reports false when data is not JSON.
-func object(data []byte) (string, bool) {
+// maskJSON masks JSON data. It reports false when data is not JSON.
+func maskJSON(data []byte) (string, bool) {
 	if !json.Valid(data) {
 		return "", false
 	}
@@ -235,8 +241,53 @@ func fields(object map[string]any, named bool) map[string]any {
 	}
 
 	hideKeyCode(object)
+	openSigned(object)
 
 	return object
+}
+
+// signedField is the field of a signed message with its payload.
+const signedField = "payload"
+
+// openSigned shows the payload of a signed message as masked JSON: a JWS has it
+// in base64url (OCPP 2.0.1 and 2.1 Part 4, section 7.1). It hides one that it
+// cannot read, and the signature, with which anyone can find a short PIN.
+func openSigned(object map[string]any) {
+	payload, isText := object[signedField].(string)
+	if !isText || !isSigned(object) {
+		return
+	}
+
+	for _, name := range []string{"signature", "signatures"} {
+		if _, found := object[name]; found {
+			object[name] = Hidden
+		}
+	}
+
+	object[signedField] = Hidden
+
+	decoded, err := base64.RawURLEncoding.DecodeString(
+		strings.TrimRight(payload, "="),
+	)
+	if err != nil {
+		return
+	}
+
+	masked, ok := maskJSON(decoded)
+	if ok {
+		object[signedField] = json.RawMessage(masked)
+	}
+}
+
+// isSigned reports whether object has a field of a JWS beside its payload.
+func isSigned(object map[string]any) bool {
+	for _, name := range []string{"protected", "signature", "signatures"} {
+		if _, found := object[name]; found {
+			return true
+		}
+	}
+
+	return false
 }
 
 // hideKeyCode hides the idToken of an IdTokenType with the type KeyCode, the
@@ -316,7 +367,7 @@ func isNameField(field string) bool {
 func isSecretText(value any) bool {
 	switch value := value.(type) {
 	case string:
-		return isSecret(value)
+		return hasSecretValue(value)
 	case map[string]any:
 		return namesSecret(value)
 	default:
@@ -329,7 +380,7 @@ func isSecretText(value any) bool {
 func text(value string) string {
 	trimmed := strings.TrimSpace(value)
 	if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
-		masked, ok := object([]byte(trimmed))
+		masked, ok := maskJSON([]byte(trimmed))
 		if ok {
 			return masked
 		}
@@ -358,6 +409,12 @@ func isSecret(name string) bool {
 	}
 
 	return false
+}
+
+// hasSecretValue reports whether the setting or variable called name has a
+// secret value.
+func hasSecretValue(name string) bool {
+	return isSecret(name) || plain(name) == readToken
 }
 
 // plain returns name in lower case, without the separators that JSON, SQL and

@@ -40,9 +40,20 @@ with the section names of Conventional Changelog. The project follows
 - `session.Runner.Call` with a context that ended no longer sends the CALL when
   the program has no `Exchange`.
   ([#112](https://github.com/evcorehq/ocpp/pull/112))
+- With `OCPP_TELEMETRY_PAYLOADS`, the traces no longer show these secrets:
+  - the token that a TokenReader read, which can be the PIN of a driver
+    (OCPP 2.0.1 and 2.1, C04.FR.04)
+  - the payload of a signed message that breaks a rule, and its signature
+  - settings of a vendor such as AuthToken, WifiPSK and WifiPwd
+  ([#110](https://github.com/evcorehq/ocpp/pull/110))
+- With `OCPP_TELEMETRY_PAYLOADS`, a caller without the API token can no longer
+  write its request into the traces.
+  ([#110](https://github.com/evcorehq/ocpp/pull/110))
 
 ### Build System
 
+- A release starts the update of the apt and dnf repository and of the Homebrew
+  tap, which looked for a new version only once a day.
 - The integration tests run on PostgreSQL 16, the oldest version that EVCore
   supports. `testkit` v0.2.0 starts it.
 
