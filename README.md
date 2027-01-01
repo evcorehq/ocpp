@@ -187,7 +187,9 @@ state reads it from the Data API.
 A station must exist before it can connect. The CSMS creates it with
 `CreateStation` of the
 [Administration API](https://pkg.go.dev/github.com/evcorehq/ocppapi/admin), on
-security profile 0, 1, 2 or 3.
+security profile 0, 1, 2 or 3. OCPP 2.0.1 and 2.1 need profile 1, 2 or 3: the
+core refuses a station on profile 0 with HTTP 401. For a lab, the setting
+`OCPP_ALLOW_SECURITY_PROFILE_0=true` lets it connect.
 
 For profiles 1 and 2 the answer holds the password of the station, once: the
 core keeps only a salted hash. The gateway refuses an unknown station with

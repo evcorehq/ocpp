@@ -57,7 +57,9 @@ them:
 
 A receiver that hangs can lose its place while it still works. Another one then
 gets the same message. So a save of a session must fail when another instance
-saved it in between. The store of the core checks that, not the driver.
+saved it in between. The store of the core checks that, not the driver. The same
+goes for a save of what the station reported: it counts only while the session
+is the one that the instance loaded.
 Work outside the store, such as a frame to a station, can happen twice.
 
 The key of a station is its operator and its identity in lower case, as in

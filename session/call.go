@@ -40,7 +40,8 @@ type Command struct {
 //
 // After the timeout, and when ctx ends, the Runner takes back a CALL that still
 // waits in the outbox, so the station does not act on a command that nobody
-// waits for. A CALL on the wire cannot be taken back.
+// waits for. When this instance stops before that, another one takes the CALL
+// back before it sends the next frame. A CALL on the wire cannot be taken back.
 //
 // It returns the errors of [engine.Engine.Send] for a CALL that the spec does
 // not let the CSMS send.
@@ -225,7 +226,7 @@ func (r *Runner) enqueue(
 		return fmt.Errorf(wrapSession, err)
 	}
 
-	call.Caller = task.Caller
+	call.Caller, call.Deadline = task.Caller, task.Until
 	taken := ocppcore.MessageKey{
 		Identity:     current.Identity,
 		ConnectionId: current.ConnectionId,
@@ -250,7 +251,9 @@ func (r *Runner) enqueue(
 		)
 	}
 
-	next, err := r.config.Engine().Send(ctx, r.expire(ctx, current), call)
+	next, err := r.config.Engine().Send(
+		NewContext(ctx, current), r.expire(ctx, current), call,
+	)
 	if err != nil {
 		return r.refuse(ctx, current, taken)(
 			fmt.Errorf(wrapSession, err),
@@ -273,7 +276,7 @@ func (r *Runner) refuse(
 	taken ocppcore.MessageKey,
 ) func(reason error) error {
 	return func(reason error) error {
-		_, err := r.save(ctx, current, taken)
+		saved, err := r.save(ctx, current, taken)
 		if errors.Is(err, ocppcore.ErrDuplicateMessageId) {
 			return nil
 		}
@@ -283,7 +286,7 @@ func (r *Runner) refuse(
 		}
 
 		return errors.Join(
-			reason, r.discard(ctx, taken.Identity, []string{taken.MessageId}),
+			reason, r.discard(ctx, saved, []string{taken.MessageId}),
 		)
 	}
 }
@@ -297,7 +300,7 @@ func (r *Runner) queue(
 ) error {
 	err := r.saveAndFlush(ctx, connectionOf(current), current, taken)
 	if _, unsaved := errors.AsType[notSavedError](err); unsaved {
-		return r.notSaved(ctx, err, taken)
+		return r.notSaved(ctx, err, current, taken)
 	}
 
 	// An error of only the answers leaves the CALL as it must be: it is saved,
@@ -323,6 +326,7 @@ func (r *Runner) queue(
 func (r *Runner) notSaved(
 	ctx context.Context,
 	err error,
+	current ocppcore.Session,
 	taken ocppcore.MessageKey,
 ) error {
 	if errors.Is(err, ocppcore.ErrConflict) {
@@ -343,7 +347,7 @@ func (r *Runner) notSaved(
 	}
 
 	return errors.Join(
-		err, r.discard(ctx, taken.Identity, []string{taken.MessageId}),
+		err, r.discard(ctx, current, []string{taken.MessageId}),
 	)
 }
 
@@ -365,12 +369,12 @@ func (r *Runner) unqueue(
 		return nil //nolint:nilerr // It does not wait any more.
 	}
 
-	_, err = r.save(ctx, without)
+	saved, err := r.save(ctx, without)
 	if err != nil {
 		return err
 	}
 
-	return r.discard(ctx, stationID, []string{messageID})
+	return r.discard(ctx, saved, []string{messageID})
 }
 
 // wake ends the CALLs that timed out, and sends the CALL that waits behind

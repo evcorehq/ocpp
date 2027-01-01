@@ -76,14 +76,15 @@ type reply struct {
 // reply.
 func faults() map[string]error {
 	return map[string]error{
-		"offline":          ErrOffline,
-		"no_answer":        ErrNoAnswer,
-		"not_sent":         ErrNotSent,
-		"invalid_answer":   ErrInvalidAnswer,
-		"invalid_call":     engine.ErrInvalidCall,
-		"not_accepted":     engine.ErrNotAccepted,
-		"already_accepted": engine.ErrAlreadyAccepted,
-		"unknown_station":  registry.ErrUnknownStation,
+		"offline":            ErrOffline,
+		"no_answer":          ErrNoAnswer,
+		"not_sent":           ErrNotSent,
+		"invalid_answer":     ErrInvalidAnswer,
+		"invalid_call":       engine.ErrInvalidCall,
+		"not_accepted":       engine.ErrNotAccepted,
+		"already_accepted":   engine.ErrAlreadyAccepted,
+		"unknown_station":    registry.ErrUnknownStation,
+		"too_many_passwords": engine.ErrTooManyPasswords,
 	}
 }
 

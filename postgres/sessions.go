@@ -50,6 +50,8 @@ type outgoing struct {
 	Action    string `json:"action"`
 	Frame     string `json:"frame"`
 	Caller    string `json:"caller"`
+	// Deadline is missing in the rows of an older version.
+	Deadline time.Time `json:"deadline,omitzero"`
 }
 
 // NewSessions returns the OCPP-J session store on database

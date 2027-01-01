@@ -467,6 +467,7 @@ func TestSetDefault(t *testing.T) {
 			noCSMS,
 			quiet(),
 			noRecord(),
+			true,
 		)
 
 		err := composed.setDefault(ctx, token, token+":1")
@@ -489,6 +490,7 @@ func TestSetDefault(t *testing.T) {
 		noCSMS,
 		quiet(),
 		noRecord(),
+		true,
 	).
 		operators.Services(
 		ctx,

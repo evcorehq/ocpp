@@ -40,5 +40,8 @@ engine's own timings are fixed values, each documented with its source.
   [ADR 0038](0038-payloads-in-traces.md) adds the switch for payloads in the
   traces, and [ADR 0040](0040-operators.md) the domain of the stations and the
   folder with a certificate for each host name.
+  [ADR 0047](0047-security-profiles-of-ocpp-2.md) adds the switch for security
+  profile 0 in labs. It is the one setting that lets the engine leave the spec,
+  and it is off by default.
 - No special case exists for one charger model.
 - The environment variables share the prefix `OCPP_`.

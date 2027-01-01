@@ -18,6 +18,18 @@ with the section names of Conventional Changelog. The project follows
   `ListTransactionEvents`, `SetTransactionEvents` and `SetTransactionMessages`
   changed. Programs that use the package `postgres` change nothing.
   ([#113](https://github.com/evcorehq/ocpp/pull/113))
+- The core refuses a station of OCPP 2.0.1 or 2.1 on security profile 0 with HTTP
+  401: the spec does not consider it a valid implementation. Give the station
+  profile 1, 2 or 3, or set `OCPP_ALLOW_SECURITY_PROFILE_0=true` in a lab. OCPP
+  1.6 does not change (ADR 0047).
+  ([#119](https://github.com/evcorehq/ocpp/pull/119))
+- `link.Engine` has the new method `AllowsProfile`.
+  ([#119](https://github.com/evcorehq/ocpp/pull/119))
+- The Command API refuses a new password with FailedPrecondition when the station
+  has not answered the last 4. The station can have stored any of them, so the
+  core keeps them all (A01.FR.03). They end when the station connects with one
+  of them, when it accepts one, and with SetAuthorizationKey.
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
 
 ### Features
 
@@ -28,6 +40,22 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- A station that stored a new password, but whose answer got lost, can always
+  connect with it (A01.FR.03). Before, 4 later changes locked it out.
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
+- A command never reaches the station after its caller gave up, also when the
+  core that had the caller stopped.
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
+- With several cores, a core that hangs can no longer undo what another one saved
+  since. Before, its late save could make an accepted station pending again, or
+  store data of a station that was deleted (ADR 0033).
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
+- The last connector status that arrives counts. Before, a station that set a fast
+  clock back kept an old status until the clock caught up.
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
+- A station of OCPP 2.0.1 or 2.1 that sends a message again gets the same answer
+  for the last 16 messages, not 4.
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
 - A Charge Point that sends its StartTransaction.req again gets the same answer
   (OCPP 1.6, section 3.7.1). Before, a second transaction started.
   ([#117](https://github.com/evcorehq/ocpp/pull/117))

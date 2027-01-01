@@ -131,7 +131,7 @@ func newOperatorCore(
 		rules: composed.rules, stopping: stopping.commands,
 	}
 
-	server.Engines = composed.engines(record.logger)
+	server.Engines = composed.engines(record.logger, config.AllowProfile0)
 
 	composed.services = new(apiserver.Services)
 	composed.register(composed.services, stopping.streams)
@@ -141,7 +141,10 @@ func newOperatorCore(
 
 // engines returns the engine of each OCPP version for the gateway link, by its
 // subprotocol.
-func (c *operatorCore) engines(logger *slog.Logger) map[string]link.Engine {
+func (c *operatorCore) engines(
+	logger *slog.Logger,
+	allowProfile0 bool,
+) map[string]link.Engine {
 	engines := map[string]link.Engine{}
 
 	for subprotocol, saved := range map[string]connectionEvents{
@@ -155,6 +158,8 @@ func (c *operatorCore) engines(logger *slog.Logger) map[string]link.Engine {
 			events:      saved,
 			logger:      logger,
 			subprotocol: subprotocol,
+
+			allowProfile0: allowProfile0,
 		}}
 	}
 

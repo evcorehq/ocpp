@@ -57,6 +57,7 @@ true
 | [`ErrInvalidCall`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpcapi/command#ErrInvalidCall) | ErrInvalidCall is the error a Caller returns when it refuses to send the CALL, because a value in it breaks the spec. |
 | [`ErrNotAccepted`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpcapi/command#ErrNotAccepted) | ErrNotAccepted is the error a Caller returns when it refuses to send the CALL, because the CSMS has not accepted the station (OCPP 2.0.1 and 2.1, B02.FR.05 and B03.FR.03). |
 | [`ErrAlreadyAccepted`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpcapi/command#ErrAlreadyAccepted) | ErrAlreadyAccepted is the error a Caller returns when it refuses to ask for a BootNotification.req, because the CSMS has accepted the station (OCPP 1.6 errata v4.0, item 3.40). |
+| [`ErrTooManyPasswords`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpcapi/command#ErrTooManyPasswords) | ErrTooManyPasswords is the error a Caller returns when it refuses to send a new password, because the station has not answered the last ones. |
 
 The full reference is on [pkg.go.dev](https://pkg.go.dev/github.com/evcorehq/ocpp/grpcapi/command).
 This package is part of [`ocpp`](../../README.md).
