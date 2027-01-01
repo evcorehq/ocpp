@@ -32,7 +32,8 @@ StopTransaction.conf has no `idTagInfo`. The log still has the fault of the
 Decider.
 
 The other transaction messages do not change, because their answer needs the
-Decider:
+Decider. One exception is in ADR 0017: in OCPP 2.x, a token of the type
+NoAuthorization gets Accepted.
 
 | Message                                    | Without an answer of the Decider | Why                                       |
 | ------------------------------------------ | -------------------------------- | ----------------------------------------- |
