@@ -171,7 +171,7 @@ func fill21(t *testing.T, target store.Store) {
 
 	for seqNo, given := range []struct{ eventType, id string }{
 		{updated21, transaction21},
-		{"Ended", "t1"},
+		{endedType, "t1"},
 		{started21, "T2"},
 		{started21, transaction21},
 		{updated21, transaction21},

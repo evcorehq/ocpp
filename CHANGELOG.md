@@ -13,6 +13,11 @@ with the section names of Conventional Changelog. The project follows
 - A new install of the package `ocpp` no longer creates the
   database or starts the services. Install `ocpp-server` too, or run
   `sudo ocpp-setup`. An upgrade changes nothing.
+- The generated package `postgres/gen` has other queries for the end of a
+  station: `SetTransactionMeterValue` is gone, and the parameters of
+  `ListTransactionEvents`, `SetTransactionEvents` and `SetTransactionMessages`
+  changed. Programs that use the package `postgres` change nothing.
+  ([#113](https://github.com/evcorehq/ocpp/pull/113))
 
 ### Features
 
@@ -23,6 +28,15 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- DeleteStation also deletes `failureReason` of `costDetails` (OCPP 2.1), a free
+  text of the station (ADR 0033).
+  ([#113](https://github.com/evcorehq/ocpp/pull/113))
+- DeleteStation is faster for a station with many transactions: it sends one
+  statement for 500 of them. Before, it sent two for each one.
+  ([#113](https://github.com/evcorehq/ocpp/pull/113))
+- A MeterValues.req of OCPP 1.6 in a long transaction takes less memory and time.
+  Before, the cost grew with the square of the number of stored meter values.
+  ([#113](https://github.com/evcorehq/ocpp/pull/113))
 - A CALLRESULTERROR of OCPP 2.1 goes out with the next delivery of the message
   when the queue fails at the first one (FR.06). Before, it got lost.
   ([#112](https://github.com/evcorehq/ocpp/pull/112))
