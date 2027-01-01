@@ -96,7 +96,7 @@ To build and test the Linux packages, you need
 
 ```sh
 goreleaser release --snapshot --clean --skip=sign
-packaging/test/test-package.sh dist/ocpp_*_linux_amd64.deb dist/ocpp-server_*.deb
+packaging/test/test-package.sh dist/evcore-ocpp_*_linux_amd64.deb dist/evcore-ocpp-server_*.deb
 ```
 
 `make api-diff` and `make release-check` download their tools with `go run`.

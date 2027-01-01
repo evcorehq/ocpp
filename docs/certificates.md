@@ -107,7 +107,7 @@ still connect with `ws`, set `OCPP_STATION_TLS_LISTEN_ADDRESS`, for example to
 
 ```sh
 sudo install -o root -g ocpp -m 0640 csms.crt csms.key /etc/ocpp/
-sudo ocpp-setup
+sudo ocpp-ctl reconfigure
 ```
 
 **Docker Compose.** The gateway runs as the user 65532, which must be able to
