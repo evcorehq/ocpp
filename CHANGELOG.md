@@ -28,6 +28,11 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- Two or more Deciders that hang at the same time stop the stations of the other
+  operators for 5 seconds at most, not until the deadline of each call. A
+  Decider that hangs gets one call at a time until it answers, and the calls to
+  all Deciders together leave 16 of the 64 receivers free (ADR 0017,
+  [#116](https://github.com/evcorehq/ocpp/pull/116)).
 - DeleteStation can no longer delete a new station with the same identity. It
   could when the connection to the queue failed at the end of the removal: the
   queue gave the removal again, after the client had its answer.

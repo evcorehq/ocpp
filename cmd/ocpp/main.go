@@ -177,10 +177,11 @@ func runOn(
 		return err
 	}
 
+	shared := newSharedGate()
 	recorded := decidersRecorded(providers(record, config), logger)
 	composed := newDatabaseCore(database, queue,
 		func(address string) (deciders, func() error, error) {
-			return dialDecider(address, recorded)
+			return dialDecider(shared, address, recorded)
 		}, logger, providers(record, config),
 	)
 
@@ -281,11 +282,12 @@ type deciders struct {
 // dialDecider returns the Decider clients of the CSMS at address, or no
 // Decider when address is empty: then every business answer is the
 // fallback of the spec (ADR 0017). The CSMS serves the Decider services of
-// all versions at one address.
+// all versions at one address. All Deciders share one gate.
 //
 // Proposal: the link to the Decider has no TLS in M1; the link
 // certificate setting comes in M2.
 func dialDecider(
+	shared *deciderGate,
 	address string,
 	options ...grpc.DialOption,
 ) (deciders, func() error, error) {
@@ -295,7 +297,7 @@ func dialDecider(
 		return none, func() error { return nil }, nil
 	}
 
-	conn, err := newDeciderLink(address, options...)
+	conn, err := newDeciderLink(shared, address, options...)
 	if err != nil {
 		return deciders{}, nil, err
 	}

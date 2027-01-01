@@ -143,7 +143,7 @@ func memoryStores(string) stores {
 
 // noDecider is the dialFunc of a core without a CSMS.
 func noDecider(string) (deciders, func() error, error) {
-	return dialDecider("")
+	return dialDecider(newSharedGate(), "")
 }
 
 // registerDefault adds the API services of the default operator to server,

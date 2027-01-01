@@ -46,14 +46,15 @@ type deciderLink struct {
 
 var _ grpc.ClientConnInterface = (*deciderLink)(nil)
 
-// newDeciderLink returns the link to the Decider at address. Every connection
-// has the options.
+// newDeciderLink returns the link to the Decider at address. All links share
+// one gate. Every connection has the options.
 func newDeciderLink(
+	shared *deciderGate,
 	address string,
 	options ...grpc.DialOption,
 ) (*deciderLink, error) {
 	link := new(deciderLink)
-	link.gate = newDeciderGate()
+	link.gate = newDeciderGate(shared)
 
 	options = append(options,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
