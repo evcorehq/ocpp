@@ -97,9 +97,9 @@ operators share the engine, repeat this step for the host name of each one.
 
 ## 3. Turn on wss in the gateway
 
-One gateway has one port, with or without TLS. When some stations still
-connect with `ws`, run a second gateway for `wss` on the same queue, with an
-`OCPP_GATEWAY_ID` of its own.
+The certificate turns on TLS for the port of the stations. When some stations
+still connect with `ws`, set `OCPP_STATION_TLS_LISTEN_ADDRESS`, for example to
+`:9443`. This second port is then for `wss`, and the first one stays `ws`.
 
 **Linux packages.** Copy the two files to the host. Set
 `OCPP_TLS_CERT_FILE="/etc/ocpp/csms.crt"` and
@@ -107,7 +107,7 @@ connect with `ws`, run a second gateway for `wss` on the same queue, with an
 
 ```sh
 sudo install -o root -g ocpp -m 0640 csms.crt csms.key /etc/ocpp/
-sudo systemctl restart ocpp-gateway
+sudo ocpp-setup
 ```
 
 **Docker Compose.** The gateway runs as the user 65532, which must be able to
@@ -131,6 +131,15 @@ services:
       - ./csms.key:/tls/csms.key:ro
 ```
 
+When some stations still connect with `ws`, add this to the service `gateway`:
+
+```yaml
+    environment:
+      OCPP_STATION_TLS_LISTEN_ADDRESS: ":9443"
+    ports:
+      - "9443:9443"
+```
+
 **Helm chart.** Make a Secret, and give its name to the chart:
 
 ```sh
@@ -139,20 +148,24 @@ helm upgrade ocpp oci://ghcr.io/evcorehq/charts/ocpp \
     --reuse-values --set gateway.tlsSecret=ocpp-stations
 ```
 
+The chart has one port for the stations, so this command turns `ws` off. Stations
+that still use `ws` cannot connect until they use `wss`.
+
 **Several operators.** Put the files in the folder `OCPP_TLS_CERT_DIR`, as
 `<host name>.crt` and `<host name>.key`.
 
-Check each certificate from another computer. Both commands print
+Check each certificate from another computer. With a second port for `wss`, set
+it first, for example with `export WSS_PORT=9443`. Both commands print
 `Verify return code: 0 (ok)`:
 
 <!-- commands: check -->
 
 ```sh
-openssl s_client -connect "$CSMS_HOST:9000" -servername "$CSMS_HOST" \
+openssl s_client -connect "$CSMS_HOST:${WSS_PORT:-9000}" -servername "$CSMS_HOST" \
     -verify_hostname "$CSMS_HOST" -CAfile ca-ecdsa.crt -tls1_2 \
     -cipher ECDHE-ECDSA-AES128-GCM-SHA256 </dev/null | grep "Verify return"
 
-openssl s_client -connect "$CSMS_HOST:9000" -servername "$CSMS_HOST" \
+openssl s_client -connect "$CSMS_HOST:${WSS_PORT:-9000}" -servername "$CSMS_HOST" \
     -verify_hostname "$CSMS_HOST" -CAfile ca-rsa.crt -tls1_2 \
     -cipher AES128-GCM-SHA256 </dev/null | grep "Verify return"
 ```
@@ -197,7 +210,9 @@ curl -H "Authorization: Bearer $OCPP_API_TOKEN" -X POST \
 ```
 
 OCPP 1.6 has no configuration key for the address of the CSMS. If the station
-does not change `ws` to `wss` by itself, set the address as its manual says.
+does not change `ws` to `wss` by itself, set the address as its manual says. Do
+this also when `wss` has a port of its own: the station must then use that port,
+for example `wss://csms.example.com:9443`.
 
 **OCPP 2.0.1 and 2.1.** Use case A05 has three steps:
 

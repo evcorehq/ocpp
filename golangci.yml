@@ -97,7 +97,7 @@ linters:
             - $gostd
             - github.com/evcorehq/ocpp
             # The pieces the core composes (plan, "Repositories and
-            # modules": every piece except ocppws and the gateway).
+            # modules": every piece except ocppws).
             - github.com/evcorehq/ocppcore
             - github.com/evcorehq/ocppsecurity
             - github.com/evcorehq/ocppapi
@@ -105,9 +105,12 @@ linters:
             - github.com/evcorehq/ocpp201
             - github.com/evcorehq/ocpp21
             # Two packages of the gateway, which the two programs share
-            # (ADR 0037). The core imports nothing else of the gateway.
+            # (ADR 0037). Program ocpp of a small install also runs the
+            # gateway (ADR 0049). The rule gateway keeps it out of the rest.
             - github.com/evcorehq/ocppgateway/telemetry
             - github.com/evcorehq/ocppgateway/traceparent
+            - github.com/evcorehq/ocppgateway/server
+            - github.com/evcorehq/ocppgateway$
             # gRPC and protobuf for the APIs (ADR 0014, ADR 0016).
             - google.golang.org/grpc
             - google.golang.org/protobuf
@@ -130,13 +133,28 @@ linters:
             - github.com/evcorehq/testkit
             # The queue port and its drivers (ADR 0043).
             - github.com/evcorehq/ocppqueue
+            # The stations of the tests of a small install (ADR 0049). The rule
+            # sdk keeps websockets out of the core.
+            - github.com/coder/websocket
             # Redis and Valkey for the integration tests of the program.
             - github.com/testcontainers/testcontainers-go
+        gateway:
+          list-mode: lax
+          files:
+            - $all
+            - "!**/cmd/ocpp/*.go"
+          deny:
+            - pkg: github.com/evcorehq/ocppgateway/server
+              desc: only program ocpp runs the gateway (ADR 0049)
+            - pkg: github.com/evcorehq/ocppgateway$
+              desc: only program ocpp runs the gateway (ADR 0049)
         sdk:
           list-mode: lax
           files:
             - $all
             - "!$test"
+            # The program station plays a station (docs/testing.md).
+            - "!**/scripts/station/*.go"
           deny:
             - pkg: go.opentelemetry.io/otel/sdk
               desc: package telemetry of ocpp-gateway sets up the SDK
@@ -144,6 +162,8 @@ linters:
               desc: package telemetry of ocpp-gateway sets up the exporters
             - pkg: go.opentelemetry.io/proto
               desc: only tests read OTLP
+            - pkg: github.com/coder/websocket
+              desc: the gateway has the websockets of the stations (ADR 0009)
   exclusions:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax

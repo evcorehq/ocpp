@@ -46,8 +46,9 @@ What belongs to another piece:
   [ocpp21](https://github.com/evcorehq/ocpp21). Only the gRPC
   adapters and the examples name an OCPP message here.
 - The websocket: [ocppws](https://github.com/evcorehq/ocppws) and
-  [ocppgateway](https://github.com/evcorehq/ocppgateway). The core opens
-  no websocket.
+  [ocppgateway](https://github.com/evcorehq/ocppgateway). In a small install,
+  program `ocpp` runs package `server` of the gateway (ADR 0049). No other
+  package here imports it.
 - Protos and generated API code:
   [ocppapi](https://github.com/evcorehq/ocppapi).
 - Business answers and idTags: the CSMS, for example
@@ -148,7 +149,7 @@ The `Makefile` is the same in every Go repository of the engine.
   table of the README, with its reason. Logging is `log/slog`. Tests use
   `testing` only, plus `testdb` for integration tests: no testify.
 - **One way imports.** Pieces import from the low pieces up to the two
-  programs. No piece imports `ocpp-gateway` or `evcorehq/ocpp`.
+  programs. No piece imports `ocppgateway` or `evcorehq/ocpp`.
 - **Domain code is pure.** Domain packages import only the OCPP primitive
   libraries. They know no SQL, no gRPC, no queue and no websocket. Stores,
   queues and APIs are ports, with adapters in their own sub-packages.

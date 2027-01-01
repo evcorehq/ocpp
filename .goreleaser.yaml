@@ -54,8 +54,9 @@ archives:
       - README.md
       - CHANGELOG.md
 
-# Two packages: ocpp has the programs, the settings and the services.
-# ocpp-server adds the servers that they need, for a host that runs it all.
+# The package ocpp is a complete small install: its script sets up the
+# database, and the engine runs (ADR 0052). ocpp-server adds no more than a hard
+# dependency on PostgreSQL.
 nfpms:
   - id: ocpp
     package_name: ocpp
@@ -67,9 +68,10 @@ nfpms:
     section: net
     description: |-
       OCPP engine for the CSMS side
-      The core and the gateway of the evcore OCPP engine, as two systemd
-      services. They need a PostgreSQL 16 database or later, and a Valkey or
-      Redis server. The package ocpp-server installs both on this host.
+      The evcore OCPP engine as a systemd service. It needs a PostgreSQL
+      database, version 16 or later: the one of this host, or another one in
+      /etc/ocpp/ocpp.env. For a large install, the package also has the gateway
+      as a service of its own, joined to the core by Valkey or Redis.
     contents:
       - src: packaging/systemd/ocpp.service
         dst: /usr/lib/systemd/system/ocpp.service
@@ -95,11 +97,21 @@ nfpms:
     overrides:
       deb:
         dependencies: [passwd]
-        suggests: [ocpp-server]
+        # Not a dependency: the database can be on another host.
+        recommends: [postgresql (>= 16)]
+        suggests: [valkey-server | redis-server]
       rpm:
         dependencies: [shadow-utils, util-linux]
-        # No "suggests": rpm also orders an install by it, and it would put
-        # ocpp-server, whose script needs ocpp, before ocpp.
+        recommends: [postgresql-server >= 16]
+        suggests: [valkey]
+    deb:
+      # The script runs again at the end of an install of this package, which
+      # triggers ocpp-setup, and of PostgreSQL.
+      triggers:
+        interest_noawait: [ocpp-setup, /usr/lib/postgresql]
+    rpm:
+      scripts:
+        posttrans: packaging/scripts/posttrans.sh
 
   - id: ocpp-server
     package_name: ocpp-server
@@ -112,10 +124,9 @@ nfpms:
     license: *license
     section: net
     description: |-
-      OCPP engine with its database and queue on one host
-      Installs the package ocpp, PostgreSQL and Valkey, creates the database and
-      starts the services. When the database and the queue are on other hosts,
-      install only ocpp.
+      OCPP engine with its database on one host
+      Installs the packages ocpp and PostgreSQL, creates the database and starts
+      the engine. When the database is on another host, install only ocpp.
     scripts:
       postinstall: packaging/scripts/server-postinstall.sh
     overrides:
@@ -123,12 +134,10 @@ nfpms:
         dependencies:
           - ocpp
           - postgresql (>= 16)
-          - valkey-server | redis-server
       rpm:
         dependencies:
           - ocpp
           - postgresql-server >= 16
-          - valkey
 
 dockers_v2:
   - id: ocpp

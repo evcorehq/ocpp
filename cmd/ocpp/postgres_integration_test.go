@@ -193,13 +193,13 @@ func apiCertificate(
 
 // apiAddress returns the address that the core logged when it was ready.
 func apiAddress(logs string) string {
-	const (
-		before = `"api_listen_address":"`
-		after  = `"`
-	)
+	return loggedAddress(logs, "api_listen_address")
+}
 
-	_, address, _ := strings.Cut(logs, before)
-	address, _, _ = strings.Cut(address, after)
+// loggedAddress returns the address that the log line with key has.
+func loggedAddress(logs, key string) string {
+	_, address, _ := strings.Cut(logs, `"`+key+`":"`)
+	address, _, _ = strings.Cut(address, `"`)
 
 	return address
 }
@@ -261,7 +261,7 @@ func TestRun_PostgreSQL(t *testing.T) {
 
 	certificate, config := apiCertificate(t)
 	config[databaseURLSetting] = address
-	config[queueURLSetting] = "redis://queue:6379/0"
+	config[queueURLSetting] = queueServer
 	config[apiAddressSetting] = "127.0.0.1:0"
 	config["OCPP_API_TOKEN"] = apiToken
 

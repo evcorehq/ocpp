@@ -42,6 +42,7 @@ engine's own timings are fixed values, each documented with its source.
   folder with a certificate for each host name.
   [ADR 0047](0047-security-profiles-of-ocpp-2.md) adds the switch for security
   profile 0 in labs. It is the one setting that lets the engine leave the spec,
-  and it is off by default.
+  and it is off by default. [ADR 0051](0051-second-station-address.md) adds a
+  second address of the gateway, for wss.
 - No special case exists for one charger model.
 - The environment variables share the prefix `OCPP_`.

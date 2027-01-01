@@ -1,6 +1,7 @@
 # 0046. Two Linux packages: ocpp and ocpp-server
 
-- Status: Accepted
+- Status: Accepted, changed by [0052](0052-one-install-runs-the-engine.md): the
+  install of `ocpp` runs the engine, and Valkey is only for a large install
 - Date: 2027-01-01
 - Changes: [ADR 0035](0035-linux-packages.md)
 

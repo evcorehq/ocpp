@@ -17,8 +17,10 @@ the station registry and the database migrations.
 
 `ocpp` is the core of a pure OCPP engine for the CSMS side, for OCPP 1.6,
 2.0.1 and 2.1. It is not a CSMS: a CSMS is built on top of it, through its
-APIs. The engine runs as two programs: the gateway, which holds the station
-sockets, and this core, which composes the OCPP pieces.
+APIs. The engine has two parts: the gateway, which holds the station sockets, and
+this core, which composes the OCPP pieces. A small install runs both in the
+program `ocpp`. A large install runs them as two programs, joined by a queue
+server, so a restart of the core disconnects no station.
 
 The core is composition only. It reads the settings, runs the database
 migrations, keeps the station registry, serves the gateway contract and the
@@ -31,7 +33,7 @@ does.
 | Read the closed list of settings | Change protocol behaviour by a setting |
 | Run the embedded SQL migrations on start | Hold session state in memory: it lives in PostgreSQL |
 | Keep the station registry: identity, credentials, version | Store idTags or answer a business question: the CSMS does, through the Decider |
-| Serve the gateway contract over the queue port | Open a websocket: [ocppgateway](https://github.com/evcorehq/ocppgateway) does, with [ocppws](https://github.com/evcorehq/ocppws) |
+| Serve the gateway contract over the queue port | Serve a websocket itself: [ocppgateway](https://github.com/evcorehq/ocppgateway) does, with [ocppws](https://github.com/evcorehq/ocppws) |
 | Pick the version engine by subprotocol | Parse a message: [ocpp16](https://github.com/evcorehq/ocpp16), [ocpp201](https://github.com/evcorehq/ocpp201) and [ocpp21](https://github.com/evcorehq/ocpp21) do |
 | Serve the Administration API | Track a pending CALL: [ocppcore](https://github.com/evcorehq/ocppcore) does |
 
@@ -86,31 +88,23 @@ to use the engine for a CSMS, a test bench or an energy management system.
 
 ## Linux packages
 
-Each [release](https://github.com/evcorehq/ocpp/releases) has two packages, as
-`.deb` and `.rpm` files:
-
-| Package | Holds | For |
-| --- | --- | --- |
-| `ocpp` | The core and the gateway, their settings and their systemd services | A host that uses a database and a queue on other hosts |
-| `ocpp-server` | No files. It installs `ocpp`, PostgreSQL and Valkey, and sets them up | One host that runs it all |
-
-For one host, install both files. `apt` and `dnf` get PostgreSQL and Valkey from
-your distribution:
+Each [release](https://github.com/evcorehq/ocpp/releases) has the package `ocpp`,
+as `.deb` and `.rpm` files. One install gives a running engine:
 
 ```sh
 # Debian 13, Ubuntu 24.04
-sudo apt install ./ocpp_*_linux_amd64.deb ./ocpp-server_*_linux_all.deb
+sudo apt install ./ocpp_*_linux_amd64.deb
 
 # Red Hat, Rocky, Alma. Version 9 has PostgreSQL 16 as a module:
 sudo dnf module enable postgresql:16
-sudo dnf install ./ocpp_*_linux_amd64.rpm ./ocpp-server_*_linux_all.rpm
+sudo dnf install ./ocpp_*_linux_amd64.rpm
 ```
 
+`apt` and `dnf` also install PostgreSQL from your distribution. On a host that
+has PostgreSQL 16 or later, `sudo dpkg -i ocpp_*_linux_amd64.deb` is enough too.
 The install creates the database `ocpp`, makes a random API token and starts the
-services. The queue is a third service, `ocpp-queue`: a Valkey or Redis server
-for the engine only, on a Unix socket. It does not touch the server that your
-distribution runs. The engine is then ready. Create a station, and it can connect
-to `ws://<host>:9000/CP001`:
+service `ocpp`, which is the core and the gateway. Create a station, and it can
+connect to `ws://<host>:9000/CP001`:
 
 ```sh
 token="$(sudo sed -n 's/^OCPP_API_TOKEN="\(.*\)"/\1/p' /etc/ocpp/ocpp.env)"
@@ -118,17 +112,22 @@ curl -X POST localhost:8080/v1/stations \
     -H "Authorization: Bearer $token" -d '{"stationId":"CP001"}'
 ```
 
-For a database and a queue on other hosts, install only `ocpp`. Set
-`OCPP_DATABASE_URL` and `OCPP_QUEUE_URL` in `/etc/ocpp/ocpp.env`, then run
-`sudo ocpp-setup`. It starts the services.
+Every setting is in `/etc/ocpp/ocpp.env`, with a comment. After a change, run
+`sudo ocpp-setup`: it applies the settings and keeps the data. An upgrade
+keeps this file. It only adds `OCPP_QUEUE_URL` to settings that do not have it.
 
 | To | Do |
 | --- | --- |
-| Change a setting | Edit `/etc/ocpp/ocpp.env`, then `sudo systemctl restart ocpp ocpp-gateway` |
+| Change a setting | Edit `/etc/ocpp/ocpp.env`, then `sudo ocpp-setup` |
+| Use a database on another host | Set `OCPP_DATABASE_URL`, then `sudo ocpp-setup`. To install without PostgreSQL, add `--no-install-recommends` to `apt`, or `--setopt=install_weak_deps=False` to `dnf` |
+| Keep the stations connected while the core restarts | Install Valkey and set `OCPP_QUEUE_URL`, then `sudo ocpp-setup`. It starts the services `ocpp-gateway` and `ocpp-queue` too. See [Small and large](docs/install.md#small-and-large) |
 | Read the log | `journalctl -u ocpp -u ocpp-gateway -u ocpp-queue` |
 | Open the API to other hosts | Set `OCPP_API_LISTEN_ADDRESS` and the two `OCPP_API_TLS_` files. The API listens on `127.0.0.1:8080` until then |
-| Upgrade | Install the new package. It keeps the settings and the data, and restarts the queue, the core and the gateway, so the stations connect again |
-| Remove | `sudo apt remove ocpp` or `sudo dnf remove ocpp`, which also removes `ocpp-server`. The settings stay; `sudo apt purge ocpp` deletes them. The database always stays |
+| Upgrade | Install the new package. It keeps the settings and the data, and restarts the services that run, so the stations connect again |
+| Remove | `sudo apt remove ocpp` or `sudo dnf remove ocpp`. The settings stay; `sudo apt purge ocpp` deletes them. The database always stays |
+
+The package `ocpp-server` has no files. It makes PostgreSQL a hard dependency, for
+a host that must have its own.
 
 A release also has archives with both programs for Linux, macOS and Windows,
 and the images `ghcr.io/evcorehq/ocpp` and `ghcr.io/evcorehq/ocpp-gateway`.
@@ -140,23 +139,26 @@ cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-[ADR 0035](docs/adr/0035-linux-packages.md) and
-[ADR 0046](docs/adr/0046-two-linux-packages.md) explain the choices.
+[ADR 0035](docs/adr/0035-linux-packages.md),
+[ADR 0046](docs/adr/0046-two-linux-packages.md) and
+[ADR 0052](docs/adr/0052-one-install-runs-the-engine.md) explain the choices.
 
 ## Usage
 
 The core program reads its settings from environment variables. The required
 ones are the database URL, the queue URL and the API token. On start it runs
-its migrations. Then it takes the gateway contract from the queue, a Redis or
-Valkey server, and runs the engines of OCPP 1.6, 2.0.1 and 2.1. On `:8080` it
-serves the Administration, Command, Data and Events APIs and the gRPC health
-service. It opens no websocket: the gateway does.
+its migrations. Then it takes the gateway contract from the queue, and runs the
+engines of OCPP 1.6, 2.0.1 and 2.1. On `:8080` it serves the Administration,
+Command, Data and Events APIs and the gRPC health service. With the queue URL
+`memory://` it also runs the gateway, so the stations connect to it on `:9000`.
+With the address of a Redis or Valkey server, the gateway is a program of its
+own.
 
 ```sh
 go install github.com/evcorehq/ocpp/cmd/ocpp@latest
 export OCPP_API_TOKEN="$(openssl rand -hex 32)"
 OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp \
-    OCPP_QUEUE_URL=redis://localhost:6379/0 ocpp
+    OCPP_QUEUE_URL=memory:// ocpp
 ```
 
 The queue server needs `appendonly yes` and `maxmemory-policy noeviction`, so
@@ -371,9 +373,9 @@ modules:
 | [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) | Takes the accents off a letter, for the slug of an operator ([ADR 0040](docs/adr/0040-operators.md)). The standard library cannot decompose a character. Only `operator` imports it. |
 | [go.opentelemetry.io/otel](https://github.com/open-telemetry/opentelemetry-go) | The OpenTelemetry API: traces and metrics ([ADR 0037](docs/adr/0037-opentelemetry.md)). The SDK comes in through package `telemetry` of the gateway. Tests also read OTLP with `go.opentelemetry.io/proto/otlp`. |
 | [github.com/evcorehq/ocppqueue](https://github.com/evcorehq/ocppqueue) | The queue port and its drivers (ADR 0043). Its driver for Redis and Valkey brings in [go-redis](https://github.com/redis/go-redis). |
-| [github.com/evcorehq/ocppgateway](https://github.com/evcorehq/ocppgateway) | The packages `telemetry` and `traceparent` for OpenTelemetry, which the core and the gateway share ([ADR 0037](docs/adr/0037-opentelemetry.md)). The core imports nothing else of the gateway. The `tool` line of `go.mod` pins the gateway program that the release packages hold ([ADR 0035](docs/adr/0035-linux-packages.md)). |
+| [github.com/evcorehq/ocppgateway](https://github.com/evcorehq/ocppgateway) | The packages `telemetry` and `traceparent` for OpenTelemetry, which the core and the gateway share ([ADR 0037](docs/adr/0037-opentelemetry.md)). `cmd/ocpp` also imports the gateway itself, for a small install ([ADR 0049](docs/adr/0049-small-install-in-one-program.md)). The `tool` line of `go.mod` pins the gateway program that the release packages hold ([ADR 0035](docs/adr/0035-linux-packages.md)). |
 | [github.com/evcorehq/ocppws](https://github.com/evcorehq/ocppws) | The WebSocket, used only under `examples`. |
-| [github.com/coder/websocket](https://github.com/coder/websocket) | The simulated station in the tests of the examples and in `scripts/station`. |
+| [github.com/coder/websocket](https://github.com/coder/websocket) | The simulated station in the tests of `cmd/ocpp` and of the examples, and in `scripts/station`. |
 | [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 16 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |
 
 ## Migrations

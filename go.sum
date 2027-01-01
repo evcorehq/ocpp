@@ -77,8 +77,8 @@ github.com/evcorehq/ocppapi v0.10.2 h1:8Srs4tTeQI33C9RD6wn3vwbBsDRHdugNEfdbTYyIp
 github.com/evcorehq/ocppapi v0.10.2/go.mod h1:1chYwCc2Oi8VC7BRUBVit8Ic9rXG/20mwqNSIqnuav0=
 github.com/evcorehq/ocppcore v0.7.2-0.20270101221040-521045948233 h1:bYPcWuIVCsTcEYZqsljlAtJowXJYU5aU4xjlPxtWYqk=
 github.com/evcorehq/ocppcore v0.7.2-0.20270101221040-521045948233/go.mod h1:HW+J84pMRyhzH+BCzUbEfnw3ntM1GGO5D9xOAjrtRXM=
-github.com/evcorehq/ocppgateway v0.4.2-0.20270101215417-162387387c8a h1:kKPwe2eJggtiGgLoT2FQnuIeVfV82XlDZL61k46qROA=
-github.com/evcorehq/ocppgateway v0.4.2-0.20270101215417-162387387c8a/go.mod h1:bTiV1+q9GSknkmQWyJMnf5mpC/sPt+5QHPHf25/aJbc=
+github.com/evcorehq/ocppgateway v0.4.2-0.20270101222022-20d9b02defbd h1:iaZ/8jVpsjpAcyfI6w95kL5hCZgT7oo2IxDenjmU0Ow=
+github.com/evcorehq/ocppgateway v0.4.2-0.20270101222022-20d9b02defbd/go.mod h1:bTiV1+q9GSknkmQWyJMnf5mpC/sPt+5QHPHf25/aJbc=
 github.com/evcorehq/ocppqueue v0.1.4-0.20270101214837-4dab6415047b h1:/JsKeUfLQ1g8j/DQ11xlUJCRQahMr1dLoF4KO/+7btc=
 github.com/evcorehq/ocppqueue v0.1.4-0.20270101214837-4dab6415047b/go.mod h1:VomaQbqAhsMm/Ke1VYvqrZz3f82RKCElN3epwKbqwr4=
 github.com/evcorehq/ocppsecurity v0.3.1-0.20270101132544-2b9d7a95b290 h1:umHHbNVNnbLzM8/lBSf8KWRPlpsX+ZwT0joZoLG3syI=
