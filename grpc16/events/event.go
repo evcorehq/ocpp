@@ -207,11 +207,13 @@ func stopTransaction(event transaction.Stopped) *events.Event {
 		event.ChargePoint,
 		&pb.Event{Body: &pb.Event_StopTransaction{
 			StopTransaction: &pb.StopTransaction{
-				IdTag:           pbconv.OptionalIdTag(request.IdTag()),
-				MeterStop:       request.MeterStop().Value(),
-				Timestamp:       pbconv.Timestamp(request.Timestamp()),
-				TransactionId:   request.TransactionId().Value(),
-				Reason:          pbconv.Reason(request.Reason()),
+				IdTag:         pbconv.OptionalIdTag(request.IdTag()),
+				MeterStop:     request.MeterStop().Value(),
+				Timestamp:     pbconv.Timestamp(request.Timestamp()),
+				TransactionId: request.TransactionId().Value(),
+				Reason: pbconv.OptionalProtoValue[types.Reason](
+					request.Reason(),
+				),
 				TransactionData: pbconv.MeterValues(request.TransactionData()),
 				IdTagInfo: pbconv.IdTagInfoProto(
 					event.Response.IdTagInfo(),

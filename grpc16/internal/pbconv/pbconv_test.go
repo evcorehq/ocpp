@@ -4,6 +4,7 @@ package pbconv
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,10 +33,11 @@ const (
 	none     = pb.AuthorizationStatus_AUTHORIZATION_STATUS_UNSPECIFIED
 )
 
-// checkEnum checks that each value of the proto enum P is a value of the
-// enumeration S of the spec, and that both directions agree.
+// checkEnum checks that the proto enum P has each value in spec, that each of
+// its values is one of the enumeration S of the spec, and that both directions
+// agree.
 func checkEnum[P protoEnum, S ~string](
-	t *testing.T, parse func(string) (S, error),
+	t *testing.T, parse func(string) (S, error), spec string,
 ) {
 	t.Helper()
 
@@ -47,6 +49,12 @@ func checkEnum[P protoEnum, S ~string](
 		number := P(values.Get(index).Number())
 		if number != none {
 			checkValue(t, number, parse)
+		}
+	}
+
+	for value := range strings.FieldsSeq(spec) {
+		if ProtoValue[P](S(value)) == none {
+			t.Errorf("%T has no %s", none, value)
 		}
 	}
 }
@@ -72,32 +80,76 @@ func checkValue[P protoEnum, S ~string](
 }
 
 // Each enumeration of the APIs has the values of the spec (chapter 7, and the
-// Security Whitepaper).
+// Security Whitepaper), and no other.
+//
+//nolint:funlen // one call for each enumeration
 func TestEnum_matchesSpec(t *testing.T) {
 	t.Parallel()
 
-	checkEnum[pb.AuthorizationStatus](t, types.ParseAuthorizationStatus)
-	checkEnum[pb.DataTransferStatus](t, types.ParseDataTransferStatus)
-	checkEnum[pb.RegistrationStatus](t, types.ParseRegistrationStatus)
-	checkEnum[pb.Reason](t, types.ParseReason)
-	checkEnum[pb.ReadingContext](t, types.ParseReadingContext)
-	checkEnum[pb.ValueFormat](t, types.ParseValueFormat)
-	checkEnum[pb.Measurand](t, types.ParseMeasurand)
-	checkEnum[pb.Phase](t, types.ParsePhase)
-	checkEnum[pb.Location](t, types.ParseLocation)
-	checkEnum[pb.UnitOfMeasure](t, types.ParseUnitOfMeasure)
-	checkEnum[pb.ChargePointErrorCode](t, types.ParseChargePointErrorCode)
-	checkEnum[pb.ChargePointStatus](t, types.ParseChargePointStatus)
-	checkEnum[events.DiagnosticsStatus](t, types.ParseDiagnosticsStatus)
-	checkEnum[events.FirmwareStatus](t, types.ParseFirmwareStatus)
+	checkEnum[pb.AuthorizationStatus](t, types.ParseAuthorizationStatus, `
+		Accepted Blocked Expired Invalid ConcurrentTx`)
+	checkEnum[pb.DataTransferStatus](t, types.ParseDataTransferStatus, `
+		Accepted Rejected UnknownMessageId UnknownVendorId`)
+	checkEnum[pb.RegistrationStatus](t, types.ParseRegistrationStatus, `
+		Accepted Pending Rejected`)
+	checkEnum[pb.Reason](t, types.ParseReason, `
+		DeAuthorized EmergencyStop EVDisconnected HardReset Local Other
+		PowerLoss Reboot Remote SoftReset UnlockCommand`)
+	checkEnum[pb.ReadingContext](t, types.ParseReadingContext, `
+		Interruption.Begin Interruption.End Other Sample.Clock
+		Sample.Periodic Transaction.Begin Transaction.End Trigger`)
+	checkEnum[pb.ValueFormat](t, types.ParseValueFormat, `
+		Raw SignedData`)
+	checkEnum[pb.Measurand](t, types.ParseMeasurand, `
+		Current.Export Current.Import Current.Offered
+		Energy.Active.Export.Register Energy.Active.Import.Register
+		Energy.Reactive.Export.Register Energy.Reactive.Import.Register
+		Energy.Active.Export.Interval Energy.Active.Import.Interval
+		Energy.Reactive.Export.Interval Energy.Reactive.Import.Interval
+		Frequency Power.Active.Export Power.Active.Import Power.Factor
+		Power.Offered Power.Reactive.Export Power.Reactive.Import RPM SoC
+		Temperature Voltage`)
+	checkEnum[pb.Phase](t, types.ParsePhase, `
+		L1 L2 L3 N L1-N L2-N L3-N L1-L2 L2-L3 L3-L1`)
+	checkEnum[pb.Location](t, types.ParseLocation, `
+		Body Cable EV Inlet Outlet`)
+	checkEnum[pb.UnitOfMeasure](t, types.ParseUnitOfMeasure, `
+		Wh kWh varh kvarh W kW VA kVA var kvar A V Celsius Fahrenheit K
+		Percent`)
+	checkEnum[pb.ChargePointErrorCode](t, types.ParseChargePointErrorCode, `
+		ConnectorLockFailure EVCommunicationError GroundFailure
+		HighTemperature InternalError LocalListConflict NoError OtherError
+		OverCurrentFailure OverVoltage PowerMeterFailure PowerSwitchFailure
+		ReaderFailure ResetFailure UnderVoltage WeakSignal`)
+	checkEnum[pb.ChargePointStatus](t, types.ParseChargePointStatus, `
+		Available Preparing Charging SuspendedEVSE SuspendedEV Finishing
+		Reserved Unavailable Faulted`)
+	checkEnum[events.DiagnosticsStatus](t, types.ParseDiagnosticsStatus, `
+		Idle Uploaded UploadFailed Uploading`)
+	checkEnum[events.FirmwareStatus](t, types.ParseFirmwareStatus, `
+		Downloaded DownloadFailed Downloading Idle InstallationFailed
+		Installing Installed`)
 	checkEnum[events.UploadLogStatusEnumType](
-		t, types.ParseUploadLogStatusEnumType,
+		t,
+		types.ParseUploadLogStatusEnumType,
+		`
+		BadMessage Idle NotSupportedOperation PermissionDenied Uploaded
+		UploadFailure Uploading`,
 	)
 	checkEnum[events.FirmwareStatusEnumType](
-		t, types.ParseFirmwareStatusEnumType,
+		t,
+		types.ParseFirmwareStatusEnumType,
+		`
+		Downloaded DownloadFailed Downloading DownloadScheduled
+		DownloadPaused Idle InstallationFailed Installing Installed
+		InstallRebooting InstallScheduled InstallVerificationFailed
+		InvalidSignature SignatureVerified`,
 	)
 	checkEnum[decider.GenericStatusEnumType](
-		t, types.ParseGenericStatusEnumType,
+		t,
+		types.ParseGenericStatusEnumType,
+		`
+		Accepted Rejected`,
 	)
 }
 
@@ -106,12 +158,12 @@ func TestProtoValue_unknown(t *testing.T) {
 	t.Parallel()
 
 	unknown := types.Reason("Unknown")
-	if got := Reason(&unknown); got != pb.Reason_REASON_UNSPECIFIED {
-		t.Errorf("Reason(Unknown) = %s", got)
-	}
 
-	if got := Reason(nil); got != pb.Reason_REASON_UNSPECIFIED {
-		t.Errorf("Reason(nil) = %s", got)
+	for _, value := range []*types.Reason{&unknown, nil} {
+		got := OptionalProtoValue[pb.Reason](value)
+		if got != pb.Reason_REASON_UNSPECIFIED {
+			t.Errorf("OptionalProtoValue = %s, want UNSPECIFIED", got)
+		}
 	}
 }
 

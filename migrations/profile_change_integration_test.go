@@ -4,9 +4,6 @@ package migrations
 
 import (
 	"testing"
-
-	"github.com/evcorehq/ocpp/internal/migrate"
-	"github.com/evcorehq/testkit/testdb"
 )
 
 // A change to a lower security profile from v0.4.0 or earlier would still let
@@ -15,15 +12,7 @@ func TestUp_EndsChangesToALowerProfile(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	database := testdb.Pool(t)
-
-	execute(ctx, t, database, "DROP SCHEMA public CASCADE")
-	execute(ctx, t, database, "CREATE SCHEMA public")
-
-	err := migrate.Up(ctx, database, Name, filesBefore(t, "0012"))
-	if err != nil {
-		t.Fatalf("the migrations before 0012: %v", err)
-	}
+	database := databaseBefore(t, "0012")
 
 	execute(ctx, t, database, `
 		INSERT INTO station (operator_id, identity_key, identity,
@@ -39,7 +28,7 @@ func TestUp_EndsChangesToALowerProfile(t *testing.T) {
 			('none', 0, '[]')
 		) AS station (key, profile, changes)`)
 
-	err = Up(ctx, database)
+	err := Up(ctx, database)
 	if err != nil {
 		t.Fatalf("Up: %v", err)
 	}

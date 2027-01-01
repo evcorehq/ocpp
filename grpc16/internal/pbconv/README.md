@@ -37,7 +37,6 @@ spec_value. [SpecValue] and [ProtoValue] use it. UNSPECIFIED has none.
 | [`OptionalText`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalText) | OptionalText returns the text of an optional CiString, or nil. |
 | [`OptionalTimestamp`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#OptionalTimestamp) | OptionalTimestamp returns the proto form of an optional dateTime, or nil. |
 | [`ProtoValue`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#ProtoValue) | ProtoValue returns the proto enum value with the spec value, or UNSPECIFIED when there is none. |
-| [`Reason`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#Reason) | Reason returns the proto value of an optional Reason (section 7.36). |
 | [`SpecValue`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#SpecValue) | SpecValue returns the spec value of a proto enum value: its option spec_value. |
 | [`StartTransaction`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#StartTransaction) | StartTransaction returns the proto form of a StartTransaction.req (section 6.45) with its answer (section 6.46). |
 | [`StatusNotification`](https://pkg.go.dev/github.com/evcorehq/ocpp/grpc16/internal/pbconv#StatusNotification) | StatusNotification returns the proto form of a StatusNotification.req (section 6.47). |

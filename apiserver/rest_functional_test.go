@@ -5,7 +5,6 @@ package apiserver_test
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -50,8 +49,7 @@ func startAdmin(
 		all, new(command.UnimplementedCommandServiceServer),
 	)
 
-	source, err := new(net.ListenConfig).Listen(tb.Context(), network, loopback)
-	check(tb, err)
+	source := listen(tb)
 
 	return serveOn(tb, source, all, apiserver.OneToken(token, all))
 }

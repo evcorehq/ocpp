@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/evcorehq/ocppsecurity"
 )
 
 // ErrOffline reports that a station has no open connection.
@@ -62,6 +64,12 @@ type Engine interface {
 	// station identity. The server refuses a station with another one with
 	// HTTP 404, before it opens a connection.
 	Allows(stationID string) bool
+	// AllowsProfile reports whether the version lets the station of conn
+	// connect with the security profile. The registry has checked before that
+	// the station uses it.
+	AllowsProfile(
+		ctx context.Context, conn Conn, profile ocppsecurity.Profile,
+	) bool
 	// Open starts the session of a connection. The server calls it before
 	// it accepts the connection, so a failed Open refuses nothing: the
 	// Connect is delivered again.

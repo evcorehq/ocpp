@@ -165,8 +165,13 @@ func (s *Store16) SaveTransaction(
 		return err
 	}
 
+	added, err := storedEvents(records, encodeEvent16)
+	if err != nil {
+		return err
+	}
+
 	return s.inSession(ctx, func(queries scopedQueries) error {
-		again, err := hasEvents(ctx, queries, records, encodeEvent16)
+		again, err := hasEvents(ctx, queries, added)
 		if err != nil || again {
 			return err
 		}
@@ -176,7 +181,7 @@ func (s *Store16) SaveTransaction(
 			return err
 		}
 
-		return addEvents(ctx, queries, records, encodeEvent16)
+		return addEvents(ctx, queries, added)
 	})
 }
 
@@ -337,7 +342,7 @@ func withRecordedValues(
 	}
 
 	requests, err := decodeAll16[metervalues.Req](rows)
-	if err != nil || len(requests) == noRows {
+	if err != nil || len(requests) == empty {
 		return running, err
 	}
 

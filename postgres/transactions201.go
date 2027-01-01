@@ -49,7 +49,12 @@ func (s *Store201) SaveTransactionEvent(
 	case types.TransactionEventEnumTypeUpdated:
 		fallthrough
 	default:
-		// putUpdated saves an Updated event in its own table.
+		// putUpdated201 saves an Updated event in its own table.
+	}
+
+	added, err := storedEvents(saved, encodeEvent201)
+	if err != nil {
+		return err
 	}
 
 	return s.inSession(ctx, func(queries scopedQueries) error {
@@ -58,7 +63,7 @@ func (s *Store201) SaveTransactionEvent(
 			return fmt.Errorf("postgres: put transaction: %w", err)
 		}
 
-		err = putUpdated(ctx, queries, event, gen.PutUpdatedEventParams{
+		err = putUpdated201(ctx, queries, event, gen.PutUpdatedEventParams{
 			TransactionPosition: position,
 			SeqNo:               event.SeqNo().Value(),
 			Request:             request,
@@ -67,12 +72,12 @@ func (s *Store201) SaveTransactionEvent(
 			return err
 		}
 
-		return addEvents(ctx, queries, saved, encodeEvent201)
+		return addEvents(ctx, queries, added)
 	})
 }
 
-// putUpdated saves the row of event when it is an Updated event.
-func putUpdated(
+// putUpdated201 saves the row of event when it is an Updated event.
+func putUpdated201(
 	ctx context.Context,
 	queries scopedQueries,
 	event transactionevent.Request,
@@ -121,7 +126,7 @@ func (s *Store201) Transaction(
 		)
 	}
 
-	return withEvents(found, updated...)
+	return withEvents201(found, updated...)
 }
 
 // Transactions implements the Reader of the Data API: the transactions that
@@ -212,15 +217,15 @@ func fromTransactionRow201(
 		)
 	}
 
-	return withEvents(
+	return withEvents201(
 		transaction.New(identity, transactionId),
 		row.StartRequest, row.StopRequest,
 	)
 }
 
-// withEvents returns current with the stored events. It passes over JSON
+// withEvents201 returns current with the stored events. It passes over JSON
 // null: an event that the CSMS has not received.
-func withEvents(
+func withEvents201(
 	current transaction.Transaction,
 	stored ...json.RawMessage,
 ) (transaction.Transaction, error) {

@@ -21,6 +21,7 @@ import (
 	"github.com/evcorehq/ocpp201messages/transactionevent"
 	pb "github.com/evcorehq/ocppapi/ocpp201/decider"
 	"github.com/evcorehq/ocppapi/ocpp201/messages"
+	"google.golang.org/grpc"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -51,19 +52,14 @@ func (c *Client) Authorize(
 	station ocpp201j.ChargingStationIdentity,
 	request authorize.Request,
 ) (authorize.Response, error) {
-	asked, err := pbconv.FromRequest(request, new(messages.AuthorizeRequest))
-	if err != nil {
-		return authorize.Response{}, err
-	}
-
-	answer, err := c.service.Authorize(ctx, &pb.AuthorizeRequest{
-		StationId: station.Value(), Request: asked,
-	})
-	if err != nil {
-		return authorize.Response{}, fmt.Errorf(wrapCall, request, err)
-	}
-
-	return fromMessage[authorize.Response](answer.GetResponse())
+	return ask[authorize.Response](
+		ctx, request, new(messages.AuthorizeRequest), c.service.Authorize,
+		func(asked *messages.AuthorizeRequest) *pb.AuthorizeRequest {
+			return &pb.AuthorizeRequest{
+				StationId: station.Value(), Request: asked,
+			}
+		},
+	)
 }
 
 // BootNotification implements the Decider port. The currentTime of the
@@ -105,19 +101,14 @@ func (c *Client) DataTransfer(
 	station ocpp201j.ChargingStationIdentity,
 	request datatransfer.Request,
 ) (datatransfer.Response, error) {
-	asked, err := pbconv.FromRequest(request, new(messages.DataTransferRequest))
-	if err != nil {
-		return datatransfer.Response{}, err
-	}
-
-	answer, err := c.service.DataTransfer(ctx, &pb.DataTransferRequest{
-		StationId: station.Value(), Request: asked,
-	})
-	if err != nil {
-		return datatransfer.Response{}, fmt.Errorf(wrapCall, request, err)
-	}
-
-	return fromMessage[datatransfer.Response](answer.GetResponse())
+	return ask[datatransfer.Response](
+		ctx, request, new(messages.DataTransferRequest), c.service.DataTransfer,
+		func(asked *messages.DataTransferRequest) *pb.DataTransferRequest {
+			return &pb.DataTransferRequest{
+				StationId: station.Value(), Request: asked,
+			}
+		},
+	)
 }
 
 // Get15118EVCertificate implements the Decider port.
@@ -126,27 +117,19 @@ func (c *Client) Get15118EVCertificate(
 	station ocpp201j.ChargingStationIdentity,
 	request get15118evcertificate.Request,
 ) (get15118evcertificate.Response, error) {
-	asked, err := pbconv.FromRequest(
+	return ask[get15118evcertificate.Response](
+		ctx,
 		request,
 		new(messages.Get15118EVCertificateRequest),
-	)
-	if err != nil {
-		return get15118evcertificate.Response{}, err
-	}
-
-	answer, err := c.service.Get15118EVCertificate(
-		ctx,
-		&pb.Get15118EVCertificateRequest{
-			StationId: station.Value(), Request: asked,
+		c.service.Get15118EVCertificate,
+		func(
+			asked *messages.Get15118EVCertificateRequest,
+		) *pb.Get15118EVCertificateRequest {
+			return &pb.Get15118EVCertificateRequest{
+				StationId: station.Value(), Request: asked,
+			}
 		},
 	)
-	if err != nil {
-		return get15118evcertificate.Response{}, fmt.Errorf(
-			wrapCall, request, err,
-		)
-	}
-
-	return fromMessage[get15118evcertificate.Response](answer.GetResponse())
 }
 
 // GetCertificateStatus implements the Decider port.
@@ -155,27 +138,19 @@ func (c *Client) GetCertificateStatus(
 	station ocpp201j.ChargingStationIdentity,
 	request getcertificatestatus.Request,
 ) (getcertificatestatus.Response, error) {
-	asked, err := pbconv.FromRequest(
+	return ask[getcertificatestatus.Response](
+		ctx,
 		request,
 		new(messages.GetCertificateStatusRequest),
-	)
-	if err != nil {
-		return getcertificatestatus.Response{}, err
-	}
-
-	answer, err := c.service.GetCertificateStatus(
-		ctx,
-		&pb.GetCertificateStatusRequest{
-			StationId: station.Value(), Request: asked,
+		c.service.GetCertificateStatus,
+		func(
+			asked *messages.GetCertificateStatusRequest,
+		) *pb.GetCertificateStatusRequest {
+			return &pb.GetCertificateStatusRequest{
+				StationId: station.Value(), Request: asked,
+			}
 		},
 	)
-	if err != nil {
-		return getcertificatestatus.Response{}, fmt.Errorf(
-			wrapCall, request, err,
-		)
-	}
-
-	return fromMessage[getcertificatestatus.Response](answer.GetResponse())
 }
 
 // NotifyEVChargingNeeds implements the Decider port.
@@ -184,27 +159,19 @@ func (c *Client) NotifyEVChargingNeeds(
 	station ocpp201j.ChargingStationIdentity,
 	request notifyevchargingneeds.Request,
 ) (notifyevchargingneeds.Response, error) {
-	asked, err := pbconv.FromRequest(
+	return ask[notifyevchargingneeds.Response](
+		ctx,
 		request,
 		new(messages.NotifyEVChargingNeedsRequest),
-	)
-	if err != nil {
-		return notifyevchargingneeds.Response{}, err
-	}
-
-	answer, err := c.service.NotifyEVChargingNeeds(
-		ctx,
-		&pb.NotifyEVChargingNeedsRequest{
-			StationId: station.Value(), Request: asked,
+		c.service.NotifyEVChargingNeeds,
+		func(
+			asked *messages.NotifyEVChargingNeedsRequest,
+		) *pb.NotifyEVChargingNeedsRequest {
+			return &pb.NotifyEVChargingNeedsRequest{
+				StationId: station.Value(), Request: asked,
+			}
 		},
 	)
-	if err != nil {
-		return notifyevchargingneeds.Response{}, fmt.Errorf(
-			wrapCall, request, err,
-		)
-	}
-
-	return fromMessage[notifyevchargingneeds.Response](answer.GetResponse())
 }
 
 // NotifyEVChargingSchedule implements the Decider port.
@@ -213,27 +180,19 @@ func (c *Client) NotifyEVChargingSchedule(
 	station ocpp201j.ChargingStationIdentity,
 	request notifyevchargingschedule.Request,
 ) (notifyevchargingschedule.Response, error) {
-	asked, err := pbconv.FromRequest(
+	return ask[notifyevchargingschedule.Response](
+		ctx,
 		request,
 		new(messages.NotifyEVChargingScheduleRequest),
-	)
-	if err != nil {
-		return notifyevchargingschedule.Response{}, err
-	}
-
-	answer, err := c.service.NotifyEVChargingSchedule(
-		ctx,
-		&pb.NotifyEVChargingScheduleRequest{
-			StationId: station.Value(), Request: asked,
+		c.service.NotifyEVChargingSchedule,
+		func(
+			asked *messages.NotifyEVChargingScheduleRequest,
+		) *pb.NotifyEVChargingScheduleRequest {
+			return &pb.NotifyEVChargingScheduleRequest{
+				StationId: station.Value(), Request: asked,
+			}
 		},
 	)
-	if err != nil {
-		return notifyevchargingschedule.Response{}, fmt.Errorf(
-			wrapCall, request, err,
-		)
-	}
-
-	return fromMessage[notifyevchargingschedule.Response](answer.GetResponse())
 }
 
 // SignCertificate implements the Decider port.
@@ -242,22 +201,19 @@ func (c *Client) SignCertificate(
 	station ocpp201j.ChargingStationIdentity,
 	request signcertificate.Request,
 ) (signcertificate.Response, error) {
-	asked, err := pbconv.FromRequest(
+	return ask[signcertificate.Response](
+		ctx,
 		request,
 		new(messages.SignCertificateRequest),
+		c.service.SignCertificate,
+		func(
+			asked *messages.SignCertificateRequest,
+		) *pb.SignCertificateRequest {
+			return &pb.SignCertificateRequest{
+				StationId: station.Value(), Request: asked,
+			}
+		},
 	)
-	if err != nil {
-		return signcertificate.Response{}, err
-	}
-
-	answer, err := c.service.SignCertificate(ctx, &pb.SignCertificateRequest{
-		StationId: station.Value(), Request: asked,
-	})
-	if err != nil {
-		return signcertificate.Response{}, fmt.Errorf(wrapCall, request, err)
-	}
-
-	return fromMessage[signcertificate.Response](answer.GetResponse())
 }
 
 // TransactionEvent implements the Decider port.
@@ -266,22 +222,52 @@ func (c *Client) TransactionEvent(
 	station ocpp201j.ChargingStationIdentity,
 	request transactionevent.Request,
 ) (transactionevent.Response, error) {
-	asked, err := pbconv.FromRequest(
+	return ask[transactionevent.Response](
+		ctx,
 		request,
 		new(messages.TransactionEventRequest),
+		c.service.TransactionEvent,
+		func(
+			asked *messages.TransactionEventRequest,
+		) *pb.TransactionEventRequest {
+			return &pb.TransactionEventRequest{
+				StationId: station.Value(), Request: asked,
+			}
+		},
 	)
+}
+
+// ask sends request to the CSMS with call, and returns the response of the spec
+// in its answer. asked gets the request in the form of the API, and wrap adds
+// the station to it.
+//
+//nolint:ireturn // R is a type parameter, not an interface.
+func ask[
+	R ocpp201j.ResponsePayload,
+	Q ocpp201j.RequestPayload,
+	M, P proto.Message,
+	W any,
+	A interface{ GetResponse() P },
+](
+	ctx context.Context,
+	request Q,
+	asked M,
+	call func(context.Context, W, ...grpc.CallOption) (A, error),
+	wrap func(M) W,
+) (R, error) {
+	var none R
+
+	asked, err := pbconv.FromRequest(request, asked)
 	if err != nil {
-		return transactionevent.Response{}, err
+		return none, err
 	}
 
-	answer, err := c.service.TransactionEvent(ctx, &pb.TransactionEventRequest{
-		StationId: station.Value(), Request: asked,
-	})
+	answer, err := call(ctx, wrap(asked))
 	if err != nil {
-		return transactionevent.Response{}, fmt.Errorf(wrapCall, request, err)
+		return none, fmt.Errorf(wrapCall, request, err)
 	}
 
-	return fromMessage[transactionevent.Response](answer.GetResponse())
+	return fromMessage[R](answer.GetResponse())
 }
 
 // fromMessage returns the response of the spec in the answer of the CSMS, or

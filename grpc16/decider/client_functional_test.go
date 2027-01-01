@@ -344,22 +344,6 @@ func TestClient_BootNotification_invalidAnswer(t *testing.T) {
 	}
 }
 
-// A CSMS that does not implement an operation gives no answer.
-func TestClient_BootNotification_unimplemented(t *testing.T) {
-	t.Parallel()
-
-	client := dial(t, &pb.UnimplementedDeciderServiceServer{})
-
-	_, err := client.BootNotification(t.Context(), station, bootRequest(t))
-	if status.Code(err) != codes.Unimplemented {
-		t.Errorf("err = %v, want Unimplemented", err)
-	}
-
-	if errors.Is(err, decider.ErrInvalidAnswer) {
-		t.Error("a failed call is not an invalid answer")
-	}
-}
-
 // The caller's deadline ends a slow call: the Decider deadline stays below
 // the Charge Point's timeout (ADR 0017).
 func TestClient_BootNotification_deadline(t *testing.T) {
@@ -406,22 +390,19 @@ func TestClient_Authorize(t *testing.T) {
 		`{"stationId":"CP001","idTag":"04A2B3C4"}`)
 }
 
-// An answer without idTagInfo is no answer (OCPP 1.6, section 6.2:
-// idTagInfo is required).
-func TestClient_Authorize_noIdTagInfo(t *testing.T) {
-	t.Parallel()
+// startRequest is a StartTransaction.req with every field.
+func startRequest(t *testing.T) starttransaction.Req {
+	t.Helper()
 
-	fake := newCSMS()
-	fake.auth = &pb.AuthorizeResponse{IdTagInfo: nil}
+	reservationID := integer(t, reservation)
 
-	request := authorize.NewReq(authorize.ReqFields{
-		IdTag: idToken(t),
-	})
-
-	_, err := dial(t, fake).Authorize(t.Context(), station, request)
-	if !errors.Is(err, decider.ErrInvalidAnswer) {
-		t.Errorf("err = %v, want ErrInvalidAnswer", err)
-	}
+	return ok(starttransaction.NewReq(starttransaction.ReqFields{
+		ConnectorId:   integer(t, connector),
+		IdTag:         idToken(t),
+		MeterStart:    integer(t, meterStart),
+		ReservationId: &reservationID,
+		Timestamp:     dateTime(t),
+	})).get(t)
 }
 
 // StartTransaction sends every field of the .req (OCPP 1.6, section 6.45)
@@ -434,17 +415,8 @@ func TestClient_StartTransaction(t *testing.T) {
 		pbtypes.AuthorizationStatus_AUTHORIZATION_STATUS_CONCURRENT_TX,
 	)}
 
-	reservationID := integer(t, reservation)
-	request := ok(starttransaction.NewReq(starttransaction.ReqFields{
-		ConnectorId:   integer(t, connector),
-		IdTag:         idToken(t),
-		MeterStart:    integer(t, meterStart),
-		ReservationId: &reservationID,
-		Timestamp:     dateTime(t),
-	})).get(t)
-
 	info := ok(dial(t, fake).StartTransaction(
-		t.Context(), station, request,
+		t.Context(), station, startRequest(t),
 	)).get(t)
 	if info.Status() != types.AuthorizationStatusConcurrentTx {
 		t.Errorf("status = %s, want ConcurrentTx", info.Status())
@@ -532,6 +504,20 @@ func TestClient_StopTransaction_noIdTag(t *testing.T) {
 	}
 }
 
+// transferRequest is a DataTransfer.req with every field.
+func transferRequest(t *testing.T) datatransfer.Req {
+	t.Helper()
+
+	data := `{"a":[1,2]}`
+	messageID := ok(types.NewCiString50Type("price")).get(t)
+
+	return datatransfer.NewReq(datatransfer.ReqFields{
+		VendorId:  ok(types.NewCiString255Type("com.example")).get(t),
+		MessageId: &messageID,
+		Data:      &data,
+	})
+}
+
 // DataTransfer passes vendorId, messageId and data through untouched, both
 // ways (OCPP 1.6, sections 6.15 and 6.16).
 func TestClient_DataTransfer(t *testing.T) {
@@ -544,15 +530,9 @@ func TestClient_DataTransfer(t *testing.T) {
 		Data:   &answerData,
 	}
 
-	data := `{"a":[1,2]}`
-	messageID := ok(types.NewCiString50Type("price")).get(t)
-	request := datatransfer.NewReq(datatransfer.ReqFields{
-		VendorId:  ok(types.NewCiString255Type("com.example")).get(t),
-		MessageId: &messageID,
-		Data:      &data,
-	})
-
-	conf := ok(dial(t, fake).DataTransfer(t.Context(), station, request)).get(t)
+	conf := ok(dial(t, fake).DataTransfer(
+		t.Context(), station, transferRequest(t),
+	)).get(t)
 	if conf.Status() != types.DataTransferStatusAccepted ||
 		conf.Data() == nil || *conf.Data() != answerData {
 		t.Errorf("conf = %v %v", conf.Status(), conf.Data())
@@ -600,5 +580,70 @@ func TestClient_SignCertificate(t *testing.T) {
 
 		fake.wantRequest(t, new(pb.SignCertificateRequest),
 			`{"stationId":"CP001","csr":"CSR"}`)
+	}
+}
+
+// operations calls each operation of the Client, and returns its error.
+func operations(t *testing.T) map[string]func(*decider.Client) error {
+	t.Helper()
+
+	boot, start, transfer := bootRequest(t), startRequest(t), transferRequest(t)
+	tag := idToken(t)
+	stop := stopRequest(t, &tag)
+	auth := authorize.NewReq(authorize.ReqFields{IdTag: tag})
+	sign := ok(signcertificate.NewReq(
+		signcertificate.ReqFields{Csr: "CSR"},
+	)).get(t)
+	ctx := t.Context()
+
+	return map[string]func(*decider.Client) error{
+		"BootNotification": func(client *decider.Client) error {
+			return ok(client.BootNotification(ctx, station, boot)).err
+		},
+		"Authorize": func(client *decider.Client) error {
+			return ok(client.Authorize(ctx, station, auth)).err
+		},
+		"StartTransaction": func(client *decider.Client) error {
+			return ok(client.StartTransaction(ctx, station, start)).err
+		},
+		"StopTransaction": func(client *decider.Client) error {
+			return ok(client.StopTransaction(ctx, station, stop)).err
+		},
+		"DataTransfer": func(client *decider.Client) error {
+			return ok(client.DataTransfer(ctx, station, transfer)).err
+		},
+		"SignCertificate": func(client *decider.Client) error {
+			return ok(client.SignCertificate(ctx, station, sign)).err
+		},
+	}
+}
+
+// A failed call gives no answer, and is not an invalid answer. An answer
+// without its required field is an invalid one. Each operation reports both: a
+// lost error would send an empty answer to the Charge Point.
+func TestClient_noAnswer(t *testing.T) {
+	t.Parallel()
+
+	empty := newCSMS()
+	empty.boot = new(pb.BootNotificationResponse)
+	empty.auth = new(pb.AuthorizeResponse)
+	empty.start = new(pb.StartTransactionResponse)
+	empty.stop = new(pb.StopTransactionResponse)
+	empty.transfer = new(pb.DataTransferResponse)
+	empty.sign = new(pb.SignCertificateResponse)
+
+	failing, silent := dial(t, unimplemented{}), dial(t, empty)
+
+	for name, ask := range operations(t) {
+		err := ask(failing)
+		if status.Code(err) != codes.Unimplemented ||
+			errors.Is(err, decider.ErrInvalidAnswer) {
+			t.Errorf("%s: err = %v, want Unimplemented", name, err)
+		}
+
+		err = ask(silent)
+		if !errors.Is(err, decider.ErrInvalidAnswer) {
+			t.Errorf("%s: err = %v, want ErrInvalidAnswer", name, err)
+		}
 	}
 }

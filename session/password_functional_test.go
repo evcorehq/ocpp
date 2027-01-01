@@ -193,7 +193,7 @@ func TestCall_PasswordSavedByOther(t *testing.T) {
 		change func(fixture, *testing.T)
 		want   error
 	}{
-		"taken":          {fixture.take16, nil},
+		"taken":          {fixture.takenByOther, nil},
 		"new connection": {fixture.replace, ocppcore.ErrConflict},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -212,8 +212,8 @@ func TestCall_PasswordSavedByOther(t *testing.T) {
 	}
 }
 
-// take16 saves that the CALL keyCall was taken, as another core does.
-func (fix fixture) take16(t *testing.T) {
+// takenByOther saves that the CALL keyCall was taken, as another core does.
+func (fix fixture) takenByOther(t *testing.T) {
 	t.Helper()
 
 	current, err := fix.store.Load(t.Context(), station)

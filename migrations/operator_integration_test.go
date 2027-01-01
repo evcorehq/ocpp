@@ -43,19 +43,11 @@ func TestUp_GivesOldRowsToTheDefaultOperator(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	database := testdb.Pool(t)
-
-	execute(ctx, t, database, "DROP SCHEMA public CASCADE")
-	execute(ctx, t, database, "CREATE SCHEMA public")
-
-	err := migrate.Up(ctx, database, Name, filesBefore(t, "0009"))
-	if err != nil {
-		t.Fatalf("the migrations before 0009: %v", err)
-	}
+	database := databaseBefore(t, "0009")
 
 	execute(ctx, t, database, rowsBeforeOperators)
 
-	err = Up(ctx, database)
+	err := Up(ctx, database)
 	if err != nil {
 		t.Fatalf("Up: %v", err)
 	}
@@ -75,6 +67,23 @@ func TestUp_GivesOldRowsToTheDefaultOperator(t *testing.T) {
 			t.Errorf("%s: operator %q, %v", table, owner, err)
 		}
 	}
+}
+
+// databaseBefore returns a database with the migrations before version.
+func databaseBefore(t *testing.T, version string) *sql.DB {
+	t.Helper()
+
+	ctx, database := t.Context(), testdb.Pool(t)
+
+	execute(ctx, t, database, "DROP SCHEMA public CASCADE")
+	execute(ctx, t, database, "CREATE SCHEMA public")
+
+	err := migrate.Up(ctx, database, Name, filesBefore(t, version))
+	if err != nil {
+		t.Fatalf("the migrations before %s: %v", version, err)
+	}
+
+	return database
 }
 
 // filesBefore returns the migrations before the given version.

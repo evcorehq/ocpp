@@ -28,16 +28,26 @@ const personal = "DEADBEEF"
 // oneFailure is the buffer for the failure of one call.
 const oneFailure = 1
 
-// failing is a service that refuses every call.
-type failing struct {
+// service refuses each call, except CreateStation.
+type service struct {
 	admin.UnimplementedAdministrationServiceServer
 }
 
-func (failing) GetStation(
+func (service) GetStation(
 	context.Context, *admin.GetStationRequest,
 ) (*admin.GetStationResponse, error) {
 	//nolint:wrapcheck // a service returns a status as it is.
 	return nil, status.Error(codes.NotFound, "no "+personal)
+}
+
+// CreateStation answers with a password, as it does when it makes one.
+func (service) CreateStation(
+	context.Context, *admin.CreateStationRequest,
+) (*admin.CreateStationResponse, error) {
+	response := new(admin.CreateStationResponse)
+	response.BasicAuthPassword = new(personal)
+
+	return response, nil
 }
 
 // failure is what UnaryClient tells of a failed call.
@@ -46,7 +56,7 @@ type failure struct {
 	code   codes.Code
 }
 
-// dial serves failing with calls, and returns a client that records its calls
+// dial serves a service with calls, and returns a client that records its calls
 // too and puts each failure on failures.
 func dial(
 	t *testing.T, calls *rpctelemetry.Recorder, failures chan<- failure,
@@ -63,7 +73,7 @@ func dial(
 	server := grpc.NewServer(grpc.UnaryInterceptor(calls.UnaryServer(
 		func(context.Context) bool { return true },
 	)))
-	admin.RegisterAdministrationServiceServer(server, new(failing))
+	admin.RegisterAdministrationServiceServer(server, new(service))
 
 	go func() { _ = server.Serve(listener) }()
 
@@ -139,22 +149,41 @@ func checkSpans(t *testing.T, ended []sdktrace.ReadOnlySpan) {
 	}
 }
 
-// The spans hold the request only when the operator asks for it, and never the
-// password in it.
+// The spans hold the request and the answer only when the operator asks for
+// them, and never the password in them.
 func TestRecorder_payloads(t *testing.T) {
 	t.Parallel()
 
-	want := attribute.String("ocpp.rpc.request",
-		`{"basicAuthPassword":"***","stationId":"CP001"}`)
+	masked := []attribute.KeyValue{
+		attribute.String("ocpp.rpc.request",
+			`{"basicAuthPassword":"***","stationId":"CP001"}`),
+		attribute.String("ocpp.rpc.response", `{"basicAuthPassword":"***"}`),
+	}
 
-	for _, payloads := range []bool{true, false} {
-		for _, span := range createStation(t, payloads) {
-			if slices.Contains(span.Attributes(), want) != payloads {
-				t.Errorf("payloads %v: attributes = %v",
-					payloads, span.Attributes())
-			}
+	for _, span := range createStation(t, true) {
+		if got := payloadsOf(span); !slices.Equal(got, masked) {
+			t.Errorf("payloads = %v, want %v", got, masked)
 		}
 	}
+
+	for _, span := range createStation(t, false) {
+		if got := payloadsOf(span); got != nil {
+			t.Errorf("payloads = %v, want none", got)
+		}
+	}
+}
+
+// payloadsOf returns the request and the answer that span holds.
+func payloadsOf(span sdktrace.ReadOnlySpan) []attribute.KeyValue {
+	var payloads []attribute.KeyValue
+
+	for _, held := range span.Attributes() {
+		if held.Key == "ocpp.rpc.request" || held.Key == "ocpp.rpc.response" {
+			payloads = append(payloads, held)
+		}
+	}
+
+	return payloads
 }
 
 // createStation sends a password in a CreateStation, and returns the spans of
@@ -176,8 +205,8 @@ func createStation(t *testing.T, payloads bool) []sdktrace.ReadOnlySpan {
 	_, err := admin.NewAdministrationServiceClient(
 		dial(t, calls, make(chan failure, oneFailure)),
 	).CreateStation(t.Context(), request)
-	if status.Code(err) != codes.Unimplemented {
-		t.Fatalf("CreateStation: %v, want Unimplemented", err)
+	if err != nil {
+		t.Fatalf("CreateStation: %v", err)
 	}
 
 	return spans.Ended()

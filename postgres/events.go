@@ -293,7 +293,7 @@ func WithMessage(
 	connectionID, messageID string,
 ) context.Context {
 	source := connectionID + " " + messageID
-	if strings.Contains(messageID, "\x00") {
+	if strings.Contains(messageID, nul) {
 		source = fmt.Sprintf("%s/%x", connectionID, messageID)
 	}
 
@@ -333,14 +333,33 @@ func (e storedEvent) source(message string) string {
 	return fmt.Sprintf("%s %s %x", e.name, message, e.content)
 }
 
-// hasEvents reports whether the log has the events of records already, from
-// the same message of [WithMessage]. The save of that message is then complete,
-// because the events are saved with their change.
-func hasEvents[R any](
-	ctx context.Context,
-	queries scopedQueries,
+// storedEvents returns the rows of the events of records. A store calls it
+// before its transaction, so that it holds no lock meanwhile.
+func storedEvents[R any](
 	records []R,
 	encode func(R) (storedEvent, error),
+) ([]storedEvent, error) {
+	rows := make([]storedEvent, len(records))
+
+	for index, record := range records {
+		row, err := encode(record)
+		if err != nil {
+			return nil, err
+		}
+
+		rows[index] = row
+	}
+
+	return rows, nil
+}
+
+// hasEvents reports whether the log has the events already, from the same
+// message of [WithMessage]. The save of that message is then complete, because
+// the events are saved with their change.
+func hasEvents(
+	ctx context.Context,
+	queries scopedQueries,
+	added []storedEvent,
 ) (bool, error) {
 	message, known := ctx.Value(messageKey{}).(string)
 	if !known {
@@ -349,11 +368,8 @@ func hasEvents[R any](
 
 	found := false
 
-	for _, record := range records {
-		event, err := encode(record)
-		if err != nil {
-			return false, err
-		}
+	for _, event := range added {
+		var err error
 
 		found, err = hasSource(ctx, queries, event.source(message))
 		if err != nil || !found {
@@ -379,15 +395,14 @@ func hasSource(
 	return found, nil
 }
 
-// addEvents adds the events of records to the outbox. It is the last step of
-// its transaction, so that the other writers wait only for the commit.
-func addEvents[R any](
+// addEvents adds the events to the outbox. It is the last step of its
+// transaction, so that the other writers wait only for the commit.
+func addEvents(
 	ctx context.Context,
 	queries scopedQueries,
-	records []R,
-	encode func(R) (storedEvent, error),
+	added []storedEvent,
 ) error {
-	if len(records) == noRows {
+	if len(added) == empty {
 		return nil
 	}
 
@@ -396,12 +411,7 @@ func addEvents[R any](
 		return err
 	}
 
-	for _, record := range records {
-		event, err := encode(record)
-		if err != nil {
-			return err
-		}
-
+	for _, event := range added {
 		err = addEvent(ctx, queries, event)
 		if err != nil {
 			return fmt.Errorf(wrapAddEvent, err)

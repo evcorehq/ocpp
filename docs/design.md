@@ -413,8 +413,10 @@ stays, under a random pseudonym and without its personal data.
 
 Convention over configuration needs a closed list. These are all the settings
 ([ADR 0022](adr/0022-closed-settings-list.md)). Each one changes infrastructure,
-never protocol behaviour. This table is the single source for the names: every
-program reads its settings from these environment variables.
+never protocol behaviour, except `OCPP_ALLOW_SECURITY_PROFILE_0` ([ADR
+0047](adr/0047-security-profiles-of-ocpp-2.md)). This table is the single source
+for the names: every program reads its settings from these environment
+variables.
 
 | Setting                              | Environment variable          | Program | Required | Purpose                                                                                                                     |
 | ------------------------------------ | ----------------------------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -425,6 +427,7 @@ program reads its settings from these environment variables.
 | API certificate                      | `OCPP_API_TLS_CERT_FILE`      | Core    | No       | With the key, turns on TLS for the API. Empty: no TLS, and a warning in the log.                                            |
 | API key                              | `OCPP_API_TLS_KEY_FILE`       | Core    | No       | The key of the API certificate.                                                                                             |
 | Decider address                      | `OCPP_DECIDER_ADDRESS`        | Core    | No       | The Decider service of the CSMS. Empty: the engine sends the spec fallback.                                                 |
+| Security profile 0                   | `OCPP_ALLOW_SECURITY_PROFILE_0` | Core  | No       | Only for labs: `true` lets stations of OCPP 2.0.1 and 2.1 connect without security. Default: `false`.                       |
 | Station listener address             | `OCPP_STATION_LISTEN_ADDRESS` | Gateway | No       | Where stations connect. Default: `:9000`.                                                                                   |
 | TLS certificate                      | `OCPP_TLS_CERT_FILE`          | Gateway | No       | With the key, turns on wss, for security profiles 2 and 3.                                                                  |
 | TLS key                              | `OCPP_TLS_KEY_FILE`           | Gateway | No       | The key of the TLS certificate.                                                                                             |
@@ -443,6 +446,8 @@ ADR 0022. [ADR 0034](adr/0034-api-token-over-tls.md) adds the API token, the API
 certificate and the API key. [ADR 0038](adr/0038-payloads-in-traces.md) adds the
 switch for payloads in the traces. [ADR 0040](adr/0040-operators.md) adds the
 station domain and the certificates by host name.
+[ADR 0047](adr/0047-security-profiles-of-ocpp-2.md) adds the switch for security
+profile 0.
 
 Values that the spec leaves to the CSMS are not settings. The heartbeat interval
 and the retry interval of BootNotification come from the Decider's answer. The

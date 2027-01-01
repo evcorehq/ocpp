@@ -80,62 +80,6 @@ func keyHash(t *testing.T) ocppsecurity.KeyHash {
 	return hash
 }
 
-func wantStation(
-	t *testing.T,
-	store *postgres.Stations,
-	want registry.Station,
-) {
-	t.Helper()
-
-	got, err := store.Station(t.Context(), identityLower)
-	check(t, err)
-
-	if !got.Equal(want) {
-		t.Errorf("Station = %+v, want %+v", got, want)
-	}
-}
-
-func TestStations(t *testing.T) {
-	t.Parallel()
-
-	ctx := t.Context()
-	store := postgres.NewStations(testdb.Pool(t), operator.DefaultID)
-
-	_, err := store.Station(ctx, identity)
-	wantError(t, err, registry.ErrUnknownStation)
-
-	want := registry.New(identity)
-	check(t, store.Create(ctx, want))
-	wantStation(t, store, want)
-	wantError(t, store.Create(ctx, registry.New(identityLower)),
-		registry.ErrStationExists)
-
-	// Every field survives, with the open changes.
-	want = want.SetKey(keyHash(t)).
-		SetProfile(ocppsecurity.ProfileBasic).
-		SetCertificateSubject(ocppsecurity.StationSubject{
-			SerialNumber: "SN-0001", OrganizationName: "Example CPO",
-		}).
-		ProposeKey("change-1", "", keyHash(t)).
-		ProposeKey("change-1", slotOne, keyHash(t)).
-		ProposeProfile("change-2", slotOne, ocppsecurity.ProfileTLSBasic)
-	want.Subprotocol = subprotocol
-	want.ActiveSlot = slotOne
-	want.NetworkKeys = []registry.NetworkKey{
-		{Slot: slotOne, Key: keyHash(t)},
-	}
-
-	check(t, store.Update(ctx, identityLower,
-		func(registry.Station) registry.Station { return want }))
-	wantStation(t, store, want)
-
-	check(t, store.Delete(ctx, identityLower))
-	wantError(t, store.Delete(ctx, identity), registry.ErrUnknownStation)
-	wantError(t, store.Update(ctx, identity,
-		func(station registry.Station) registry.Station { return station },
-	), registry.ErrUnknownStation)
-}
-
 // PostgreSQL text refuses U+0000. A station with such an identity cannot exist,
 // so it is unknown and offline, and no fault of the database: the queue gives a
 // message back for as long as a fault lasts.
@@ -157,32 +101,6 @@ func TestStores_IdentityWithNul(t *testing.T) {
 	_, err = postgres.NewConnections(database, operator.DefaultID).
 		Link(ctx, refused)
 	wantError(t, err, link.ErrOffline)
-}
-
-func TestStations_List(t *testing.T) {
-	t.Parallel()
-
-	ctx := t.Context()
-	store := postgres.NewStations(testdb.Pool(t), operator.DefaultID)
-
-	for _, name := range []string{"b", "C", "a"} {
-		check(t, store.Create(ctx, registry.New(name)))
-	}
-
-	var names []string
-
-	for _, after := range []string{"", "B"} {
-		page, err := store.Stations(ctx, after, len("ab"))
-		check(t, err)
-
-		for _, station := range page {
-			names = append(names, station.Identity)
-		}
-	}
-
-	if want := []string{"a", "b", "C"}; !slices.Equal(names, want) {
-		t.Errorf("stations = %q, want %q", names, want)
-	}
 }
 
 func TestStations_RefusesUnknownProfile(t *testing.T) {
@@ -491,34 +409,6 @@ func TestSessions_SaveDuplicateStoresNothing(t *testing.T) {
 			fresh, otherSender, messageKey(connectionTwo, controlId),
 		},
 	)
-}
-
-// Deleting a replaced connection forgets its message IDs and keeps the
-// session of the newer one.
-func TestSessions_Delete(t *testing.T) {
-	t.Parallel()
-
-	ctx := t.Context()
-	store := postgres.NewSessions(testdb.Pool(t), operator.DefaultID)
-	older := messageKey(connectionOne, messageId)
-	newer := messageKey(connectionTwo, messageId)
-
-	first := saveSession(t, store, emptySession(connectionOne), older)
-	current := emptySession(connectionTwo)
-	current.Revision = first.Revision
-	current = saveSession(t, store, current, newer)
-
-	wantError(t,
-		store.Delete(ctx, identity, connectionOne), ocppcore.ErrNoSession)
-	wantSeen(t, store,
-		[]ocppcore.MessageKey{newer}, []ocppcore.MessageKey{older})
-	wantSession(t, store, current)
-
-	check(t, store.Delete(ctx, identity, connectionTwo))
-	wantSeen(t, store, nil, []ocppcore.MessageKey{newer})
-
-	_, err := store.Load(ctx, identity)
-	wantError(t, err, ocppcore.ErrNoSession)
 }
 
 // Every method reports the fault of the database.

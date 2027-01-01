@@ -61,6 +61,8 @@ const (
 	connections = 1
 	// deciderSetting is the setting of the address of the CSMS.
 	deciderSetting = "OCPP_DECIDER_ADDRESS"
+	// profile0Setting is the setting that allows stations without security.
+	profile0Setting = "OCPP_ALLOW_SECURITY_PROFILE_0"
 	// bootInterval is the heartbeat interval in seconds.
 	bootInterval = 300
 )
@@ -614,7 +616,9 @@ func newRestRig(t *testing.T, given speaker) restRig {
 	broker := memory.NewBroker()
 	address, stop := startRun(
 		t, testdb.Pool(t), broker,
-		map[string]string{deciderSetting: serveAccepting(t)},
+		map[string]string{
+			deciderSetting: serveAccepting(t), profile0Setting: "true",
+		},
 	)
 	t.Cleanup(func() { stop() })
 

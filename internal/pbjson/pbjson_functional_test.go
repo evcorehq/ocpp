@@ -4,10 +4,13 @@ package pbjson_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/evcorehq/ocpp/internal/pbjson"
 	"github.com/evcorehq/ocppapi/ocpp21/messages"
+	"github.com/evcorehq/ocppapi/ocpp21/types"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -31,6 +34,41 @@ func TestToJSON_decimalsOfDateTime(t *testing.T) {
 	const want = `{"currentTime":"2026-12-29T10:00:00.123Z"}`
 	if string(got) != want {
 		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+// A dateTime in an object and one in a list are cut too, and the message of the
+// caller keeps its own.
+func TestToJSON_nestedDateTime(t *testing.T) {
+	t.Parallel()
+
+	const seconds, nanoseconds = 1798538400, 123456789
+
+	stamp := &timestamppb.Timestamp{Seconds: seconds, Nanos: nanoseconds}
+	inObject := new(messages.AuthorizeResponse)
+	inObject.IdTokenInfo = new(types.IdTokenInfoType)
+	inObject.IdTokenInfo.CacheExpiryDateTime = stamp
+
+	value := new(types.MeterValueType)
+	value.Timestamp = stamp
+	inList := new(messages.MeterValuesRequest)
+	inList.MeterValue = []*types.MeterValueType{value}
+
+	for _, message := range []proto.Message{inObject, inList} {
+		before := proto.Clone(message)
+
+		got, err := pbjson.ToJSON(message)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !strings.Contains(string(got), `"2026-12-29T10:00:00.123Z"`) {
+			t.Errorf("got %s, want three decimals", got)
+		}
+
+		if !proto.Equal(message, before) {
+			t.Errorf("the message changed to %v", message)
+		}
 	}
 }
 

@@ -246,8 +246,8 @@ func (r *Runner) enqueue(
 	}
 
 	if r.config.Now().After(task.Until) {
-		return r.refuse(ctx, current, taken)(
-			fmt.Errorf(wrapStation, stationID, ErrNotSent),
+		return r.refuse(
+			ctx, current, taken, fmt.Errorf(wrapStation, stationID, ErrNotSent),
 		)
 	}
 
@@ -255,18 +255,15 @@ func (r *Runner) enqueue(
 		NewContext(ctx, current), r.expire(ctx, current), call,
 	)
 	if err != nil {
-		return r.refuse(ctx, current, taken)(
-			fmt.Errorf(wrapSession, err),
-		)
+		return r.refuse(ctx, current, taken, fmt.Errorf(wrapSession, err))
 	}
 
 	return r.queue(ctx, next, call, taken)
 }
 
-// refuse returns the function that gives reason to the caller of a CALL that
-// this core does not send, and ends the change of a password that it carries.
-// An earlier try of the same work can have opened it, and left it open after
-// an ErrConflict.
+// refuse gives reason to the caller of a CALL that this core does not send, and
+// ends the change of a password that it carries. An earlier try of the same
+// work can have opened it, and left it open after an ErrConflict.
 //
 // First it saves that the CALL was taken, so that no other core can still send
 // it. When another core took it before, the caller gets the answer from there.
@@ -274,21 +271,20 @@ func (r *Runner) refuse(
 	ctx context.Context,
 	current ocppcore.Session,
 	taken ocppcore.MessageKey,
-) func(reason error) error {
-	return func(reason error) error {
-		saved, err := r.save(ctx, current, taken)
-		if errors.Is(err, ocppcore.ErrDuplicateMessageId) {
-			return nil
-		}
-
-		if err != nil {
-			return errors.Join(reason, err)
-		}
-
-		return errors.Join(
-			reason, r.discard(ctx, saved, []string{taken.MessageId}),
-		)
+	reason error,
+) error {
+	saved, err := r.save(ctx, current, taken)
+	if errors.Is(err, ocppcore.ErrDuplicateMessageId) {
+		return nil
 	}
+
+	if err != nil {
+		return errors.Join(reason, err)
+	}
+
+	return errors.Join(
+		reason, r.discard(ctx, saved, []string{taken.MessageId}),
+	)
 }
 
 // queue saves current, with call in its outbox, and that call was taken.

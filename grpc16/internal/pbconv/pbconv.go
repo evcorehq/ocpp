@@ -140,11 +140,6 @@ func IdToken(field, value string) (types.IdToken, error) {
 	return types.NewIdToken(text), nil
 }
 
-// Reason returns the proto value of an optional Reason (section 7.36).
-func Reason(value *types.Reason) pb.Reason {
-	return OptionalProtoValue[pb.Reason](value)
-}
-
 // MeterValues returns the proto form of meter values (section 7.33).
 func MeterValues(values []types.MeterValue) []*pb.MeterValue {
 	out := make([]*pb.MeterValue, len(values))
@@ -231,16 +226,9 @@ func IdTagInfoProto(value *types.IdTagInfo) *pb.IdTagInfo {
 		return nil
 	}
 
-	var parent *string
-
-	if token := value.ParentIdTag(); token != nil {
-		tag := IdTag(*token)
-		parent = &tag
-	}
-
 	return &pb.IdTagInfo{
 		Status:      ProtoValue[pb.AuthorizationStatus](value.Status()),
 		ExpiryDate:  OptionalTimestamp(value.ExpiryDate()),
-		ParentIdTag: parent,
+		ParentIdTag: OptionalIdTag(value.ParentIdTag()),
 	}
 }

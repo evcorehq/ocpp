@@ -427,8 +427,6 @@ func TestSetSecurityProfile_missing(t *testing.T) {
 func TestSetSecurityProfile_noPassword(t *testing.T) {
 	t.Parallel()
 
-	const basicProfile = 1
-
 	server, _ := newServer()
 	create(t, server, &pb.CreateStationRequest{
 		StationId:          stationID,

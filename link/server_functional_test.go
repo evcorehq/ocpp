@@ -15,6 +15,7 @@ import (
 	"math/big"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/evcorehq/ocpp/operator"
@@ -147,10 +148,18 @@ type fakeEngine struct {
 	frameErr error
 	// forbidden is the one identity that the engine does not allow.
 	forbidden string
+	// secure refuses security profile 0.
+	secure bool
 }
 
 func (e *fakeEngine) Allows(stationID string) bool {
 	return stationID != e.forbidden
+}
+
+func (e *fakeEngine) AllowsProfile(
+	_ context.Context, _ Conn, profile ocppsecurity.Profile,
+) bool {
+	return !e.secure || profile != ocppsecurity.ProfileNone
 }
 
 func (e *fakeEngine) Open(_ context.Context, conn Conn) error {
@@ -216,7 +225,7 @@ func newFixture(t *testing.T) fixture {
 			store: new(MemoryNodes), nodesErr: nil, forgetErr: nil,
 		},
 		engine: &fakeEngine{
-			calls: nil, err: nil, frameErr: nil, forbidden: "",
+			calls: nil, err: nil, frameErr: nil, forbidden: "", secure: false,
 		},
 		registry: &registry.Memory{},
 	}
@@ -555,11 +564,22 @@ func TestHandle_ConnectChecksCredentials(t *testing.T) {
 			fix.add(t, added)
 			fix.handle(t, test.connect)
 
-			result := fix.next(t, gatewayA).GetConnectResult()
-			if result.GetRefused().GetHttpStatus() != test.status {
-				t.Errorf("got %v, want status %d", result, test.status)
-			}
+			wantResult(t, fix.next(t, gatewayA), test.status)
 		})
+	}
+}
+
+// wantResult checks that the station may connect, or that it is refused with
+// the HTTP status.
+func wantResult(t *testing.T, got *gateway.CoreMessage, status uint32) {
+	t.Helper()
+
+	result := got.GetConnectResult()
+	accepted := result.GetAccepted() != nil
+
+	if result.GetRefused().GetHttpStatus() != status ||
+		accepted != (status == noStatus) {
+		t.Errorf("got %v, want status %d", got, status)
 	}
 }
 
@@ -623,10 +643,7 @@ func TestHandle_ConnectChecksCertificate(t *testing.T) {
 			msg.GetConnect().ClientCertificates = test.chain
 			fix.handle(t, msg)
 
-			result := fix.next(t, gatewayA).GetConnectResult()
-			if result.GetRefused().GetHttpStatus() != test.status {
-				t.Errorf("got %v, want status %d", result, test.status)
-			}
+			wantResult(t, fix.next(t, gatewayA), test.status)
 		})
 	}
 }
@@ -649,6 +666,28 @@ func TestHandle_ConnectRecordsStation(t *testing.T) {
 
 	if err != nil || !got.Equal(want) {
 		t.Errorf("station = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+// The OCPP version can refuse a station without security. The station opens no
+// connection, and the registry does not note one.
+func TestConnect_ProfileNotAllowed(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.engine.secure = true
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	got := fix.next(t, gatewayA).GetConnectResult().GetRefused()
+	if got.GetHttpStatus() != statusUnauthorized {
+		t.Errorf("refused = %v, want status %d", got, statusUnauthorized)
+	}
+
+	fix.wantMethods(t)
+
+	stored, err := fix.registry.Station(t.Context(), station)
+	if err != nil || stored.Subprotocol != "" {
+		t.Errorf("station = %+v, %v; want no connection", stored, err)
 	}
 }
 
@@ -1529,11 +1568,14 @@ func TestRun(t *testing.T) {
 // keep the receivers busy.
 func TestRun_pauses(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, checkPauses)
+}
 
-	const (
-		atLeast = 2
-		atMost  = 10
-	)
+func checkPauses(t *testing.T) {
+	t.Helper()
+
+	// Run tries at once, and after 50, 150 and 350 ms.
+	const want = 4
 
 	fix := newFixture(t)
 	fix.engine.err = errBroken
@@ -1544,8 +1586,8 @@ func TestRun_pauses(t *testing.T) {
 
 	_ = fix.hub.Run(ctx, nil)
 
-	if got := len(fix.methods()); got < atLeast || got > atMost {
-		t.Errorf("handled %d times, want %d to %d", got, atLeast, atMost)
+	if got := len(fix.methods()); got != want {
+		t.Errorf("handled %d times, want %d", got, want)
 	}
 
 	// The message is back on the queue.
