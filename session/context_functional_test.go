@@ -42,7 +42,7 @@ func TestFromContext(t *testing.T) {
 	fix := newFixture16(t)
 	watched := &watchedStations{Memory: fix.stations, changed: nil}
 	config := noConfig()
-	config.Store, config.Sender, config.Timeout = fix.store, fix.sent, shortWait
+	config.Store, config.Sender = fix.store, fix.sent
 	//nolint:exhaustruct_v5 // The version of the test, no Decider.
 	rules := engine.New(engine.Config{
 		Stations: watched, Store16: memstore.New(),
@@ -51,10 +51,12 @@ func TestFromContext(t *testing.T) {
 	fix.runner = session.New(config)
 
 	opened := fix.current(t)
-	wantError(t, fix.call(t, keyCall), session.ErrNoAnswer)
+	sent := fix.callAsync(t.Context(), t, keyCall)
+	fix.sent.want(t, keyCall)
 
 	asked := fix.current(t)
 	fix.frame(t, keyResult)
+	wantError(t, (<-sent).err, nil)
 
 	want := []int64{opened.Revision, asked.Revision}
 	if !slices.Equal(watched.changed, want) {
