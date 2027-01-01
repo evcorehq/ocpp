@@ -21,6 +21,17 @@ with the section names of Conventional Changelog. The project follows
 - The Linux package `ocpp-server` installs the engine with PostgreSQL and Valkey
   on one host, creates the database and starts the services (ADR 0046).
 
+### Bug Fixes
+
+- DeleteStation can no longer delete a new station with the same identity. It
+  could when the connection to the queue failed at the end of the removal: the
+  queue gave the removal again, after the client had its answer.
+  ([#114](https://github.com/evcorehq/ocpp/pull/114))
+- A late message of a station that was deleted closes its connection once, with
+  the reason that the station was removed. Before, a second Close gave a wrong
+  reason.
+  ([#114](https://github.com/evcorehq/ocpp/pull/114))
+
 ### Build System
 
 - The integration tests run on PostgreSQL 16, the oldest version that EVCore

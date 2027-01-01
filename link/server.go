@@ -357,11 +357,15 @@ func (s *Server) frame(ctx context.Context, conn Conn, frame Frame) error {
 		return err
 	}
 
-	if taken == superseded {
-		// A late Frame of a replaced or closed connection is dropped
-		// (docs/adr/0013). Its socket can still be open, for example when
-		// the heartbeats of its node came too late, so the core closes it.
+	// A late Frame of a replaced, closed or removed connection is dropped
+	// (docs/adr/0013). Its socket can still be open, for example when the
+	// heartbeats of its node came too late, so the core closes it.
+	switch taken {
+	case superseded:
 		return s.publish(ctx, conn, closeBody(closeNormal, reasonReplaced))
+	case stationRemoved:
+		return s.publish(ctx, conn, closeBody(closeNormal, reasonRemoved))
+	default:
 	}
 
 	err = s.Engines[conn.Subprotocol].Frame(ctx, conn, frame)
@@ -434,6 +438,8 @@ const (
 	alreadyOpen
 	// superseded: conn is closed, or another connection is the last one.
 	superseded
+	// stationRemoved: conn is of a station that was removed since.
+	stationRemoved
 )
 
 // takeOver makes conn the open connection of its station when [leave]
@@ -498,7 +504,7 @@ func (s *Server) leave(
 
 // leaveNone is leave for a Frame of a station without any record. The Frame can
 // come from a station that was removed, also when the CSMS created it again
-// since: then its socket must close.
+// since: then it must not take over.
 func (s *Server) leaveNone(ctx context.Context, conn Conn) (int, error) {
 	connected, err := s.hasConnected(ctx, conn.StationID)
 	if err != nil {
@@ -506,9 +512,7 @@ func (s *Server) leaveNone(ctx context.Context, conn Conn) (int, error) {
 	}
 
 	if !connected {
-		return superseded, s.publish(
-			ctx, conn, closeBody(closeNormal, reasonRemoved),
-		)
+		return stationRemoved, nil
 	}
 
 	return tookOver, nil

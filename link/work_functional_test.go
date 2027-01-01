@@ -10,6 +10,7 @@ import (
 
 	"github.com/evcorehq/ocppapi/gateway"
 	"github.com/evcorehq/ocppcore/registry"
+	"github.com/evcorehq/ocppqueue"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -511,4 +512,54 @@ func TestMemoryNodes_CanceledContext(t *testing.T) {
 			t.Errorf("error = %v, want context.Canceled", err)
 		}
 	}
+}
+
+// lostAck is a delivery whose Ack does not reach the queue server, as when the
+// connection drops.
+type lostAck struct{ ocppqueue.Delivery }
+
+func (lostAck) Ack(context.Context) error { return errBroken }
+
+// A removal without an Ack comes again. Its caller hears nothing before that:
+// it could create the station again, and the second delivery would delete the
+// new one.
+func TestRemove_ackLost(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	t.Cleanup(fix.runReplies(t))
+
+	result := make(chan error, oneMessage)
+
+	go func() { result <- fix.server.Remove(t.Context(), station) }()
+
+	delivery, err := fix.hub.receive(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fix.hub.take(
+		t.Context(), lostAck{delivery}, func(context.Context, Failure) {},
+	)
+
+	select {
+	case err = <-result:
+		t.Fatalf("Remove: %v, before the Ack", err)
+	case <-time.After(quiet):
+	}
+
+	// The queue gives the work again.
+	err = delivery.Release(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fix.takeAll(t, oneMessage)
+
+	err = <-result
+	if !errors.Is(err, registry.ErrUnknownStation) {
+		t.Errorf("Remove: %v, want ErrUnknownStation", err)
+	}
+
+	fix.nothingWaits(t)
 }
