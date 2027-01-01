@@ -257,10 +257,11 @@ CROSS JOIN LATERAL (
     SELECT kept.transaction_position, kept.seq_no, kept.request
     FROM transaction_event AS kept
     WHERE kept.transaction_position = wanted.position
-        AND (
-            wanted.position > $2::bigint
-            OR kept.seq_no > $3::bigint
-        )
+        AND kept.seq_no > CASE wanted.position
+            WHEN $2::bigint
+                THEN $3::bigint
+            ELSE -9223372036854775808
+        END
     ORDER BY kept.seq_no
     LIMIT $4
 ) AS listed

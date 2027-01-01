@@ -114,10 +114,11 @@ CROSS JOIN LATERAL (
     SELECT kept.transaction_position, kept.seq_no, kept.request
     FROM transaction_event AS kept
     WHERE kept.transaction_position = wanted.position
-        AND (
-            wanted.position > sqlc.arg(after_position)::bigint
-            OR kept.seq_no > sqlc.arg(after_seq_no)::bigint
-        )
+        AND kept.seq_no > CASE wanted.position
+            WHEN sqlc.arg(after_position)::bigint
+                THEN sqlc.arg(after_seq_no)::bigint
+            ELSE -9223372036854775808
+        END
     ORDER BY kept.seq_no
     LIMIT sqlc.arg(max_count)
 ) AS listed
