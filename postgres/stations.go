@@ -245,11 +245,15 @@ type keyChange struct {
 	Slot       string `json:"slot,omitempty"`
 	ActiveSlot string `json:"activeSlot,omitempty"`
 	KeyHash    string `json:"keyHash"`
+	// Action is empty for a change that an older version stored.
+	Action string `json:"action,omitempty"`
 }
 
-// profileChange is the stored form of a registry.ProfileChange.
+// profileChange is the stored form of a registry.ProfileChange. Action is as in
+// a keyChange.
 type profileChange struct {
 	MessageID string `json:"messageId"`
+	Action    string `json:"action,omitempty"`
 	Slot      string `json:"slot,omitempty"`
 	Profile   int    `json:"profile"`
 }
@@ -267,14 +271,15 @@ func encodeStation(station registry.Station) (gen.GetStationRow, error) {
 		keys[index] = keyChange{
 			MessageID: change.MessageID, Slot: change.Slot,
 			ActiveSlot: change.ActiveSlot, KeyHash: encodeHash(change.Key),
+			Action: change.Action,
 		}
 	}
 
 	profiles := make([]profileChange, len(station.ProfileChanges))
 	for index, change := range station.ProfileChanges {
 		profiles[index] = profileChange{
-			MessageID: change.MessageID, Slot: change.Slot,
-			Profile: int(change.Profile),
+			MessageID: change.MessageID, Action: change.Action,
+			Slot: change.Slot, Profile: int(change.Profile),
 		}
 	}
 
@@ -399,6 +404,7 @@ func decodeKeyChanges(text json.RawMessage) ([]registry.KeyChange, error) {
 		changes[index] = registry.KeyChange{
 			MessageID: change.MessageID, Slot: change.Slot,
 			ActiveSlot: change.ActiveSlot, Key: hash,
+			Action: change.Action,
 		}
 	}
 
@@ -419,6 +425,7 @@ func decodeProfileChanges(
 	for index, change := range stored {
 		changes[index] = registry.ProfileChange{
 			MessageID: change.MessageID,
+			Action:    change.Action,
 			Slot:      change.Slot,
 			Profile:   ocppsecurity.Profile(change.Profile),
 		}

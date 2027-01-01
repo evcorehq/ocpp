@@ -497,3 +497,27 @@ func TestSessions_SaveUnknownSender(t *testing.T) {
 		t.Error("Save: no error for an unknown sender")
 	}
 }
+
+// A late answer counts only for the Action of its CALL, so the store keeps the
+// Action of each open change. Another core can get the answer.
+func TestStations_KeepsTheActionOfAChange(t *testing.T) {
+	t.Parallel()
+
+	const identity, slot = "CS-ACTION", "1"
+
+	stations := postgres.NewStations(testdb.Pool(t), operator.DefaultID)
+	call := registry.Call{MessageID: "key-1", Action: "SetVariables"}
+
+	want := registry.New(identity).
+		SetProfile(ocppsecurity.ProfileBasic).
+		ProposeKey(call, slot, keyHash(t)).
+		ProposeProfile(call, slot, ocppsecurity.ProfileTLSBasic)
+	check(t, stations.Create(t.Context(), want))
+
+	got, err := stations.Station(t.Context(), identity)
+	check(t, err)
+
+	if !got.Equal(want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
