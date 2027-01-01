@@ -37,3 +37,8 @@ One package cannot have the right dependencies for both.
   Install `ocpp-server` too, or run `sudo ocpp-setup`.
 - The removal of `ocpp-server` stops nothing. The services belong to `ocpp`.
 - CI tests the `.rpm` files on a virtual machine with SELinux on.
+- Only the `.deb` of `ocpp` suggests `ocpp-server`. rpm also orders an install by
+  its suggestions, so a suggestion can put `ocpp-server` before `ocpp`.
+- With SELinux on, the queue server runs in the domain of a general service, not
+  in the smaller domain `redis_t`. The package has no SELinux module for that.
+  SELinux logs one denial of `nnp_transition` when the queue starts.

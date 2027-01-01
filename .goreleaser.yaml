@@ -98,7 +98,8 @@ nfpms:
         suggests: [ocpp-server]
       rpm:
         dependencies: [shadow-utils, util-linux]
-        suggests: [ocpp-server]
+        # No "suggests": rpm also orders an install by it, and it would put
+        # ocpp-server, whose script needs ocpp, before ocpp.
 
   - id: ocpp-server
     package_name: ocpp-server
