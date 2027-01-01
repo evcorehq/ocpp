@@ -246,7 +246,7 @@ func newFixture(t *testing.T) fixture {
 		},
 		engine: &fakeEngine{
 			calls: nil, err: nil, frameErr: nil, lost: false, ended: nil,
-			forbidden: "", secure: false,
+			opening: nil, forbidden: "", secure: false,
 		},
 		registry: &registry.Memory{},
 	}
