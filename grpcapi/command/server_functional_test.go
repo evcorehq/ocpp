@@ -595,28 +595,31 @@ func TestServer_longStatus(t *testing.T) {
 	const (
 		limit   = 8 << 10
 		tooLong = 6 << 10
-		// halfLimit is the size of errorDetails that can still go out.
-		halfLimit = 4 << 10
+		// maxDetails is the size of errorDetails that can still go out.
+		maxDetails = 4 << 10
+		wrapper    = len(`{"a":""}`)
 	)
 
 	long := strings.Repeat("é", tooLong)
+	details := `{"a":"` + strings.Repeat("x", maxDetails-wrapper) + `"}`
 
 	for name, test := range map[string]struct {
 		answer func([]byte) ([]byte, error)
 		want   codes.Code
+		// details are the errorDetails that go out.
+		details string
 	}{
 		"refused": {
 			fails(fmt.Errorf("%w: %s", command.ErrInvalidCall, long)),
-			codes.InvalidArgument,
+			codes.InvalidArgument, "",
 		},
 		"CALLERROR": {
 			says(`[4,"1","NotSupported","no",{"a":"` + long + `"}]`),
-			codes.Aborted,
+			codes.Aborted, "{}",
 		},
 		"CALLERROR with long texts": {
-			says(`[4,"1","NotSupported","` + long + `",{"a":"` +
-				strings.Repeat("x", halfLimit) + `"}]`),
-			codes.Aborted,
+			says(`[4,"1","NotSupported","` + long + `",` + details + `]`),
+			codes.Aborted, details,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -634,7 +637,26 @@ func TestServer_longStatus(t *testing.T) {
 			if size > limit || !utf8.ValidString(got.Message()) {
 				t.Errorf("a status of %d bytes: %s", size, got.Message())
 			}
+
+			wantDetails(t, got, test.details)
 		})
+	}
+}
+
+// wantDetails checks the errorDetails of the CALLERROR in failed. A status
+// without a CALLERROR has none.
+func wantDetails(t *testing.T, failed *status.Status, want string) {
+	t.Helper()
+
+	got := ""
+
+	for _, detail := range failed.Details() {
+		callError, _ := detail.(*pb.CallError)
+		got += callError.GetErrorDetails()
+	}
+
+	if got != want {
+		t.Errorf("errorDetails of %d bytes, want %d", len(got), len(want))
 	}
 }
 
