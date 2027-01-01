@@ -269,9 +269,13 @@ func callFailed(err error) error {
 	switch {
 	case errors.Is(err, ErrInvalidCall):
 		return refusal(codes.InvalidArgument, err)
-	case errors.Is(err, ErrNotAccepted), errors.Is(err, ErrAlreadyAccepted),
-		errors.Is(err, ErrTooManyPasswords):
+	case errors.Is(err, ErrNotAccepted), errors.Is(err, ErrAlreadyAccepted):
 		return refusal(codes.FailedPrecondition, err)
+	case errors.Is(err, ErrTooManyPasswords):
+		// The registry can have failed too, and err then has its fault.
+		return fault.New(
+			err, codes.FailedPrecondition, ErrTooManyPasswords.Error(),
+		)
 	case errors.Is(err, ErrNotConnected), errors.Is(err, ErrNotSent):
 		return refusal(codes.Unavailable, err)
 	case errors.Is(err, ErrNoAnswer):

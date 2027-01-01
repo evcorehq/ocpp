@@ -6,6 +6,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/evcorehq/ocpp/session"
 	"github.com/evcorehq/ocpp16/memstore"
@@ -63,6 +64,42 @@ func TestFromContext(t *testing.T) {
 		t.Errorf("changes of the revisions %v, want %v", watched.changed, want)
 	}
 }
+
+// The end of a late CALL belongs to the session that was saved without it.
+func TestFromContext_lateCall(t *testing.T) {
+	t.Parallel()
+
+	fix, posted, clock := lateFixture(t)
+	watched := &watchedStations{Memory: fix.stations, changed: nil}
+	//nolint:exhaustruct_v5 // The version of the test, no Decider.
+	*fix.rules = *engine.New(engine.Config{
+		Stations: watched, Store16: memstore.New(),
+	})
+
+	for _, call := range []string{clearCall, keyCall} {
+		fix.callAsync(t.Context(), t, call)
+		fix.work(t, <-posted.bodies)
+	}
+
+	fix.wantChanges(t, oneChange)
+
+	watched.changed = nil
+	queued := fix.current(t)
+
+	clock.move(time.Minute)
+	fix.frame(t, heartbeat)
+	fix.wantChanges(t, noChanges)
+
+	// The Runner saves once without the late CALL, and ends its change. Then it
+	// saves that the answer to the Heartbeat.req went out.
+	want := []int64{queued.Revision + oneSave}
+	if !slices.Equal(watched.changed, want) {
+		t.Errorf("changes of the revisions %v, want %v", watched.changed, want)
+	}
+}
+
+// oneSave is how much a save adds to the revision of a session.
+const oneSave = 1
 
 // current returns the session of the station.
 func (fix fixture) current(t *testing.T) ocppcore.Session {

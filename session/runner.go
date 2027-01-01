@@ -469,7 +469,7 @@ func (r *Runner) end(ctx context.Context, current ocppcore.Session) error {
 		}
 	}
 
-	discardErr := r.discard(ctx, current.Identity, unsent)
+	discardErr := r.discard(ctx, current, unsent)
 
 	err = r.failCalls(ctx, ended)
 	if err != nil {
@@ -499,20 +499,21 @@ func unsentCalls(current ocppcore.Session) []string {
 }
 
 // discard ends the change of a password or a security profile of each CALL that
-// never went out. Call it only after the session without the CALLs is saved:
+// never went out. Call it only after current, without the CALLs, is saved:
 // the other order can end the password of a CALL that another core sends, and
 // then the station is locked out. The price is that a fault of the database
 // between the two leaves the new password valid next to the old one, until the
 // next change of the password.
 func (r *Runner) discard(
 	ctx context.Context,
-	stationID string,
+	current ocppcore.Session,
 	unsent []string,
 ) error {
+	ctx = NewContext(ctx, current)
 	errs := make([]error, noErrors, len(unsent))
 
 	for _, messageID := range unsent {
-		err := r.config.Engine().Discard(ctx, stationID, messageID)
+		err := r.config.Engine().Discard(ctx, current.Identity, messageID)
 		if err != nil {
 			errs = append(errs, fmt.Errorf(wrapSession, err))
 		}
@@ -604,7 +605,7 @@ func (r *Runner) saveWithout(
 	}
 
 	unsent = append(unsent, r.tellLate(ctx, current, late)...)
-	discardErr := r.discard(ctx, current.Identity, unsent)
+	discardErr := r.discard(ctx, current, unsent)
 
 	written, sendErr := r.send(ctx, conn, ready)
 	if !slices.ContainsFunc(written, isAnswer) {

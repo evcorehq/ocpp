@@ -276,7 +276,7 @@ func (r *Runner) refuse(
 	taken ocppcore.MessageKey,
 ) func(reason error) error {
 	return func(reason error) error {
-		_, err := r.save(ctx, current, taken)
+		saved, err := r.save(ctx, current, taken)
 		if errors.Is(err, ocppcore.ErrDuplicateMessageId) {
 			return nil
 		}
@@ -286,7 +286,7 @@ func (r *Runner) refuse(
 		}
 
 		return errors.Join(
-			reason, r.discard(ctx, taken.Identity, []string{taken.MessageId}),
+			reason, r.discard(ctx, saved, []string{taken.MessageId}),
 		)
 	}
 }
@@ -300,7 +300,7 @@ func (r *Runner) queue(
 ) error {
 	err := r.saveAndFlush(ctx, connectionOf(current), current, taken)
 	if _, unsaved := errors.AsType[notSavedError](err); unsaved {
-		return r.notSaved(ctx, err, taken)
+		return r.notSaved(ctx, err, current, taken)
 	}
 
 	// An error of only the answers leaves the CALL as it must be: it is saved,
@@ -326,6 +326,7 @@ func (r *Runner) queue(
 func (r *Runner) notSaved(
 	ctx context.Context,
 	err error,
+	current ocppcore.Session,
 	taken ocppcore.MessageKey,
 ) error {
 	if errors.Is(err, ocppcore.ErrConflict) {
@@ -346,7 +347,7 @@ func (r *Runner) notSaved(
 	}
 
 	return errors.Join(
-		err, r.discard(ctx, taken.Identity, []string{taken.MessageId}),
+		err, r.discard(ctx, current, []string{taken.MessageId}),
 	)
 }
 
@@ -368,12 +369,12 @@ func (r *Runner) unqueue(
 		return nil //nolint:nilerr // It does not wait any more.
 	}
 
-	_, err = r.save(ctx, without)
+	saved, err := r.save(ctx, without)
 	if err != nil {
 		return err
 	}
 
-	return r.discard(ctx, stationID, []string{messageID})
+	return r.discard(ctx, saved, []string{messageID})
 }
 
 // wake ends the CALLs that timed out, and sends the CALL that waits behind

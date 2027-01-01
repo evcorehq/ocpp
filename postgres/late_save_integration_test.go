@@ -3,7 +3,10 @@
 package postgres_test
 
 import (
+	"context"
+	"database/sql"
 	"testing"
+	"time"
 
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
@@ -68,6 +71,62 @@ func TestStore16_LateSaveKeepsTheRegistration(t *testing.T) {
 
 	if got.RegistrationStatus() != types.RegistrationStatusAccepted {
 		t.Errorf("status = %s, want Accepted", got.RegistrationStatus())
+	}
+}
+
+// A save and a change of the session by another core go one after the other. So
+// the session can't change between the check of its revision and the commit.
+func TestStore16_SaveHoldsTheSession(t *testing.T) {
+	t.Parallel()
+
+	ctx, database := t.Context(), testdb.Pool(t)
+	sessions := postgres.NewSessions(database, operator.DefaultID)
+	opened := saveSession(t, sessions, emptySession(connectionOne))
+
+	// This stops the save after the check of the revision.
+	blocker, err := database.BeginTx(ctx, nil)
+	check(t, err)
+
+	_, err = blocker.ExecContext(ctx, `LOCK TABLE station_state`)
+	check(t, err)
+
+	saved, changed := make(chan error, oneRow), make(chan error, oneRow)
+
+	go func() {
+		saved <- postgres.NewStore16(database, operator.DefaultID).
+			SaveChargePoint(
+				session.NewContext(ctx, opened), chargepoint.New(identity),
+			)
+	}()
+
+	const save, both = 1, 2
+
+	waitForLocks(t, database, save)
+
+	go func() {
+		_, err := sessions.Save(ctx, opened)
+		changed <- err
+	}()
+
+	waitForLocks(t, database, both)
+	check(t, blocker.Commit())
+	check(t, <-saved)
+	check(t, <-changed)
+}
+
+// waitForLocks returns when as many connections wait for a lock.
+func waitForLocks(t *testing.T, database *sql.DB, want int) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	var waiting int
+	for ; waiting < want; time.Sleep(time.Millisecond) {
+		check(t, database.QueryRowContext(ctx, `SELECT count(*)
+			FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+		).Scan(&waiting))
 	}
 }
 
