@@ -88,6 +88,11 @@ func (s *Store21) SaveChargingStation(
 		return err
 	}
 
+	added, err := storedEvents(saved, encodeEvent21)
+	if err != nil {
+		return err
+	}
+
 	return s.inSession(ctx, func(queries scopedQueries) error {
 		err := queries.PutStationState(ctx, state)
 		if err != nil {
@@ -99,7 +104,7 @@ func (s *Store21) SaveChargingStation(
 			return err
 		}
 
-		return addEvents(ctx, queries, saved, encodeEvent21)
+		return addEvents(ctx, queries, added)
 	})
 }
 
@@ -120,6 +125,11 @@ func (s *Store21) SaveReport(
 		return err
 	}
 
+	added, err := storedEvents(saved, encodeEvent21)
+	if err != nil {
+		return err
+	}
+
 	return s.inSession(ctx, func(queries scopedQueries) error {
 		err := queries.PutVariables(ctx, gen.PutVariablesParams{
 			OperatorID:  queries.operatorID,
@@ -132,7 +142,7 @@ func (s *Store21) SaveReport(
 			return fmt.Errorf("postgres: put variables: %w", err)
 		}
 
-		return addEvents(ctx, queries, saved, encodeEvent21)
+		return addEvents(ctx, queries, added)
 	})
 }
 
@@ -141,8 +151,13 @@ func (s *Store21) SaveEvents(
 	ctx context.Context,
 	saved ...events.Record,
 ) error {
+	added, err := storedEvents(saved, encodeEvent21)
+	if err != nil {
+		return err
+	}
+
 	return s.inSession(ctx, func(queries scopedQueries) error {
-		return addEvents(ctx, queries, saved, encodeEvent21)
+		return addEvents(ctx, queries, added)
 	})
 }
 

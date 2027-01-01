@@ -59,13 +59,13 @@ func TestCore_RestartKeepsConnection(t *testing.T) {
 	prepare(t, database)
 
 	before := newDatabaseCore(
-		database, broker.Open(), noCSMS, logger, noRecord(), true,
+		database, broker.Open(), noDecider, logger, noRecord(), true,
 	)
 
 	connect(t, before)
 
 	after := newDatabaseCore(
-		database, broker.Open(), noCSMS, logger, noRecord(), true,
+		database, broker.Open(), noDecider, logger, noRecord(), true,
 	)
 
 	route, err := defaultCore(t, after).link.Route(ctx, restartStation)
@@ -99,11 +99,6 @@ func TestCore_RestartKeepsConnection(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Call: %v, want a CALL that waits for its answer", err)
 	}
-}
-
-// noCSMS is the dialFunc of a core without a CSMS.
-func noCSMS(string) (deciders, func() error, error) {
-	return dialDecider(newSharedGate(), "")
 }
 
 // defaultCore returns the core of the default operator.
@@ -216,7 +211,7 @@ func TestCore_RestartKeepsTransaction(t *testing.T) {
 	broker := memory.NewBroker()
 	logger := slog.New(slog.DiscardHandler)
 	csms := func(string) (deciders, func() error, error) {
-		_, hangUp, err := noCSMS("")
+		_, hangUp, err := noDecider("")
 
 		return deciders{
 			ocpp16: acceptStart{Decider: nil}, ocpp201: nil,
@@ -353,7 +348,7 @@ func TestCore_RestartKeepsEvents(t *testing.T) {
 	prepare(t, database)
 
 	before := newDatabaseCore(
-		database, broker.Open(), noCSMS, logger, noRecord(), true,
+		database, broker.Open(), noDecider, logger, noRecord(), true,
 	)
 	stream, stop := subscribe(t, before, "")
 
@@ -380,7 +375,7 @@ func TestCore_RestartKeepsEvents(t *testing.T) {
 	}
 
 	after := newDatabaseCore(
-		database, broker.Open(), noCSMS, logger, noRecord(), true,
+		database, broker.Open(), noDecider, logger, noRecord(), true,
 	)
 	closeStation(t, after)
 	closeStation(t, after)

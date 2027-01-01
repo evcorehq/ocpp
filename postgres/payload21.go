@@ -84,7 +84,7 @@ func encodeVariables21(
 func decodeVariables21(
 	stored []json.RawMessage,
 ) ([]types.ReportDataType, error) {
-	if len(stored) == noRows {
+	if len(stored) == empty {
 		return nil, nil
 	}
 

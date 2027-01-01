@@ -464,7 +464,7 @@ func TestSetDefault(t *testing.T) {
 		composed := newDatabaseCore(
 			database,
 			broker.Open(),
-			noCSMS,
+			noDecider,
 			quiet(),
 			noRecord(),
 			true,
@@ -487,7 +487,7 @@ func TestSetDefault(t *testing.T) {
 	_, err := newDatabaseCore(
 		database,
 		broker.Open(),
-		noCSMS,
+		noDecider,
 		quiet(),
 		noRecord(),
 		true,

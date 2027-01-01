@@ -15,6 +15,9 @@ import (
 // noRows is the count of rows of a statement that changed nothing.
 const noRows = 0
 
+// empty is the length of a list without elements.
+const empty = 0
+
 // Connections is the [link.Routes] store on the table station_connection.
 // Build it with [NewConnections]. It is safe for concurrent use.
 type Connections struct {

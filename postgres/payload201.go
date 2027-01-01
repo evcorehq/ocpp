@@ -131,7 +131,7 @@ const wrapVariables = "postgres: variables: %w"
 func decodeVariables201(
 	stored []json.RawMessage,
 ) ([]types.ReportDataType, error) {
-	if len(stored) == noRows {
+	if len(stored) == empty {
 		return nil, nil
 	}
 

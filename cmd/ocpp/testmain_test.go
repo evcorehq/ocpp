@@ -139,3 +139,17 @@ func wantCode(t *testing.T, got <-chan codes.Code, want codes.Code) {
 		t.Errorf("code = %s, want %s", code, want)
 	}
 }
+
+// env returns a lookup function over values, in place of os.LookupEnv.
+func env(values map[string]string) func(string) (string, bool) {
+	return func(key string) (string, bool) {
+		value, ok := values[key]
+
+		return value, ok
+	}
+}
+
+// noDecider is the dialFunc of a core without a CSMS.
+func noDecider(string) (deciders, func() error, error) {
+	return dialDecider(newSharedGate(), "")
+}

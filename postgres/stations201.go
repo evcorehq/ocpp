@@ -69,12 +69,12 @@ func (s *Store201) ChargingStation(
 		)
 	}
 
-	station, err := bootedStation(row)
+	station, err := bootedStation201(row)
 	if err != nil {
 		return chargingstation.ChargingStation{}, err
 	}
 
-	return withConnectors(ctx, queries, station)
+	return withConnectors201(ctx, queries, station)
 }
 
 // SaveChargingStation implements [github.com/evcorehq/ocpp201/store.Store].
@@ -84,6 +84,11 @@ func (s *Store201) SaveChargingStation(
 	saved ...events.Record,
 ) error {
 	state, err := toStationState201(s.operatorID, station)
+	if err != nil {
+		return err
+	}
+
+	added, err := storedEvents(saved, encodeEvent201)
 	if err != nil {
 		return err
 	}
@@ -99,7 +104,7 @@ func (s *Store201) SaveChargingStation(
 			return err
 		}
 
-		return addEvents(ctx, queries, saved, encodeEvent201)
+		return addEvents(ctx, queries, added)
 	})
 }
 
@@ -120,6 +125,11 @@ func (s *Store201) SaveReport(
 		return err
 	}
 
+	added, err := storedEvents(saved, encodeEvent201)
+	if err != nil {
+		return err
+	}
+
 	return s.inSession(ctx, func(queries scopedQueries) error {
 		err := queries.PutVariables(ctx, gen.PutVariablesParams{
 			OperatorID:  queries.operatorID,
@@ -132,7 +142,7 @@ func (s *Store201) SaveReport(
 			return fmt.Errorf("postgres: put variables: %w", err)
 		}
 
-		return addEvents(ctx, queries, saved, encodeEvent201)
+		return addEvents(ctx, queries, added)
 	})
 }
 
@@ -141,8 +151,13 @@ func (s *Store201) SaveEvents(
 	ctx context.Context,
 	saved ...events.Record,
 ) error {
+	added, err := storedEvents(saved, encodeEvent201)
+	if err != nil {
+		return err
+	}
+
 	return s.inSession(ctx, func(queries scopedQueries) error {
-		return addEvents(ctx, queries, saved, encodeEvent201)
+		return addEvents(ctx, queries, added)
 	})
 }
 
@@ -284,9 +299,9 @@ func putMeterValues201(
 // noConnector is the connector_id of the meter values of an EVSE.
 const noConnector = 0
 
-// bootedStation returns the Charging Station of row with its last boot, and
+// bootedStation201 returns the Charging Station of row with its last boot, and
 // without its connectors.
-func bootedStation(
+func bootedStation201(
 	row gen.GetStationStateRow,
 ) (chargingstation.ChargingStation, error) {
 	identity, err := ocpp201j.NewChargingStationIdentity(row.Identity)
@@ -299,7 +314,7 @@ func bootedStation(
 	station := chargingstation.New(identity)
 
 	if string(row.BootRequest) != noMessage {
-		station, err = withBoot(station, row)
+		station, err = withBoot201(station, row)
 		if err != nil {
 			return chargingstation.ChargingStation{}, err
 		}
@@ -317,7 +332,7 @@ func bootedStation(
 	return station, nil
 }
 
-func withBoot(
+func withBoot201(
 	station chargingstation.ChargingStation,
 	row gen.GetStationStateRow,
 ) (chargingstation.ChargingStation, error) {
@@ -336,9 +351,9 @@ func withBoot(
 	return booted, nil
 }
 
-// withConnectors returns station with its stored status reports and meter
+// withConnectors201 returns station with its stored status reports and meter
 // values.
-func withConnectors(
+func withConnectors201(
 	ctx context.Context,
 	queries scopedQueries,
 	station chargingstation.ChargingStation,

@@ -49,6 +49,11 @@ func (s *Store21) SaveTransactionEvent(
 		// putUpdated21 saves an Updated event in its own table.
 	}
 
+	added, err := storedEvents(saved, encodeEvent21)
+	if err != nil {
+		return err
+	}
+
 	return s.inSession(ctx, func(queries scopedQueries) error {
 		position, err := queries.PutTransactionEvents(ctx, row)
 		if err != nil {
@@ -64,7 +69,7 @@ func (s *Store21) SaveTransactionEvent(
 			return err
 		}
 
-		return addEvents(ctx, queries, saved, encodeEvent21)
+		return addEvents(ctx, queries, added)
 	})
 }
 
