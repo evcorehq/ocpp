@@ -73,7 +73,7 @@ func (l *EventLog) After(
 		ctx, gen.ListEventsAfterParams{
 			OperatorID: l.operatorID,
 			EventID:    last,
-			MaxEvents:  int32(limit), //nolint:gosec // a batch size
+			MaxEvents:  pageSize(limit),
 		},
 	)
 	if err != nil {
@@ -270,13 +270,7 @@ func saveConnectionEvent(
 			return err
 		}
 
-		err = queries.AddEventOnce(ctx, gen.AddEventOnceParams{
-			OperatorID:  queries.operatorID,
-			Identity:    event.identity,
-			Subprotocol: event.subprotocol,
-			Source:      event.name + " " + connectionID,
-			Payload:     event.payload,
-		})
+		err = addOnce(ctx, queries, event, event.name+" "+connectionID)
 		if err != nil {
 			return fmt.Errorf(wrapAddEvent, err)
 		}
@@ -332,12 +326,22 @@ func addEvent(
 		})
 	}
 
-	//nolint:wrapcheck // addEvents names the fault.
+	return addOnce(ctx, queries, event, event.source(message))
+}
+
+// addOnce adds an event that the log does not have from source.
+func addOnce(
+	ctx context.Context,
+	queries scopedQueries,
+	event storedEvent,
+	source string,
+) error {
+	//nolint:wrapcheck // the callers name the fault.
 	return queries.AddEventOnce(ctx, gen.AddEventOnceParams{
 		OperatorID:  queries.operatorID,
 		Identity:    event.identity,
 		Subprotocol: event.subprotocol,
-		Source:      event.source(message),
+		Source:      source,
 		Payload:     event.payload,
 	})
 }
@@ -380,18 +384,14 @@ func hasEvents(
 		return false, nil
 	}
 
-	found := false
-
 	for _, event := range added {
-		var err error
-
-		found, err = hasSource(ctx, queries, event.source(message))
+		found, err := hasSource(ctx, queries, event.source(message))
 		if err != nil || !found {
 			return false, err
 		}
 	}
 
-	return found, nil
+	return len(added) != empty, nil
 }
 
 func hasSource(
