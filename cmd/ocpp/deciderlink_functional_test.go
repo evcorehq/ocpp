@@ -231,8 +231,11 @@ func TestDeciderLink_waitingCall(t *testing.T) {
 func TestDeciderLink_reconnects(t *testing.T) {
 	t.Parallel()
 
-	if got := reconnect().MaxDelay; got != maxReconnect {
-		t.Errorf("longest wait %v, want %v", got, maxReconnect)
+	// docs/adr/0017
+	const longest = 2 * time.Second
+
+	if got := reconnect().MaxDelay; got != longest {
+		t.Errorf("longest wait %v, want %v", got, longest)
 	}
 }
 

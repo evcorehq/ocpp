@@ -44,16 +44,6 @@ const queueURLSetting = "OCPP_QUEUE_URL"
 // free loopback port.
 const apiAddressSetting = "OCPP_API_LISTEN_ADDRESS"
 
-// lookupOf returns a lookup function over values, in place of
-// os.LookupEnv.
-func lookupOf(values map[string]string) func(string) (string, bool) {
-	return func(key string) (string, bool) {
-		value, ok := values[key]
-
-		return value, ok
-	}
-}
-
 // errNotPgx reports a database/sql connection that pgx does not hold.
 var errNotPgx = errors.New("not a pgx connection")
 
@@ -277,7 +267,7 @@ func TestRun_PostgreSQL(t *testing.T) {
 
 	open := opener(memory.NewBroker())
 
-	go func() { done <- run(ctx, lookupOf(config), logs, open) }()
+	go func() { done <- run(ctx, env(config), logs, open) }()
 
 	select {
 	case <-logs.ready:
@@ -290,7 +280,7 @@ func TestRun_PostgreSQL(t *testing.T) {
 	listening := apiAddress(logs.String())
 	createStation(t, listening, certificate)
 
-	err := healthcheck(ctx, lookupOf(map[string]string{
+	err := healthcheck(ctx, env(map[string]string{
 		apiAddressSetting: listening,
 		envCertFile:       config[envCertFile],
 	}))

@@ -141,11 +141,6 @@ func memoryStores(string) stores {
 	}
 }
 
-// noDecider is the dialFunc of a core without a CSMS.
-func noDecider(string) (deciders, func() error, error) {
-	return dialDecider(newSharedGate(), "")
-}
-
 // registerDefault adds the API services of the default operator to server,
 // without a token.
 func registerDefault(t *testing.T, composed *core, server *grpc.Server) {
@@ -689,7 +684,7 @@ func TestHealthcheck_Serving(t *testing.T) {
 	deadline := time.Now().Add(waitTimeout)
 
 	for {
-		err := healthcheck(context.Background(), lookupEnv(map[string]string{
+		err := healthcheck(context.Background(), env(map[string]string{
 			"OCPP_API_LISTEN_ADDRESS": fix.address + " ",
 		}))
 		if err == nil {
@@ -733,16 +728,6 @@ func TestServe_StopsAtOnce(t *testing.T) {
 	}
 }
 
-// lookupEnv returns a lookup function over values, in place of
-// os.LookupEnv.
-func lookupEnv(values map[string]string) func(string) (string, bool) {
-	return func(key string) (string, bool) {
-		value, ok := values[key]
-
-		return value, ok
-	}
-}
-
 // The core and its health check report a TLS file that they cannot read.
 func TestServe_TLSFileMissing(t *testing.T) {
 	t.Parallel()
@@ -762,7 +747,7 @@ func TestServe_TLSFileMissing(t *testing.T) {
 		t.Errorf("serve: %v, want os.ErrNotExist", err)
 	}
 
-	err = healthcheck(t.Context(), lookupEnv(map[string]string{
+	err = healthcheck(t.Context(), env(map[string]string{
 		envCertFile: missing,
 	}))
 	if !errors.Is(err, os.ErrNotExist) {

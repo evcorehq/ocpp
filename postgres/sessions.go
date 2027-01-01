@@ -331,7 +331,7 @@ func storedFrames(frames []ocppcore.Outgoing) []outgoing {
 
 // framesOf returns the frames of their stored form.
 func framesOf(stored []outgoing) []ocppcore.Outgoing {
-	if len(stored) == noRows {
+	if len(stored) == empty {
 		return nil
 	}
 

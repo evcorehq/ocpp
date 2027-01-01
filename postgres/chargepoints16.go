@@ -99,6 +99,11 @@ func (s *Store16) SaveChargePoint(
 		return err
 	}
 
+	added, err := storedEvents(saved, encodeEvent16)
+	if err != nil {
+		return err
+	}
+
 	return s.inSession(ctx, func(queries scopedQueries) error {
 		err := queries.PutStationState(ctx, state)
 		if err != nil {
@@ -110,7 +115,7 @@ func (s *Store16) SaveChargePoint(
 			return err
 		}
 
-		return addEvents(ctx, queries, saved, encodeEvent16)
+		return addEvents(ctx, queries, added)
 	})
 }
 

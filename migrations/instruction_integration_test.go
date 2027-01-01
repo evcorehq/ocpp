@@ -4,9 +4,6 @@ package migrations
 
 import (
 	"testing"
-
-	"github.com/evcorehq/ocpp/internal/migrate"
-	"github.com/evcorehq/testkit/testdb"
 )
 
 // A pending station can still send the messages that the CSMS asked for before
@@ -15,15 +12,7 @@ func TestUp_KeepsTriggeredMessages(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	database := testdb.Pool(t)
-
-	execute(ctx, t, database, "DROP SCHEMA public CASCADE")
-	execute(ctx, t, database, "CREATE SCHEMA public")
-
-	err := migrate.Up(ctx, database, Name, filesBefore(t, "0015"))
-	if err != nil {
-		t.Fatalf("the migrations before 0015: %v", err)
-	}
+	database := databaseBefore(t, "0015")
 
 	execute(ctx, t, database, `
 		INSERT INTO station_state (operator_id, identity_key, identity,
@@ -35,7 +24,7 @@ func TestUp_KeepsTriggeredMessages(t *testing.T) {
 			('two', '["Heartbeat", "NotifyReport"]')
 		) AS state (key, triggered)`)
 
-	err = Up(ctx, database)
+	err := Up(ctx, database)
 	if err != nil {
 		t.Fatalf("Up: %v", err)
 	}

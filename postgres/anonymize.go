@@ -191,7 +191,7 @@ func (a anonymizer) transactions(ctx context.Context) error {
 			return fmt.Errorf("list transactions: %w", err)
 		}
 
-		if len(rows) == noRows {
+		if len(rows) == empty {
 			return nil
 		}
 
@@ -341,7 +341,7 @@ func (a anonymizer) transactionEvents(
 			return fmt.Errorf("list transaction events: %w", err)
 		}
 
-		if len(rows) == noRows {
+		if len(rows) == empty {
 			return nil
 		}
 
@@ -427,7 +427,7 @@ func (a anonymizer) events(ctx context.Context) error {
 			return fmt.Errorf("list events: %w", err)
 		}
 
-		if len(rows) == noRows {
+		if len(rows) == empty {
 			return nil
 		}
 

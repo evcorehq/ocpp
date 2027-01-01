@@ -232,7 +232,7 @@ func startRunWith(
 
 	t.Cleanup(cancel)
 
-	go func() { done <- run(ctx, lookupOf(config), logs, open) }()
+	go func() { done <- run(ctx, env(config), logs, open) }()
 
 	select {
 	case <-logs.ready:

@@ -4,8 +4,11 @@ package dbtelemetry
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 
@@ -130,8 +133,8 @@ func TestQueryTracer(t *testing.T) {
 	}
 }
 
-// A query outside a trace, such as a poll of the queue, gives a metric and no
-// span.
+// A query outside a trace, such as one that stores a heartbeat of a gateway
+// node, gives a metric and no span.
 func TestQueryTracer_outsideATrace(t *testing.T) {
 	t.Parallel()
 
@@ -172,4 +175,87 @@ func TestQueryTracer_endWithoutStart(t *testing.T) {
 	queries.TraceQueryEnd(t.Context(), nil, pgx.TraceQueryEndData{
 		CommandTag: pgconn.CommandTag{}, Err: nil,
 	})
+}
+
+// connector opens connections to no database, for a pool without PostgreSQL.
+type connector struct{ driver.Connector }
+
+func (connector) Connect(context.Context) (driver.Conn, error) {
+	return new(connection), nil
+}
+
+// connection is a connection that the pool only opens and closes.
+type connection struct{ driver.Conn }
+
+func (*connection) Close() error { return nil }
+
+func TestObservePool(t *testing.T) {
+	t.Parallel()
+
+	const used, idle = 2, 1
+
+	reader := sdkmetric.NewManualReader()
+	database := sql.OpenDB(new(connector))
+
+	t.Cleanup(func() { _ = database.Close() })
+
+	err := ObservePool(
+		sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)), database,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for range used {
+		openConn(t, database)
+	}
+
+	// Another connection goes back to the pool.
+	_ = openConn(t, database).Close()
+
+	want := map[string]int64{"used": used, "idle": idle}
+	if got := poolStates(t, reader); !maps.Equal(got, want) {
+		t.Errorf("connections = %v, want %v", got, want)
+	}
+}
+
+// openConn takes a connection of database until the end of the test.
+func openConn(t *testing.T, database *sql.DB) *sql.Conn {
+	t.Helper()
+
+	conn, err := database.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = conn.Close() })
+
+	return conn
+}
+
+// poolStates returns the connections that the metric counts in each state.
+func poolStates(t *testing.T, reader sdkmetric.Reader) map[string]int64 {
+	t.Helper()
+
+	var data metricdata.ResourceMetrics
+
+	err := reader.Collect(t.Context(), &data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sum, isSum := data.ScopeMetrics[first].Metrics[first].
+		Data.(metricdata.Sum[int64])
+	if !isSum {
+		t.Fatalf("metrics = %v, want a sum", data.ScopeMetrics)
+	}
+
+	states := map[string]int64{}
+
+	for _, point := range sum.DataPoints {
+		state, _ := point.Attributes.Value(stateKey)
+		states[state.AsString()] = point.Value
+	}
+
+	return states
 }

@@ -21,16 +21,7 @@ const (
 	testQueue   = "redis://127.0.0.1:1/0"
 	//nolint:gosec // only the name of the setting
 	tokenSetting = "OCPP_API_TOKEN"
-	testToken    = "0123456789abcdef0123456789abcdef"
 )
-
-func env(values map[string]string) func(string) (string, bool) {
-	return func(key string) (string, bool) {
-		value, ok := values[key]
-
-		return value, ok
-	}
-}
 
 func TestRun_MissingDatabaseURL(t *testing.T) {
 	t.Parallel()
@@ -41,16 +32,21 @@ func TestRun_MissingDatabaseURL(t *testing.T) {
 	}
 }
 
+// The error of a database URL goes to the log, so it has no password.
 func TestRun_BadDatabaseURL(t *testing.T) {
 	t.Parallel()
 
 	err := run(context.Background(), env(map[string]string{
-		databaseURL:  "not a url",
+		databaseURL:  "postgres://ocpp:RET-7@127.0.0.1:port/ocpp",
 		queueURL:     testQueue,
-		tokenSetting: testToken,
+		tokenSetting: apiToken,
 	}), io.Discard, driver.Open)
 	if err == nil {
-		t.Error("run: no error with a bad database URL")
+		t.Fatal("run: no error with a bad database URL")
+	}
+
+	if strings.Contains(err.Error(), "RET-7") {
+		t.Errorf("run: %v, want no password", err)
 	}
 }
 

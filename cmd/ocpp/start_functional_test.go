@@ -58,12 +58,8 @@ func runAway(ctx context.Context, open openQueue) error {
 	values := map[string]string{
 		"OCPP_DATABASE_URL": "postgres://ocpp@127.0.0.1:1/ocpp",
 		"OCPP_QUEUE_URL":    "redis://127.0.0.1:1/0",
-		"OCPP_API_TOKEN":    "0123456789abcdef0123456789abcdef",
+		"OCPP_API_TOKEN":    apiToken,
 	}
 
-	return run(ctx, func(key string) (string, bool) {
-		value, ok := values[key]
-
-		return value, ok
-	}, io.Discard, open)
+	return run(ctx, env(values), io.Discard, open)
 }

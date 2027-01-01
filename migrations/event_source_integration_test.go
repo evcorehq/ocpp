@@ -4,9 +4,6 @@ package migrations
 
 import (
 	"testing"
-
-	"github.com/evcorehq/ocpp/internal/migrate"
-	"github.com/evcorehq/testkit/testdb"
 )
 
 // The source of an event holds a hash that gives the idTag back, so the events
@@ -15,15 +12,7 @@ func TestUp_ForgetsTheSourceOfDeletedStations(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	database := testdb.Pool(t)
-
-	execute(ctx, t, database, "DROP SCHEMA public CASCADE")
-	execute(ctx, t, database, "CREATE SCHEMA public")
-
-	err := migrate.Up(ctx, database, Name, filesBefore(t, "0014"))
-	if err != nil {
-		t.Fatalf("the migrations before 0014: %v", err)
-	}
+	database := databaseBefore(t, "0014")
 
 	execute(ctx, t, database, `
 		INSERT INTO event (operator_id, identity_key, subprotocol, source,
@@ -37,7 +26,7 @@ func TestUp_ForgetsTheSourceOfDeletedStations(t *testing.T) {
 		FROM operator, (VALUES ('deleted-abc', now()), ('deleted-1', NULL))
 			AS station (identity, deleted_at)`)
 
-	err = Up(ctx, database)
+	err := Up(ctx, database)
 	if err != nil {
 		t.Fatalf("Up: %v", err)
 	}

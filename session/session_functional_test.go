@@ -128,7 +128,6 @@ const (
 	allSaves       = -1
 	noSaves        = 0
 	// twice is how often a test does what must work once.
-	once  = 1
 	twice = 2
 )
 
@@ -934,28 +933,14 @@ func TestCall_NotSent(t *testing.T) {
 func TestCall_Expired(t *testing.T) {
 	t.Parallel()
 
-	var (
-		later time.Duration
-		guard sync.Mutex
-	)
-
-	config := noConfig()
-	config.Now = func() time.Time {
-		guard.Lock()
-		defer guard.Unlock()
-
-		return receivedAt.Add(later)
-	}
+	clock, config := new(lateClock), noConfig()
+	config.Now = clock.now
 
 	fix := newFixture(t, engine.OCPP16, config)
 	results := fix.callAsync(t.Context(), t, clearCall)
 	fix.sent.want(t, clearCall)
 
-	guard.Lock()
-
-	later = ocppcore.ResponseTimeout
-
-	guard.Unlock()
+	clock.move(ocppcore.ResponseTimeout)
 	fix.frame(t, heartbeat)
 
 	select {
@@ -1025,22 +1010,8 @@ func TestCall_OtherSendFails(t *testing.T) {
 
 	const reset = `[2,"reset-1","Reset",{"type":"Hard"}]`
 
-	var guard sync.Mutex
-
-	now := receivedAt
-	later := func(by time.Duration) {
-		guard.Lock()
-		defer guard.Unlock()
-
-		now = now.Add(by)
-	}
-	config := noConfig()
-	config.Now = func() time.Time {
-		guard.Lock()
-		defer guard.Unlock()
-
-		return now
-	}
+	clock, config := new(lateClock), noConfig()
+	config.Now = clock.now
 
 	fix := newFixture(t, engine.OCPP16, config)
 	fix.callAsync(t.Context(), t, clearCall)
@@ -1048,13 +1019,13 @@ func TestCall_OtherSendFails(t *testing.T) {
 	fix.callAsync(t.Context(), t, unlockCall)
 	fix.wantQueued(t)
 
-	later(ocppcore.ResponseTimeout)
+	clock.move(ocppcore.ResponseTimeout)
 	fix.sent.fail(errBroken)
 
 	err := fix.call(t, reset)
 	wantBroken(t, err)
 
-	later(ocppcore.ResponseTimeout)
+	clock.move(twice * ocppcore.ResponseTimeout)
 	fix.sent.fail(nil)
 	fix.frame(t, heartbeat)
 	fix.sent.want(t, clearCall, answered)
@@ -1123,7 +1094,7 @@ func (r *replies) Reply(
 func newShared(t *testing.T) (fixture, *session.Runner, *shared) {
 	t.Helper()
 
-	back := &replies{callers: map[string]chan []byte{}, mu: sync.Mutex{}}
+	back := newReplies()
 	config := noConfig()
 	config.Exchange = back
 	worker := newFixture(t, engine.OCPP16, config)
@@ -1172,9 +1143,7 @@ func TestCall_EndsWhilePosting(t *testing.T) {
 	t.Parallel()
 
 	config := noConfig()
-	config.Exchange = &replies{
-		callers: map[string]chan []byte{}, mu: sync.Mutex{},
-	}
+	config.Exchange = newReplies()
 
 	fix := newFixture(t, engine.OCPP16, config)
 	ctx, end := context.WithCancelCause(t.Context())
@@ -1238,19 +1207,11 @@ func TestWork_AfterDeadline(t *testing.T) {
 	}
 }
 
-// A CALL whose caller has given up never goes out, however long its work
-// waited in the queue. Work that nobody can read is dropped.
-func TestWork_TooLate(t *testing.T) {
+// Work that nobody can read is dropped.
+func TestWork_unreadable(t *testing.T) {
 	t.Parallel()
 
 	fix := newFixture16(t)
-
-	err := fix.runner.Work(t.Context(), station,
-		[]byte(`{"until":"2013-02-01T20:53:32Z","subprotocol":"ocpp1.6"}`))
-	if err != nil {
-		t.Errorf(workFailed, err)
-	}
-
 	wantError(t, fix.runner.Work(t.Context(), station, []byte("{")),
 		session.ErrHandled)
 	fix.sent.want(t)

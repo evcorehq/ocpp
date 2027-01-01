@@ -62,7 +62,7 @@ func version() string {
 	return info.Main.Version
 }
 
-// stopTelemetry sends the last telemetry, for at most 3 seconds.
+// stopTelemetry sends the last telemetry, for at most 1.5 seconds.
 func stopTelemetry(ctx context.Context, record *telemetry.Telemetry) {
 	err := record.Shutdown(ctx)
 	if err != nil {
