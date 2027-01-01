@@ -53,7 +53,11 @@ func TestDeciderGate_oneHangsWithoutWaiters(t *testing.T) {
 		hanging := make(chan struct{})
 
 		hang(t, gate, hanging)
-		wantFull(t, gate[0], deciderWait)
+
+		for _, hung := range gate {
+			wantFull(t, hung, deciderWait)
+		}
+
 		time.Sleep(deciderPatience)
 		close(hanging)
 		synctest.Wait()
