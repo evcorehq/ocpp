@@ -45,7 +45,9 @@ const pemText = `"-----BEGIN CERTIFICATE-----\nMAA=\n` +
 func commands16() map[string]restCommand {
 	return map[string]restCommand{
 		"CancelReservation": {`{"reservationId":7}`, acceptedConf},
-		"CertificateSigned": {`{"certificateChain":` + pemText + `}`, acceptedConf},
+		"CertificateSigned": {
+			`{"certificateChain":` + pemText + `}`, acceptedConf,
+		},
 		"ChangeAvailability": {
 			`{"operationalStatus":"Operative"}`, acceptedConf,
 		},
