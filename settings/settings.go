@@ -276,7 +276,8 @@ func checkQueue(address string) error {
 	server, err := url.Parse(address)
 	if err != nil || !isQueue(server) {
 		return fmt.Errorf("%s: want a redis, rediss or unix URL, with "+
-			"%%2F for a / and %%3F for a ? in the password: %w",
+			"%%2F for a / and %%3F for a ? in the password, and %%40 for "+
+			"an @ in an option: %w",
 			envQueueURL, ErrInvalid)
 	}
 
@@ -295,8 +296,9 @@ func isQueue(server *url.URL) bool {
 		)
 	case "unix":
 		// A socket has no host. What looks like one is the start of a password
-		// with a / that is not escaped.
-		return server.Host == "" && server.Path != ""
+		// with a / that is not escaped, and so is a folder that ends with an @.
+		return server.Host == "" && server.Path != "" &&
+			!strings.Contains(server.Path, "@/")
 	default:
 		return false
 	}
