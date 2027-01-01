@@ -417,6 +417,31 @@ func TestServer_failures(t *testing.T) {
 	}
 }
 
+// A timeout of the database or the queue can name its address and its user. The
+// caller gets the code, and not that text.
+func TestServer_hidesTimeout(t *testing.T) {
+	t.Parallel()
+
+	const address = "dial tcp 10.0.0.7:6379"
+
+	for _, version := range allVersions() {
+		for err, want := range map[error]codes.Code{
+			context.DeadlineExceeded: codes.DeadlineExceeded,
+			context.Canceled:         codes.Canceled,
+		} {
+			_, _, got := run(t, station{
+				version: version,
+				answer:  fails(fmt.Errorf("%s: %w", address, err)),
+			}, reset, resetNow)
+			wantCode(t, got, want)
+
+			if strings.Contains(status.Convert(got).Message(), address) {
+				t.Errorf("the caller gets %v", got)
+			}
+		}
+	}
+}
+
 // A response with the results of another request tells the CSMS nothing (OCPP
 // 2.0.1 and 2.1, B05.FR.01 to B05.FR.03).
 func TestServer_answerForAnotherRequest(t *testing.T) {

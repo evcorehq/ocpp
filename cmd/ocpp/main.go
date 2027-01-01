@@ -39,6 +39,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -122,8 +123,24 @@ func main() {
 	}
 }
 
-// run starts the core and returns when ctx is done or start fails.
+// run starts the core and returns when ctx is done or the start fails. An end
+// of ctx during the start is a stop too, and no failure.
 func run(
+	ctx context.Context,
+	lookup func(string) (string, bool),
+	logOutput io.Writer,
+	open openQueue,
+) error {
+	err := runUntil(ctx, lookup, logOutput, open)
+	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+		return nil
+	}
+
+	return err
+}
+
+// runUntil is run, with the error of a start that ctx ended.
+func runUntil(
 	ctx context.Context,
 	lookup func(string) (string, bool),
 	logOutput io.Writer,
@@ -194,13 +211,42 @@ func runOn(
 	return serve(ctx, composed, config, logger)
 }
 
+// errDatabaseURL reports an OCPP_DATABASE_URL that the core cannot read. The
+// text of the driver can hold a part of the password, so it is left out.
+var errDatabaseURL = errors.New("cannot read OCPP_DATABASE_URL: want " +
+	"postgres://user:password@host:port/database, with %40 for an @ and %2F " +
+	"for a / in the password")
+
+// parseDatabase reads the address of the database. No error of it, and no later
+// error of the connection, shows a part of the password: an @ or a / that is
+// not escaped can move the rest of it into the host or the database name.
+func parseDatabase(address string) (*pgx.ConnConfig, error) {
+	config, err := pgx.ParseConfig(address)
+	if err != nil {
+		// The driver hides the password of a URL, but not that of another form.
+		if strings.HasPrefix(address, "postgres://") ||
+			strings.HasPrefix(address, "postgresql://") {
+			return nil, err //nolint:wrapcheck // openDatabase wraps it.
+		}
+
+		return nil, errDatabaseURL
+	}
+
+	if strings.Contains(config.Host, "@") ||
+		strings.Contains(config.Database, "@") {
+		return nil, errDatabaseURL
+	}
+
+	return config, nil
+}
+
 // openDatabase opens the database at address with the pgx driver (ADR 0020).
 // record gets every query and the connections of the pool.
 func openDatabase(
 	address string,
 	record apiserver.Telemetry,
 ) (*sql.DB, error) {
-	config, err := pgx.ParseConfig(address)
+	config, err := parseDatabase(address)
 	if err != nil {
 		return nil, fmt.Errorf(databaseFailed, err)
 	}

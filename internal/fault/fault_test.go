@@ -3,7 +3,10 @@
 package fault_test
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/evcorehq/ocpp/internal/fault"
@@ -37,5 +40,22 @@ func TestIs(t *testing.T) {
 	if !fault.Is(fault.New(errDatabase, codes.Internal, "")) ||
 		fault.Is(errDatabase) {
 		t.Error("want true for a fault of New only")
+	}
+}
+
+// The caller gets the code of an ended context, and a text that names nothing.
+func TestEnded(t *testing.T) {
+	t.Parallel()
+
+	for cause, want := range map[error]codes.Code{
+		context.DeadlineExceeded: codes.DeadlineExceeded,
+		context.Canceled:         codes.Canceled,
+	} {
+		err := fault.Ended(fmt.Errorf("10.0.0.7: %w", cause))
+
+		got := status.Convert(err)
+		if got.Code() != want || strings.Contains(got.Message(), "10.0.0.7") {
+			t.Errorf("Ended(%v) = %v, want %v", cause, got, want)
+		}
 	}
 }

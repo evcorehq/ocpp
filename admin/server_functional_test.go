@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -644,6 +645,35 @@ func TestServer_unknownStation(t *testing.T) {
 	for name, err := range one(t.Context(), server) {
 		if status.Code(err) != codes.NotFound {
 			t.Errorf("%s: %v, want NotFound", name, err)
+		}
+	}
+}
+
+// A timeout of the database or the queue can name its address and its user. The
+// caller gets the code, and not that text.
+func TestServer_hidesTimeout(t *testing.T) {
+	t.Parallel()
+
+	const address = "dial tcp 10.0.0.7:6379"
+
+	for failure, want := range map[error]codes.Code{
+		context.DeadlineExceeded: codes.DeadlineExceeded,
+		context.Canceled:         codes.Canceled,
+	} {
+		_, stations := newServer()
+		server := admin.NewServer(stations, fakeLink{
+			stations: stations, online: "",
+			failure: fmt.Errorf("%s: %w", address, failure),
+		})
+		create(t, server, &pb.CreateStationRequest{StationId: stationID})
+
+		_, err := server.GetStation(
+			t.Context(), &pb.GetStationRequest{StationId: stationID},
+		)
+		wantCode(t, err, want)
+
+		if strings.Contains(status.Convert(err).Message(), address) {
+			t.Errorf("the caller gets %v", err)
 		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/evcorehq/ocppapi/admin"
 	"github.com/evcorehq/ocppapi/command"
@@ -83,7 +84,16 @@ func newHandler(
 
 // refuse answers a request with a status, in the form that REST has for the
 // error of a service.
+//
+// The server reads the rest of a request before it answers. The read deadline
+// ends that for a client that announces a body and never sends it. Without it,
+// a client without a token could keep the connection open.
 func refuse(writer http.ResponseWriter, code codes.Code, message string) {
+	// Every writer of this server takes a deadline.
+	_ = http.NewResponseController(writer).SetReadDeadline(
+		time.Now().Add(headerTimeout),
+	)
+
 	writer.Header().Set("Content-Type", jsonType)
 	writer.WriteHeader(runtime.HTTPStatusFromCode(code))
 

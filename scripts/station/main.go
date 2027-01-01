@@ -84,6 +84,11 @@ func (i install) check(ctx context.Context) error {
 
 	err = i.connected(ctx)
 
+	// A check that ran into its limit deletes its station too. Else the next
+	// one finds it, and fails.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), limit)
+	defer cancel()
+
 	return errors.Join(err, i.request(
 		ctx, http.MethodDelete, "/v1/stations/"+identity, "",
 	))

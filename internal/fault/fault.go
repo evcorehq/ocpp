@@ -3,6 +3,9 @@
 package fault
 
 import (
+	"context"
+	"errors"
+
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -19,6 +22,19 @@ type fault struct {
 // and text. gRPC sends the status, and Error gives the text of err.
 func New(err error, code codes.Code, text string) error {
 	return fault{error: err, answer: status.New(code, text)}
+}
+
+// Ended returns the status of err, which wraps an error of a context. The
+// context can be the one of the caller, or a timeout of the database or the
+// queue. The text of such a timeout can name their address and user, so the
+// caller does not get it.
+func Ended(err error) error {
+	if errors.Is(err, context.Canceled) {
+		//nolint:wrapcheck // the status is the error of the API
+		return status.FromContextError(context.Canceled).Err()
+	}
+
+	return New(err, codes.DeadlineExceeded, "no answer in time")
 }
 
 // Is reports whether err hides its text from the caller.
