@@ -113,8 +113,8 @@ curl -X POST localhost:8080/v1/stations \
 ```
 
 Every setting is in `/etc/ocpp/ocpp.env`, with a comment. After a change, run
-`sudo ocpp-setup`: it applies the settings and keeps the data. An upgrade never
-changes this file.
+`sudo ocpp-setup`: it applies the settings and keeps the data. An upgrade
+keeps this file. It only adds `OCPP_QUEUE_URL` to settings that do not have it.
 
 | To | Do |
 | --- | --- |

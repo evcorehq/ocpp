@@ -46,8 +46,13 @@ fi
 
 if [ -e "${installed}" ]; then
   if [ "${queue}" = new ]; then
-    # One service replaces the core and the gateway.
-    ocpp-setup || true
+    # One service replaces the core and the gateway. An engine that somebody
+    # stopped stays off.
+    if systemctl is-active --quiet ocpp.service; then
+      ocpp-setup || true
+    else
+      echo "ocpp does not run. To start it, run: sudo ocpp-setup"
+    fi
   elif [ -d /run/systemd/system ]; then
     systemctl daemon-reload
     systemctl try-restart ocpp-queue.service ocpp.service ocpp-gateway.service

@@ -131,6 +131,15 @@ services:
       - ./csms.key:/tls/csms.key:ro
 ```
 
+When some stations still connect with `ws`, add this to the service `gateway`:
+
+```yaml
+    environment:
+      OCPP_STATION_TLS_LISTEN_ADDRESS: ":9443"
+    ports:
+      - "9443:9443"
+```
+
 **Helm chart.** Make a Secret, and give its name to the chart:
 
 ```sh
@@ -138,6 +147,9 @@ kubectl create secret tls ocpp-stations --cert=csms.crt --key=csms.key
 helm upgrade ocpp oci://ghcr.io/evcorehq/charts/ocpp \
     --reuse-values --set gateway.tlsSecret=ocpp-stations
 ```
+
+The chart has one port for the stations, so this command turns `ws` off. Stations
+that still use `ws` cannot connect until they use `wss`.
 
 **Several operators.** Put the files in the folder `OCPP_TLS_CERT_DIR`, as
 `<host name>.crt` and `<host name>.key`.
@@ -198,7 +210,9 @@ curl -H "Authorization: Bearer $OCPP_API_TOKEN" -X POST \
 ```
 
 OCPP 1.6 has no configuration key for the address of the CSMS. If the station
-does not change `ws` to `wss` by itself, set the address as its manual says.
+does not change `ws` to `wss` by itself, set the address as its manual says. Do
+this also when `wss` has a port of its own: the station must then use that port,
+for example `wss://csms.example.com:9443`.
 
 **OCPP 2.0.1 and 2.1.** Use case A05 has three steps:
 

@@ -160,6 +160,15 @@ small_runs
 equal "mode of the settings" "$(stat -c '%a %U %G' "${settings}")" "640 root ocpp"
 equal "a known station" "$(station CP001)" 101
 
+step "upgrade a stopped engine from a version without a queue"
+sed -i '/^OCPP_QUEUE_URL=/d' "${settings}"
+systemctl stop ocpp.service
+upgrade_package "${package}"
+systemctl is-active --quiet ocpp.service \
+  && fail "the upgrade started an engine that was stopped"
+ocpp-setup
+small_runs
+
 step "upgrade a small install"
 before="$(token)"
 core="$(systemctl show --property MainPID --value ocpp.service)"
