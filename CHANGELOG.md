@@ -13,7 +13,6 @@ with the section names of Conventional Changelog. The project follows
 - A new install of the package `ocpp` no longer creates the
   database or starts the services. Install `ocpp-server` too, or run
   `sudo ocpp-setup`. An upgrade changes nothing.
-  ([#118](https://github.com/evcorehq/ocpp/pull/118))
 - The generated package `postgres/gen` has other queries for the end of a
   station: `SetTransactionMeterValue` is gone, and the parameters of
   `ListTransactionEvents`, `SetTransactionEvents` and `SetTransactionMessages`
@@ -29,10 +28,8 @@ with the section names of Conventional Changelog. The project follows
 
 - PostgreSQL 16 or later works, not only 19. So the PostgreSQL of Debian 13,
   Ubuntu 24.04 and Enterprise Linux 9 is enough for the packages.
-  ([#118](https://github.com/evcorehq/ocpp/pull/118))
 - The Linux package `ocpp-server` installs the engine with PostgreSQL and Valkey
   on one host, creates the database and starts the services (ADR 0046).
-  ([#118](https://github.com/evcorehq/ocpp/pull/118))
 
 ### Bug Fixes
 
@@ -148,10 +145,8 @@ with the section names of Conventional Changelog. The project follows
 
 - A release starts the update of the apt and dnf repository and of the Homebrew
   tap, which looked for a new version only once a day.
-  ([#118](https://github.com/evcorehq/ocpp/pull/118))
 - The integration tests run on PostgreSQL 16, the oldest version that EVCore
   supports. `testkit` v0.2.0 starts it.
-  ([#118](https://github.com/evcorehq/ocpp/pull/118))
 
 ## [v0.11.1] - 2027-01-01
 
