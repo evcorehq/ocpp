@@ -1,6 +1,7 @@
 # 0035. One Linux package holds the core and the gateway
 
-- Status: Accepted
+- Status: Accepted, changed by [0046](0046-two-linux-packages.md): a second
+  package has PostgreSQL and the queue server as dependencies
 - Date: 2026-12-25
 
 ## Context

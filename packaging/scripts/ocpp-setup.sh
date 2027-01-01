@@ -1,9 +1,9 @@
 #!/bin/sh
 # ocpp-setup makes the OCPP engine ready for stations. It creates the
 # database on the PostgreSQL of this host, then starts the queue, the core and
-# the gateway. The install of the package runs it. Run it again after you
-# install PostgreSQL, Valkey or Redis, or change /etc/ocpp/ocpp.env: it keeps
-# what exists.
+# the gateway. The install of the package ocpp-server runs it. Run it yourself
+# after you install PostgreSQL, Valkey or Redis, or change /etc/ocpp/ocpp.env:
+# it keeps what exists.
 set -eu
 
 settings=/etc/ocpp/ocpp.env

@@ -1,24 +1,30 @@
 #!/usr/bin/env bash
-# Installs, upgrades and removes the package on this host, and connects a
-# station. test-package.sh runs it in a container: it deletes the engine's
-# database settings, so never run it on a host you need.
+# Installs, upgrades and removes the packages on this host, and connects a
+# station. test-package.sh runs it in a container and test-package-vm.sh on a
+# virtual machine: it deletes the database of the engine, so never run it on a
+# host you need.
 #
-# usage: check-install.sh <package file>
+# usage: check-install.sh <ocpp package> <ocpp-server package>
 set -euo pipefail
 
 package="$1"
+server_package="$2"
 settings=/etc/ocpp/ocpp.env
 
 case "${package}" in
   *.deb)
-    install_package() { dpkg -i "${package}"; }
-    upgrade_package() { dpkg -i "${package}"; }
-    remove_package() { dpkg -r ocpp; }
+    install_package() { dpkg -i "$@"; }
+    upgrade_package() { dpkg -i "$@"; }
+    install_with_dependencies() {
+      DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+    }
+    remove_packages() { dpkg -r ocpp-server ocpp; }
     ;;
   *.rpm)
-    install_package() { rpm -i "${package}"; }
-    upgrade_package() { rpm -U --replacepkgs "${package}"; }
-    remove_package() { rpm -e ocpp; }
+    install_package() { rpm -i "$@"; }
+    upgrade_package() { rpm -U --replacepkgs "$@"; }
+    install_with_dependencies() { dnf install -y "$@"; }
+    remove_packages() { rpm -e ocpp-server ocpp; }
     ;;
   *)
     echo "unknown package: ${package}" >&2
@@ -30,7 +36,10 @@ step() { echo "--- $*"; }
 
 fail() {
   echo "FAILED: $*" >&2
-  journalctl --no-pager -n 40 -u ocpp-queue -u ocpp -u ocpp-gateway >&2 || true
+  journalctl --no-pager -n 60 -u "postgresql*" -u ocpp-queue -u ocpp \
+    -u ocpp-gateway >&2 || true
+  # On Red Hat, PostgreSQL writes its log in files.
+  tail -n 20 /var/lib/pgsql/data/log/*.log >&2 2>/dev/null || true
   exit 1
 }
 
@@ -60,30 +69,33 @@ services_run() {
     || fail "the gateway does not run"
 }
 
-step "install without a running PostgreSQL"
-systemctl stop postgresql
-output="$(install_package 2>&1)" || fail "install: ${output}"
-[[ "${output}" == *"no PostgreSQL answers on this host"* ]] \
-  || fail "the install does not say that PostgreSQL is missing: ${output}"
+step "install ocpp alone"
+output="$(install_package "${package}" 2>&1)" || fail "install: ${output}"
+[[ "${output}" == *"install the package ocpp-server"* ]] \
+  || fail "the install does not name ocpp-server: ${output}"
 systemctl is-active --quiet ocpp.service && fail "the core runs"
+output="$(ocpp-setup 2>&1)" && fail "ocpp-setup works without PostgreSQL"
+[[ "${output}" == *"no PostgreSQL answers on this host"* ]] \
+  || fail "ocpp-setup does not say that PostgreSQL is missing: ${output}"
 
-step "ocpp-setup without a queue server, then with all it needs"
-systemctl start postgresql
-server="$(command -v redis-server)"
-mv "${server}" /root/redis-server
-output="$(ocpp-setup 2>&1)" && fail "ocpp-setup works without a queue server"
-[[ "${output}" == *"no Valkey or Redis on this host"* ]] \
-  || fail "ocpp-setup does not say that the queue server is missing: ${output}"
-mv /root/redis-server "${server}"
-ocpp-setup
+step "install ocpp-server, with PostgreSQL and the queue server"
+install_with_dependencies "${server_package}"
 services_run
 
-step "remove, then install with a running PostgreSQL"
-remove_package
+step "ocpp-setup without a queue server"
+server="$(command -v valkey-server || command -v redis-server)"
+mv "${server}" /root/queue-server
+output="$(ocpp-setup 2>&1)" && fail "ocpp-setup works without a queue server"
+mv /root/queue-server "${server}"
+[[ "${output}" == *"no Valkey or Redis on this host"* ]] \
+  || fail "ocpp-setup does not say that the queue server is missing: ${output}"
+
+step "remove, then install both at once"
+remove_packages
 rm -rf "${settings}"
 runuser -u postgres -- psql -d postgres -c 'DROP DATABASE ocpp' \
   -c 'DROP ROLE ocpp'
-install_package
+install_package "${package}" "${server_package}"
 services_run
 equal "mode of the settings" "$(stat -c '%a %U %G' "${settings}")" "640 root ocpp"
 equal "length of the token" "$(token | tr -d '\n' | wc -c)" 64
@@ -108,7 +120,7 @@ runuser -u nobody -- test -S /run/ocpp-queue/queue.sock \
 step "upgrade from a version without a queue server"
 systemctl disable --quiet --now ocpp-queue.service
 sed -i '/^OCPP_QUEUE_URL=/d' "${settings}"
-upgrade_package
+upgrade_package "${package}" "${server_package}"
 services_run
 equal "mode of the settings" "$(stat -c '%a %U %G' "${settings}")" "640 root ocpp"
 equal "a known station" "$(station CP001)" 101
@@ -116,7 +128,7 @@ equal "a known station" "$(station CP001)" 101
 step "upgrade"
 before="$(token)"
 core="$(systemctl show --property MainPID --value ocpp.service)"
-upgrade_package
+upgrade_package "${package}" "${server_package}"
 services_run
 equal "the token after an upgrade" "$(token)" "${before}"
 [[ "$(systemctl show --property MainPID --value ocpp.service)" != "${core}" ]] \
@@ -127,22 +139,24 @@ systemctl is-enabled --quiet ocpp-queue.service ocpp.service ocpp-gateway.servic
   || fail "the services do not start with the host"
 
 step "remove"
-remove_package
+remove_packages
 systemctl is-active --quiet ocpp-gateway.service && fail "the gateway runs"
 equal "the token after a removal" "$(token)" "${before}"
 
 step "install again: the station is still there"
-install_package
+# On Red Hat, the install also starts a PostgreSQL that the administrator left off.
+[[ "${package}" == *.deb ]] || systemctl disable --quiet --now postgresql.service
+install_package "${package}" "${server_package}"
 services_run
 equal "the station after a new install" \
   "$(api localhost:8080/v1/stations/CP001)" 200
 
 if [[ "${package}" == *.deb ]]; then
   step "purge"
-  dpkg --purge ocpp
+  dpkg --purge ocpp-server ocpp
   [[ ! -e /etc/ocpp ]] || fail "the purge left /etc/ocpp"
   equal "the database after a purge" "$(runuser -u postgres -- psql -d postgres \
     -XtAc "SELECT count(*) FROM pg_database WHERE datname = 'ocpp'")" 1
 fi
 
-echo "passed: ${package}"
+echo "passed: ${package} ${server_package}"
