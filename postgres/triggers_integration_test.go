@@ -61,7 +61,7 @@ func TestStore16_OldTriggers(t *testing.T) {
 		Message: chargepoint.Message{
 			Action: ocpp16j.ActionHeartbeat, ConnectorId: nil,
 		},
-		MessageId: "", Once: false, Accepted: true,
+		MessageId: "", Once: false, Accepted: true, Done: nil,
 	}})
 }
 
@@ -78,7 +78,7 @@ func TestStore201_OldTriggers(t *testing.T) {
 	wantTriggers(t, got.Triggered(), []chargingstation.Instruction{{
 		Message: chargingstation.Message{
 			Action: ocpp201j.ActionHeartbeat, RequestId: nil,
-			EvseId: nil, ConnectorId: nil,
+			EvseId: nil, ConnectorId: nil, CertificateType: "",
 		},
 		MessageId: "", Once: false, Accepted: true, Done: nil,
 	}})
@@ -97,8 +97,9 @@ func TestStore21_OldTriggers(t *testing.T) {
 	wantTriggers(t, got.Triggered(), []chargingstation21.Instruction{{
 		Message: chargingstation21.Message{
 			Action: ocpp21j.ActionHeartbeat, RequestId: nil,
-			EvseId: nil, ConnectorId: nil,
+			EvseId: nil, ConnectorId: nil, CertificateType: "",
 		},
 		MessageId: "", Once: false, Accepted: true, Done: nil,
+		Connectors: nil,
 	}})
 }
