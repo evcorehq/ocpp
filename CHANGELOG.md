@@ -40,6 +40,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- A Decider that hangs delays the stations of other operators for 5 seconds at
+  most. It could be 10 seconds (ADR 0017).
+  ([#123](https://github.com/evcorehq/ocpp/pull/123))
 - A station that stored a new password, but whose answer got lost, can always
   connect with it (A01.FR.03). Before, 4 later changes locked it out.
   ([#118](https://github.com/evcorehq/ocpp/pull/118))

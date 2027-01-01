@@ -68,6 +68,24 @@ func testHangs(t *testing.T) {
 	close(hanging)
 }
 
+// The time of a call counts for the next ones: a Decider that held every place
+// for deciderPatience without an answer hangs, and no call waits for it again.
+func TestDeciderGate_hungBeforeTheCall(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		gate, hanging := newDeciderGate(newSharedGate()), make(chan struct{})
+
+		for range maxDeciderCalls {
+			go ask(t.Context(), gate, silentUntil(hanging))
+		}
+
+		time.Sleep(deciderPatience)
+		wantFull(t, gate, noWait)
+		close(hanging)
+	})
+}
+
 // wantFull checks that gate refuses a call after wait.
 func wantFull(t *testing.T, gate *deciderGate, wait time.Duration) {
 	t.Helper()
@@ -117,7 +135,7 @@ func TestDeciderGate_canceled(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		gate := newDeciderGate(newSharedGate())
 		for range maxDeciderCalls {
-			gate.places <- struct{}{}
+			gate.takeFree()
 		}
 
 		ctx, cancel := context.WithCancel(t.Context())
