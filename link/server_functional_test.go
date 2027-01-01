@@ -151,8 +151,9 @@ type fakeEngine struct {
 	// calls ended, if not nil, as another core that ended the connection.
 	lost  bool
 	ended func()
-	// opening, if not nil, runs while Open starts the session.
-	opening func()
+	// opening and closing, if not nil, run while Open starts the session and
+	// while Closed ends it.
+	opening, closing func()
 	// forbidden is the one identity that the engine does not allow.
 	forbidden string
 	// secure refuses security profile 0.
@@ -210,6 +211,10 @@ func (e *fakeEngine) Closed(
 		data: fmt.Sprint(closure.Code, " ", closure.Reason),
 	})
 
+	if e.closing != nil {
+		e.closing()
+	}
+
 	return e.err
 }
 
@@ -246,7 +251,7 @@ func newFixture(t *testing.T) fixture {
 		},
 		engine: &fakeEngine{
 			calls: nil, err: nil, frameErr: nil, lost: false, ended: nil,
-			opening: nil, forbidden: "", secure: false,
+			opening: nil, closing: nil, forbidden: "", secure: false,
 		},
 		registry: &registry.Memory{},
 	}
@@ -1245,6 +1250,24 @@ func TestHandle_LateFrameWhileEnding(t *testing.T) {
 			)...)
 		})
 	}
+}
+
+// The server marks the connection before it ends the session. So a late core
+// that gets a frame in the middle of the end does not start the session again.
+func TestHandle_LateFrameInsideEnd(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	fix.engine.closing = func() {
+		fix.engine.closing = nil
+		fix.engine.lost = true
+		fix.handle(t, frameMsg(station, firstConn, gatewayA))
+	}
+	fix.handle(t, closedMsg(firstConn, gatewayA))
+
+	fix.wantMethods(t, opened+firstConn, closed+firstConn, framed+firstConn)
 }
 
 // A core that hangs after it stored the connection of a Connect starts the
