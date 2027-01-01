@@ -211,5 +211,5 @@ func TestFrame_LateCallsInOutbox(t *testing.T) {
 
 	fix.sent.want(t, clearCall, answered)
 	fix.wantChanges(t, noChanges)
-	posted.wantReplies(t, "no_answer", "not_sent", "not_sent")
+	posted.wantReplies(t, "no_answer", notSent, notSent)
 }

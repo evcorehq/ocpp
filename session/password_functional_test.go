@@ -232,10 +232,17 @@ func (fix fixture) takenByOther(t *testing.T) {
 
 // otherCore returns the Runner of another core with the same stores.
 func (fix fixture) otherCore(exchange session.Exchange) *session.Runner {
+	return fix.coreWith(exchange, fix.store)
+}
+
+// coreWith is otherCore with a store in front of the shared one.
+func (fix fixture) coreWith(
+	exchange session.Exchange, store ocppcore.SessionStore,
+) *session.Runner {
 	config := noConfig()
 	config.Exchange = exchange
 	config.Engine = func() *engine.Engine { return fix.rules }
-	config.Store, config.Sender = fix.store, fix.sent
+	config.Store, config.Sender = store, fix.sent
 
 	return session.New(config)
 }

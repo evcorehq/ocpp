@@ -93,6 +93,8 @@ type Config struct {
 type Runner struct {
 	stations stationLocks
 	config   Config
+	// waking holds the key of each station with a timer of wakeLater.
+	waking sync.Map
 }
 
 // New returns a Runner with the given Config.
@@ -448,7 +450,7 @@ func (r *Runner) session(
 // end ends the session of a connection that closed. A CALL in its outbox never
 // went out, so the change of a password that it carries ends too. The callers
 // hear that only after the save: before it, another core can still send one of
-// the CALLs.
+// the CALLs, or add one.
 func (r *Runner) end(ctx context.Context, current ocppcore.Session) error {
 	var err error
 
@@ -460,13 +462,14 @@ func (r *Runner) end(ctx context.Context, current ocppcore.Session) error {
 		}
 	}
 
-	if len(unsent) > noCalls {
-		// This save fails when another core sent one of the CALLs since. The
-		// station may then have the new password.
-		current, err = r.save(ctx, current)
-		if err != nil {
-			return err
-		}
+	// Without the subprotocol, no core puts a CALL in the session after this
+	// save (work.isFor). The save fails when another core changed the session
+	// since, for example with one more CALL.
+	current.Subprotocol = ""
+
+	current, err = r.save(ctx, current)
+	if err != nil {
+		return err
 	}
 
 	discardErr := r.discard(ctx, current, unsent)
@@ -581,6 +584,13 @@ type answersKeptError struct{ error }
 
 func (a answersKeptError) Unwrap() error { return a.error }
 
+// changeOpenError is the error of saveAndFlush when the session was saved and
+// its frames went out, but the change of a password of a CALL that did not go
+// out stays open. See discard.
+type changeOpenError struct{ error }
+
+func (c changeOpenError) Unwrap() error { return c.error }
+
 // saveWithout is saveAndFlush for a session that lost the unsent CALLs. It also
 // takes out the CALLs whose caller has given up. Once the session is saved,
 // none of them can go out, and their changes end.
@@ -600,24 +610,26 @@ func (r *Runner) saveWithout(
 		return notSavedError{err}
 	}
 
-	if slices.ContainsFunc(ready, isCall) {
-		r.wakeLater(ctx, current)
-	}
+	r.wakeLater(ctx, current)
 
 	unsent = append(unsent, r.tellLate(ctx, current, late)...)
 	discardErr := r.discard(ctx, current, unsent)
 
 	written, sendErr := r.send(ctx, conn, ready)
-	if !slices.ContainsFunc(written, isAnswer) {
-		return errors.Join(sendErr, discardErr)
+	if slices.ContainsFunc(written, isAnswer) {
+		_, err = r.save(ctx, current.Written(written))
 	}
 
-	_, err = r.save(ctx, current.Written(written))
-	if err != nil && sendErr == nil && discardErr == nil {
+	switch {
+	case sendErr != nil:
+		return errors.Join(sendErr, discardErr, err)
+	case discardErr != nil:
+		return changeOpenError{errors.Join(discardErr, err)}
+	case err != nil:
 		return answersKeptError{err}
+	default:
+		return nil
 	}
-
-	return errors.Join(sendErr, discardErr, err)
 }
 
 // tellLate tells the callers of the late CALLs that these did not go out, and
