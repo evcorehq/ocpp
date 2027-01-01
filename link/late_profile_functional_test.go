@@ -18,7 +18,9 @@ func profileStation(t *testing.T) (registry.Station, string) {
 	added, header := protected(t)
 
 	return added.SetProfile(ocppsecurity.ProfileNone).
-		ProposeProfile("change-1", "", ocppsecurity.ProfileBasic), header
+		ProposeProfile(registry.Call{
+			MessageID: "change-1", Action: "ChangeConfiguration",
+		}, "", ocppsecurity.ProfileBasic), header
 }
 
 // Security Whitepaper A05.FR.08: a Charge Point that was unable to connect with
