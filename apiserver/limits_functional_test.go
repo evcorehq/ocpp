@@ -172,6 +172,8 @@ func TestServer_ClosesIdleConnection(t *testing.T) {
 		"silent":        "",
 		"after a 401":   "GET /v1/stations HTTP/1.1\r\nHost: api\r\n\r\n",
 		"half a header": "GET /v1/stations HTTP/1.1\r\n",
+		"a body that never comes": "POST /v1/stations HTTP/1.1\r\n" +
+			"Host: api\r\nContent-Length: 10\r\n\r\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -209,6 +211,7 @@ func wantClosed(t *testing.T, text string) {
 		t.Errorf("connection still open after an hour: %v", err)
 	}
 
+	check(t, client.Close())
 	close(source.conns)
 	served.Shutdown(t.Context())
 }

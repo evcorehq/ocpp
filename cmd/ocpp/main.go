@@ -39,6 +39,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -122,8 +123,24 @@ func main() {
 	}
 }
 
-// run starts the core and returns when ctx is done or start fails.
+// run starts the core and returns when ctx is done or the start fails. An end
+// of ctx during the start is a stop too, and no failure.
 func run(
+	ctx context.Context,
+	lookup func(string) (string, bool),
+	logOutput io.Writer,
+	open openQueue,
+) error {
+	err := runUntil(ctx, lookup, logOutput, open)
+	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+		return nil
+	}
+
+	return err
+}
+
+// runUntil is run, with the error of a start that ctx ended.
+func runUntil(
 	ctx context.Context,
 	lookup func(string) (string, bool),
 	logOutput io.Writer,
@@ -195,13 +212,60 @@ func runOn(
 	return serve(ctx, composed, config, logger)
 }
 
+// errDatabaseURL reports an OCPP_DATABASE_URL that the core cannot read. The
+// text of the driver can hold a part of the password, so it is left out.
+var errDatabaseURL = errors.New("cannot read OCPP_DATABASE_URL: want " +
+	"postgres://user:password@host:port/database, with %40 for an @ and %2F " +
+	"for a / in the password")
+
+// parseDatabase reads the address of the database. No error of it, and no later
+// error of the connection, shows a part of the password: an @ or a / that is
+// not escaped can move the rest of it into the host or the database name.
+func parseDatabase(address string) (*pgx.ConnConfig, error) {
+	config, err := pgx.ParseConfig(address)
+	if err != nil {
+		// The driver hides the password of a URL, but not that of another form.
+		if isDatabaseURL(address) {
+			return nil, err //nolint:wrapcheck // openDatabase wraps it.
+		}
+
+		return nil, errDatabaseURL
+	}
+
+	if isDatabaseURL(address) && hasSplitPassword(address) {
+		return nil, errDatabaseURL
+	}
+
+	return config, nil
+}
+
+// isDatabaseURL reports whether the driver reads address as a URL, and not as
+// a list of keywords and values.
+func isDatabaseURL(address string) bool {
+	return strings.HasPrefix(address, "postgres://") ||
+		strings.HasPrefix(address, "postgresql://")
+}
+
+// hasSplitPassword reports whether a URL has an @ that is not escaped, other
+// than the one before the host. A part of the password is then in the host, or
+// after a / in the path. A name with %40, and the host and database of the
+// other form, can have an @.
+func hasSplitPassword(address string) bool {
+	_, rest, _ := strings.Cut(address, "://")
+	rest, _, _ = strings.Cut(rest, "?")
+	authority, path, _ := strings.Cut(rest, "/")
+	_, host, _ := strings.Cut(authority, "@")
+
+	return strings.Contains(host+path, "@")
+}
+
 // openDatabase opens the database at address with the pgx driver (ADR 0020).
 // record gets every query and the connections of the pool.
 func openDatabase(
 	address string,
 	record apiserver.Telemetry,
 ) (*sql.DB, error) {
-	config, err := pgx.ParseConfig(address)
+	config, err := parseDatabase(address)
 	if err != nil {
 		return nil, fmt.Errorf(databaseFailed, err)
 	}

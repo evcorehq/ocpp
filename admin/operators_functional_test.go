@@ -211,6 +211,8 @@ func TestOperatorServer_SetDecider(t *testing.T) {
 	for _, address := range []string{
 		"csms.example.com", ":9090", "csms:0", "csms:65536", "csms:http",
 		"https://csms.example.com", "a\x00b:1",
+		"[fe80::1%eth0]:9090", "csms%2:9090", "a/b:80", "a?b:80", "a#b:80",
+		"user@csms:80", "a b:80",
 	} {
 		_, err := setDecider(ctx, server, operatorID, address)
 		wantCode(t, err, codes.InvalidArgument)

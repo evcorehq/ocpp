@@ -71,6 +71,18 @@ expect() {
   [[ "${got}" == *"${want}"* ]] || fail "$*: got ${got}, want ${want}"
 }
 
+# checksum <helm option...>: the annotation that starts the pods again.
+checksum() {
+  helm template "${release}" charts/ocpp "$@" | grep checksum/urls
+}
+
+echo "== A switch to another database starts the pods again"
+url=database.url=postgres://ocpp@db/ocpp
+bundled="$(checksum --set "${url}")"
+external="$(checksum --set "${url},database.enabled=false")"
+[[ "${bundled}" != "${external}" ]] ||
+  fail "The pods keep the old database."
+
 echo "== The default install"
 check "$@"
 first="${token}"

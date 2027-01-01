@@ -166,9 +166,12 @@ Or with the container image, built from the `Dockerfile`:
 
 ```sh
 docker build -t ocpp .
-docker run -e OCPP_API_TOKEN -e OCPP_QUEUE_URL=redis://queue:6379/0 \
+docker run --stop-timeout 20 -e OCPP_API_TOKEN -e OCPP_QUEUE_URL=redis://queue:6379/0 \
     -e OCPP_DATABASE_URL=postgres://ocpp@db:5432/ocpp ocpp
 ```
+
+The core ends its work when it stops, which can take 13 seconds. Docker kills a
+container after 10 seconds, so give it more with `--stop-timeout`.
 
 `ocpp healthcheck` exits 0 when the core on the same host serves. The image
 has no shell, so its `HEALTHCHECK` runs it.

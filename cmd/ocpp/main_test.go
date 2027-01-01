@@ -54,19 +54,58 @@ func TestRun_BadDatabaseURL(t *testing.T) {
 	}
 }
 
-func TestRun_DatabaseAway(t *testing.T) {
+// A password with a character that a URL must escape can end up in the host or
+// the name of the database. The error goes to the log, so it shows no part of
+// the password.
+func TestOpenDatabase_hidesPassword(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
+	for _, address := range []string{
+		"postgres://ocpp:SEC@RET-7@127.0.0.1:1/ocpp",
+		"postgres://ocpp:7/RET-7@127.0.0.1:1/ocpp",
+		"postgres://ocpp:SEC/RET-7@127.0.0.1:1/ocpp",
+		"postgres://ocpp:SEC%RET-7@127.0.0.1:1/ocpp",
+		"postgres://127.0.0.1:1/ocpp?password=RET-7&sslmode=bad",
+		"Postgres://ocpp:RET-7@127.0.0.1:1/ocpp",
+		"host=127.0.0.1 user=ocpp password = RET-7 port=x",
+	} {
+		database, err := openDatabase(address, noRecord())
+		if err == nil {
+			err = errors.Join(database.PingContext(t.Context()), errNoFault)
+		}
 
-	err := run(ctx, env(map[string]string{
-		databaseURL:  "postgres://ocpp@127.0.0.1:1/ocpp",
-		queueURL:     testQueue,
-		tokenSetting: testToken,
-	}), io.Discard, driver.Open)
-	if err == nil {
-		t.Error("run: no error with no database")
+		if errors.Is(err, errNoFault) || strings.Contains(err.Error(), "SEC") ||
+			strings.Contains(err.Error(), "RET-7") {
+			t.Errorf("%s: %v", address, err)
+		}
+	}
+}
+
+// errNoFault says that a database could be opened.
+var errNoFault = errors.New("no fault")
+
+// An @ in the name of the database or in the folder of the socket is no part of
+// a password.
+func TestParseDatabase_at(t *testing.T) {
+	t.Parallel()
+
+	for address, want := range map[string]string{
+		"postgres://ocpp@db/tenant%40region":          "db",
+		"postgres://ocpp@/ocpp?host=/run/pg@instance": "/run/pg@instance",
+		"host=/run/pg@instance user=ocpp dbname=ocpp": "/run/pg@instance",
+		"host=db2 user=ocpp password=a://b@c":         "db2",
+		"host=db user=ocpp dbname=tenant@region":      "db",
+	} {
+		config, err := parseDatabase(address)
+		if err != nil {
+			t.Errorf("%s: %v", address, err)
+
+			continue
+		}
+
+		if config.Host != want {
+			t.Errorf("%s: host %s, want %s", address, config.Host, want)
+		}
 	}
 }
 

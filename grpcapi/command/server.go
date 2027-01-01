@@ -268,7 +268,7 @@ func callFailed(err error) error {
 		return refusal(codes.DeadlineExceeded, err)
 	case errors.Is(err, context.DeadlineExceeded),
 		errors.Is(err, context.Canceled):
-		return status.FromContextError(err).Err()
+		return fault.Ended(err) //nolint:wrapcheck // it is a status
 	default:
 		return fault.New(fmt.Errorf("call: %w", err), codes.Internal,
 			"the core failed")

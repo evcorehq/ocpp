@@ -28,6 +28,29 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- A timeout of the database or the queue no longer shows their address and user
+  to the client of an API. The log has them.
+  ([#115](https://github.com/evcorehq/ocpp/pull/115))
+- The API closes the connection of a client without the token that announces a
+  body and never sends it. Before, the connection stayed open.
+  ([#115](https://github.com/evcorehq/ocpp/pull/115))
+- The Administration API refuses a Decider address whose host has one of
+  `% / ? # @` or a blank, such as `[fe80::1%eth0]:9090`. Such an address locked
+  the operator out of its APIs.
+  ([#115](https://github.com/evcorehq/ocpp/pull/115))
+- The core no longer writes a part of the database password to standard error
+  when a character of it is not escaped in `OCPP_DATABASE_URL`.
+  ([#115](https://github.com/evcorehq/ocpp/pull/115))
+- A stop while the core still starts exits with code 0.
+  ([#115](https://github.com/evcorehq/ocpp/pull/115))
+- `compose.yaml` gives the core 20 seconds to stop. Docker could kill it after
+  10 seconds, in the middle of a message.
+  ([#115](https://github.com/evcorehq/ocpp/pull/115))
+- The Helm chart starts the pods again when `database.enabled` changes.
+  ([#115](https://github.com/evcorehq/ocpp/pull/115))
+- The check of an install deletes its station also when the station could not
+  connect.
+  ([#115](https://github.com/evcorehq/ocpp/pull/115))
 - Two or more Deciders that hang at the same time stop the stations of the other
   operators for 5 seconds at most, not until the deadline of each call. A
   Decider that hangs gets one call at a time until it answers, and the calls to

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/evcorehq/ocpp/operator"
@@ -279,7 +280,8 @@ func checkDeciderAddress(address string) error {
 	}
 
 	host, port, err := net.SplitHostPort(address)
-	if err != nil || host == "" || containsControl(host) {
+	if err != nil || host == "" || containsControl(host) ||
+		strings.ContainsAny(host, notInHost) {
 		return errDeciderAddress
 	}
 
@@ -290,6 +292,11 @@ func checkDeciderAddress(address string) error {
 
 	return nil
 }
+
+// notInHost are characters that gRPC does not take in the host of an address,
+// or that end the host there. The % starts the zone of an IPv6 address, which
+// has a meaning only on one machine.
+const notInHost = "%/?#@ "
 
 // noPort is the port number that no service has.
 const noPort = 0

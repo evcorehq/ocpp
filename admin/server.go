@@ -573,7 +573,7 @@ func failed(err error) error {
 		return status.Error(codes.AlreadyExists, err.Error())
 	case errors.Is(err, context.Canceled),
 		errors.Is(err, context.DeadlineExceeded):
-		return status.FromContextError(err).Err()
+		return fault.Ended(err)
 	default:
 		return fault.New(err, codes.Internal, "the core failed")
 	}
