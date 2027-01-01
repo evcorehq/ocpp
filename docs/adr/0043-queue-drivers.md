@@ -64,8 +64,10 @@ session finds none, or the one of a newer connection. So a frame never starts a
 session: only `Open` does, and the program calls it after it checked that the
 connection is open. An instance marks a connection as ending before it ends the
 session, and closes the connection after it. The program reads the mark again
-after `Open`, and ends the session that came too late. So no session is left,
-whatever the moment at which an instance wakes up.
+after each `Open`, also that of a new connection, and ends the session that came
+too late. When that fails, the driver delivers the message again. The program
+then finds the connection closed, and ends the session at that moment. So no
+session is left, whatever the moment at which an instance wakes up.
 
 Work outside the store, such as a frame to a station, can happen twice.
 

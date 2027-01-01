@@ -294,13 +294,13 @@ func (s *Server) accept(ctx context.Context, conn Conn) error {
 
 	if taken == superseded {
 		// A Connect of a connection that already closed: keep it closed.
-		return s.publish(ctx, conn, closeBody(closeNormal, reasonReplaced))
+		return s.refuseReplaced(ctx, conn)
 	}
 
 	// Open comes before the ConnectResult, and again for a repeated Connect, so
 	// a failed Open is retried when the queue delivers the Connect again.
-	err = s.open(ctx, conn)
-	if err != nil {
+	opened, err := s.openCurrent(ctx, conn)
+	if err != nil || !opened {
 		return err
 	}
 
@@ -421,7 +421,7 @@ func (s *Server) deliver(
 	// heartbeats of its node came too late, so the core closes it.
 	switch taken {
 	case superseded:
-		return s.publish(ctx, conn, closeBody(closeNormal, reasonReplaced))
+		return s.refuseReplaced(ctx, conn)
 	case stationRemoved:
 		return s.publish(ctx, conn, closeBody(closeNormal, reasonRemoved))
 	default:
@@ -437,8 +437,7 @@ func (s *Server) deliver(
 
 // openAndFrame starts the session of conn in its engine, and gives it frame.
 // It does nothing for a connection that another core ends at the same moment
-// (docs/adr/0043 section 1). That core can start after the first check, so the
-// session that is then too late ends again.
+// (docs/adr/0043 section 1).
 func (s *Server) openAndFrame(
 	ctx context.Context,
 	conn Conn,
@@ -449,24 +448,50 @@ func (s *Server) openAndFrame(
 		return err
 	}
 
-	err = s.open(ctx, conn)
-	if err != nil {
+	opened, err := s.openCurrent(ctx, conn)
+	if err != nil || !opened {
 		return err
-	}
-
-	ended, err = s.ended(ctx, conn)
-	if err != nil {
-		return err
-	}
-
-	if ended {
-		return s.closeEngine(
-			ctx, conn, Closure{Code: closeAbnormal, Reason: reasonLate},
-		)
 	}
 
 	//nolint:wrapcheck // deliver wraps it.
 	return s.Engines[conn.Subprotocol].Frame(ctx, conn, frame)
+}
+
+// openCurrent starts the session of conn, and reports whether conn is still the
+// open connection of its station. Another core can end conn before this one
+// starts the session, so a session that comes too late ends again
+// (docs/adr/0043 section 1).
+func (s *Server) openCurrent(ctx context.Context, conn Conn) (bool, error) {
+	err := s.open(ctx, conn)
+	if err != nil {
+		return false, err
+	}
+
+	ended, err := s.ended(ctx, conn)
+	if err != nil || !ended {
+		return !ended, err
+	}
+
+	return false, s.closeLate(ctx, conn)
+}
+
+// refuseReplaced tells the gateway to close conn, which is no longer the
+// connection of its station. It ends the session of conn first: one that came
+// too late is still there when openCurrent failed after it started it.
+func (s *Server) refuseReplaced(ctx context.Context, conn Conn) error {
+	err := s.closeLate(ctx, conn)
+	if err != nil {
+		return err
+	}
+
+	return s.publish(ctx, conn, closeBody(closeNormal, reasonReplaced))
+}
+
+// closeLate ends the session of conn, if it has one, after conn closed.
+func (s *Server) closeLate(ctx context.Context, conn Conn) error {
+	return s.closeEngine(
+		ctx, conn, Closure{Code: closeAbnormal, Reason: reasonLate},
+	)
 }
 
 // ended reports whether conn is no longer the open connection of its station,

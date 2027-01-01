@@ -51,9 +51,9 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
-- A core that hangs while another one ends a connection no longer starts the
-  session of that connection again. Before, this was possible in the moment
-  between the end of the session and the close of the connection (ADR 0043).
+- No session is left when a core hangs while another one ends the connection. A
+  session that the first core starts too late ends at once. Before, it stayed
+  until the station connected again (ADR 0043).
   ([#154](https://github.com/evcorehq/ocpp/issues/154))
 - The Command API refuses a SetVariables that sets one variable twice, also when
   only one of the entries has an empty instance (OCPP 2.0.1 and 2.1, B05.FR.13).
