@@ -19,6 +19,10 @@ const (
 	// once. One Decider that hangs leaves places for the others, and many of
 	// them leave receivers for the work that asks no Decider.
 	maxSharedCalls = receivers * 3 / 4
+	// deciderWait is how long a call waits for a place. It holds a receiver
+	// meanwhile. A burst of calls to a Decider that answers within this time
+	// loses none, because one answer comes for each waiting call.
+	deciderWait = time.Second
 	// deciderPatience is how long a Decider with every place taken may give no
 	// answer. It is longer than a slow answer takes, and shorter than the
 	// deadline of a call.
@@ -32,10 +36,10 @@ var errNoTurn = status.Error(
 )
 
 // deciderGate limits the calls that run at once on the Decider of one operator.
-// A Decider that answers slowly gets the calls one after the other. One that
-// hangs gets one call at a time until it answers: the other calls get the
+// A Decider that answers slowly gets as many calls as it has places. One that
+// hangs gets one call at a time until it answers. The other calls get the
 // answer of a Decider that is away (ADR 0017), and the receivers stay free for
-// the other operators.
+// the other operators (ADR 0048).
 type deciderGate struct {
 	// shared limits the calls to all Deciders together. It is nil in the
 	// shared gate itself.
@@ -48,8 +52,11 @@ type deciderGate struct {
 	// place sees it, because filling is locked while a call takes one.
 	filled  atomic.Pointer[time.Time]
 	filling sync.Mutex
-	// stuck is true from the first call that waited in vain until the Decider
-	// answers.
+	// busy is true from a call that waited in vain until another one finds a
+	// free place. Meanwhile, no call waits.
+	busy atomic.Bool
+	// stuck is true from the first call that got no place after
+	// deciderPatience without an answer, until the Decider answers.
 	stuck atomic.Bool
 	// probe is locked while a call asks whether a stuck Decider is back.
 	probe sync.Mutex
@@ -98,14 +105,25 @@ func (g *deciderGate) call(ctx context.Context, invoke func() error) error {
 func (g *deciderGate) ask(ctx context.Context, invoke func() error) error {
 	return g.run(ctx, func() error {
 		err := g.shared.run(ctx, invoke)
-		if !hasAnswered(err) && g.shared.stuck.Load() {
-			// The Deciders that hang hold every place. Find out whether this
-			// one is among them.
-			g.patience()
+		if !errors.Is(err, errNoTurn) && !hasAnswered(err) {
+			g.suspect()
 		}
 
 		return err
 	})
+}
+
+// suspect finds out whether this Decider hangs, after a call to it ended
+// without an answer: when calls wait for its places, or when it is among those
+// that hold every shared place.
+func (g *deciderGate) suspect() {
+	if g.shared.busy.Load() {
+		g.shared.patience()
+	}
+
+	if g.busy.Load() || g.shared.stuck.Load() {
+		g.patience()
+	}
 }
 
 // run runs invoke when this gate has a place for it, and notes an answer.
@@ -142,10 +160,14 @@ func hasAnswered(err error) bool {
 // enter takes a place. It returns false when none gets free in time.
 func (g *deciderGate) enter(ctx context.Context) bool {
 	if g.takeFree() {
+		g.busy.Store(false)
+
 		return true
 	}
 
-	if g.stuck.Load() {
+	g.patience()
+
+	if g.busy.Load() || g.stuck.Load() {
 		return false
 	}
 
@@ -170,47 +192,38 @@ func (g *deciderGate) takeFree() bool {
 	return true
 }
 
-// wait takes the next free place. It gives up when ctx ends, or when the
-// Decider answers no call for deciderPatience. The time before this call counts
-// too. Otherwise each new wait could hold a receiver for that long again.
+// wait takes the next free place. It gives up when ctx ends, or after
+// deciderWait. Then the gate is busy, so that the next calls do not hold a
+// receiver for that long again.
 func (g *deciderGate) wait(ctx context.Context) bool {
-	timer := time.NewTimer(g.rest())
+	timer := time.NewTimer(deciderWait)
 	defer timer.Stop()
 
-	for {
-		select {
-		case g.places <- struct{}{}:
-			return true
-		case <-ctx.Done():
-			return false
-		case <-timer.C:
-		}
+	select {
+	case g.places <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		g.busy.Store(true)
 
-		rest := g.patience()
-		if rest <= noTime {
-			return false
-		}
-
-		timer.Reset(rest)
+		return false
 	}
 }
 
-// patience is rest, and marks the gate as stuck when no time is left.
-func (g *deciderGate) patience() time.Duration {
-	rest := g.rest()
-	if rest > noTime {
-		return rest
+// patience marks the gate as stuck when the Decider gave no answer for
+// deciderPatience.
+func (g *deciderGate) patience() {
+	if g.rest() > noTime {
+		return
 	}
 
 	g.stuck.Store(true)
 
 	// An answer that came just now can have ended stuck before it began.
-	rest = g.rest()
-	if rest > noTime {
+	if g.rest() > noTime {
 		g.stuck.Store(false)
 	}
-
-	return rest
 }
 
 // noTime is a wait that is over.

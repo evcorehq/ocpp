@@ -23,6 +23,10 @@ with the section names of Conventional Changelog. The project follows
   profile 1, 2 or 3, or set `OCPP_ALLOW_SECURITY_PROFILE_0=true` in a lab. OCPP
   1.6 does not change (ADR 0047).
   ([#119](https://github.com/evcorehq/ocpp/pull/119))
+- `session.Runner.Frame` no longer starts a session. Without one of its
+  connection, a valid message changes nothing, and `Frame` returns
+  `ocppcore.ErrNoSession`. So call `Open` before the first `Frame`.
+  ([#151](https://github.com/evcorehq/ocpp/pull/151))
 - `link.Engine` has the new method `AllowsProfile`.
   ([#119](https://github.com/evcorehq/ocpp/pull/119))
 - The Command API refuses a new password with FailedPrecondition when the station
@@ -90,6 +94,14 @@ with the section names of Conventional Changelog. The project follows
 - A station that stored a new password, but whose answer got lost, can always
   connect with it (A01.FR.03). Before, 4 later changes locked it out.
   ([#118](https://github.com/evcorehq/ocpp/pull/118))
+- A Decider that is slow or hangs delays the stations of other operators by about
+  1 second. Before, a slow one could delay them for 20 seconds, so that the gateway
+  refused them. A Decider that needs more than 1 second for an answer now loses
+  calls in a burst: those messages get the fallback of ADR 0017 (ADR 0048).
+  ([#123](https://github.com/evcorehq/ocpp/pull/123),
+  [#147](https://github.com/evcorehq/ocpp/pull/147))
+- A Decider that works no longer counts as one that hangs because other ones took
+  every place. ([#147](https://github.com/evcorehq/ocpp/pull/147))
 - A command never reaches the station after its caller gave up, also when the
   core that had the caller stopped.
   ([#118](https://github.com/evcorehq/ocpp/pull/118))
@@ -97,6 +109,15 @@ with the section names of Conventional Changelog. The project follows
   since. Before, its late save could make an accepted station pending again, or
   store data of a station that was deleted (ADR 0033).
   ([#118](https://github.com/evcorehq/ocpp/pull/118))
+- A core that hangs before it loads the session can no longer undo what another
+  one saved since, or bring back a station that was deleted (ADR 0043).
+  ([#151](https://github.com/evcorehq/ocpp/pull/151))
+- A station that is deleted while another core saves its data leaves nothing of
+  its identity behind: no transaction, event or message ID (ADR 0033).
+  ([#151](https://github.com/evcorehq/ocpp/pull/151))
+- Deleting a station with a long history no longer holds up the events of the
+  other stations.
+  ([#151](https://github.com/evcorehq/ocpp/pull/151))
 - The last connector status that arrives counts. Before, a station that set a fast
   clock back kept an old status until the clock caught up.
   ([#118](https://github.com/evcorehq/ocpp/pull/118))

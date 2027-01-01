@@ -31,6 +31,8 @@ const (
 // The tables with the history of a station.
 const (
 	eventTable            = "event"
+	sessionTable          = "station_session"
+	messageTable          = "station_message_id"
 	stateTable            = "station_state"
 	statusTable           = "connector_status"
 	valueTable            = "connector_meter_value"
@@ -304,7 +306,7 @@ func TestStations_DeleteAnonymizes(t *testing.T) {
 		eventTable,
 	}
 	live := []string{
-		"station_connection", "station_session", "station_message_id",
+		"station_connection", sessionTable, messageTable,
 	}
 
 	before := map[string]int{}

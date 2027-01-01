@@ -53,4 +53,5 @@ Each record holds one decision of the engine as a whole.
 | [0045](0045-postgresql-16-or-later.md)               | PostgreSQL 16 or later                                          | Accepted | 2027-01-01 |
 | [0046](0046-two-linux-packages.md)                   | Two Linux packages: ocpp and ocpp-server                        | Accepted | 2027-01-01 |
 | [0047](0047-security-profiles-of-ocpp-2.md)          | The security profiles of OCPP 2.0.1 and 2.1                     | Accepted | 2027-01-01 |
+| [0048](0048-a-slow-decider-loses-calls.md)           | A slow Decider loses calls                                      | Accepted | 2027-01-01 |
 | [0049](0049-small-install-in-one-program.md)         | A small install joins the gateway and the core in one program   | Accepted | 2027-01-01 |

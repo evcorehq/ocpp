@@ -21,6 +21,16 @@ WHERE operator_id = sqlc.arg(operator_id)
     AND deleted_at IS NULL
 FOR UPDATE;
 
+-- HoldStation keeps the station from being deleted until the end of the
+-- transaction. Other changes of it do not wait.
+-- name: HoldStation :one
+SELECT 1
+FROM station
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
+    AND deleted_at IS NULL
+FOR KEY SHARE;
+
 -- name: ListStations :many
 SELECT
     identity, subprotocol, security_profile, authorization_key_hash,
