@@ -14,6 +14,7 @@ import (
 
 	"github.com/evcorehq/ocpp/session"
 	"github.com/evcorehq/ocppcore/engine"
+	"github.com/evcorehq/ocppqueue"
 )
 
 // pause is the time between two commands of the CSMS in the tests of the
@@ -26,6 +27,9 @@ const answerTime = 30 * time.Second
 // half divides a time in two.
 const half = 2
 
+// oneTry is the first use of a queue.
+const oneTry = 1
+
 // errQueueAway is the fault of a queue that is away.
 var errQueueAway = errors.New("the queue is away")
 
@@ -37,13 +41,17 @@ type countedWakes struct {
 
 	from, until   time.Time
 	runner, waker *session.Runner
-	wakes         int
-	counting      sync.Mutex
+	// fault is the error of Post while the queue is away.
+	fault    error
+	wakes    int
+	tries    int
+	counting sync.Mutex
 }
 
 func newCountedWakes() *countedWakes {
 	counted := new(countedWakes)
 	counted.replies = newReplies()
+	counted.fault = errQueueAway
 
 	return counted
 }
@@ -53,7 +61,11 @@ func (c *countedWakes) Post(
 ) error {
 	now := time.Now()
 	if now.After(c.from) && now.Before(c.until) {
-		return errQueueAway
+		c.counting.Lock()
+		c.tries++
+		c.counting.Unlock()
+
+		return c.fault
 	}
 
 	if bytes.Contains(body, []byte(`"frame"`)) ||
@@ -79,6 +91,14 @@ func (c *countedWakes) count() int {
 	defer c.counting.Unlock()
 
 	return c.wakes
+}
+
+// tried returns how often a caller used the queue while it was away.
+func (c *countedWakes) tried() int {
+	c.counting.Lock()
+	defer c.counting.Unlock()
+
+	return c.tries
 }
 
 // A station answers no CALL, and the CSMS sends it one each 10 seconds. One
@@ -147,6 +167,38 @@ func TestCall_TimerDuringFault(t *testing.T) {
 		synctest.Wait()
 		fix.sent.want(t, clearCall, unlockCall)
 		time.Sleep(time.Hour)
+	})
+}
+
+// A queue that the program closed never comes back, so the timer tries once.
+func TestCall_TimerWithClosedQueue(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		counted := newCountedWakes()
+		config := noConfig()
+		config.Exchange = counted
+		fix := newFixture(t, engine.OCPP16, config)
+		counted.runner, counted.waker = fix.runner, fix.runner
+		counted.fault = ocppqueue.ErrClosed
+		counted.from = time.Now().Add(pause)
+		counted.until = counted.from.Add(time.Hour)
+
+		fix.callAsync(t.Context(), t, clearCall)
+		time.Sleep(pause)
+		fix.callAsync(t.Context(), t, unlockCall)
+		time.Sleep(answerTime * half)
+
+		before := counted.tried()
+		if before < oneTry {
+			t.Error("the timer did not use the queue")
+		}
+
+		time.Sleep(time.Hour - answerTime*half*half)
+
+		if later := counted.tried(); later != before {
+			t.Errorf("%d more tries with a closed queue", later-before)
+		}
 	})
 }
 
