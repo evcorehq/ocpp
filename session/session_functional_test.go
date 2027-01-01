@@ -485,7 +485,8 @@ func TestFrame_WrongSerialNumberAgain(t *testing.T) {
 		handle func(context.Context) (engine.Step, error),
 	) (engine.Step, error) {
 		step, err := handle(ctx)
-		step.Fault = engine.ErrWrongSerialNumber
+		// The engine takes no message with this fault.
+		step.Fault, step.Taken = engine.ErrWrongSerialNumber, nil
 
 		return step, err
 	}

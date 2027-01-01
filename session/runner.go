@@ -331,12 +331,6 @@ func (r *Runner) receive(
 		return handled(step.Fault, err)
 	}
 
-	if errors.Is(step.Fault, engine.ErrWrongSerialNumber) {
-		// The caller of Frame closes the connection. When it cannot, the
-		// message must give the same fault again.
-		step.Taken = nil
-	}
-
 	dropped := make([]string, noCalls, len(step.Dropped))
 	for _, call := range step.Dropped {
 		dropped = append(dropped, call.Call.MessageId)

@@ -119,13 +119,13 @@ func station21(t *testing.T) chargingstation.ChargingStation {
 			Action: ocpp21j.ActionNotifyReport, RequestId: new(reportID),
 			EvseId: nil, ConnectorId: nil,
 		},
-		Once: false, Accepted: false,
+		Once: false, Accepted: false, Done: nil,
 	}).Trigger(chargingstation.Instruction{
 		MessageId: otherID, Message: chargingstation.Message{
 			Action: ocpp21j.ActionStatusNotification, RequestId: nil,
 			EvseId: new(firstEvse), ConnectorId: new(secondEvse),
 		},
-		Once: true, Accepted: false,
+		Once: true, Accepted: false, Done: []int32{secondEvse},
 	}).Accept(otherID)
 
 	return station
