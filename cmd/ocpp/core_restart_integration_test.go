@@ -103,7 +103,7 @@ func TestCore_RestartKeepsConnection(t *testing.T) {
 
 // noCSMS is the dialFunc of a core without a CSMS.
 func noCSMS(string) (deciders, func() error, error) {
-	return dialDecider("")
+	return dialDecider(newSharedGate(), "")
 }
 
 // defaultCore returns the core of the default operator.

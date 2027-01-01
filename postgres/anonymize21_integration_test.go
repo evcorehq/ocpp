@@ -96,13 +96,13 @@ func TestStations_DeleteAnonymizes21(t *testing.T) {
 	check(t, stations.Delete(ctx, identity))
 
 	for table, want := range map[string]int{
-		stateTable:          oneRow,
-		statusTable:         len("012"),
-		valueTable:          len("012"),
-		transactionTable:    len("123"),
-		"transaction_event": len("013"),
-		"device_variable":   noRows,
-		eventTable:          len(personalMessages21()) + oneRow,
+		stateTable:            oneRow,
+		statusTable:           len("012"),
+		valueTable:            len("012"),
+		transactionTable:      len("123"),
+		transactionEventTable: len("013"),
+		"device_variable":     noRows,
+		eventTable:            len(personalMessages21()) + oneRow,
 	} {
 		if got := len(rowsOf(t, database, table)); got != want {
 			t.Errorf("%s has %d rows, want %d", table, got, want)
@@ -141,4 +141,35 @@ func TestStations_DeleteKeepsNoToken21(t *testing.T) {
 	) {
 		t.Errorf("the token is not empty: %s", rows)
 	}
+}
+
+// The failureReason of costDetails is a free text of the station (OCPP 2.1,
+// CostDetailsType). Delete takes it out of the events, so it takes it out of
+// the transaction too (docs/adr/0033: the free texts go).
+func TestStations_DeleteClearsFailureReason21(t *testing.T) {
+	t.Parallel()
+
+	ctx, database := t.Context(), testdb.Pool(t)
+	stations := postgres.NewStations(database, operator.DefaultID)
+	kept := postgres.NewStore21(database, operator.DefaultID)
+
+	check(t, stations.Create(ctx, registry.New(identity)))
+
+	for _, eventType := range []string{updated21, endedType} {
+		check(t, kept.SaveTransactionEvent(ctx, identity21(t, identity),
+			request21[transactionevent.Request](t, `{"eventType":"%s",
+				"seqNo":1,"timestamp":"2026-12-25T10:00:00Z",
+				"triggerReason":"RunningCost",
+				"transactionInfo":{"transactionId":"T1"},
+				"costDetails":{"failureToCalculate":true,
+				"failureReason":"secret",
+				"totalCost":{"currency":"EUR","typeOfCost":"NormalCost",
+				"total":{"exclTax":0}},
+				"totalUsage":{"energy":0,"chargingTime":0,"idleTime":0}}}`,
+				eventType)))
+	}
+
+	check(t, stations.Delete(ctx, identity))
+	wantNoSecrets(t, database, transactionTable)
+	wantNoSecrets(t, database, transactionEventTable)
 }

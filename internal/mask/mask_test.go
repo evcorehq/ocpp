@@ -3,6 +3,7 @@
 package mask_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"maps"
 	"strings"
@@ -154,10 +155,66 @@ func looseTests() map[string]jsonTest {
 			`{"vpn":{"key":"PASSWORD-7","server":"vpn.example.com"}}`,
 			`{"vpn":{"key":"***","server":"vpn.example.com"}}`,
 		},
+		// C04.FR.04. The type of the token can be in another message.
+		"token that a reader read": {
+			`[{"actualValue":"482913","component":{"name":"TokenReader"},` +
+				`"variable":{"name":"Token"}},` +
+				`{"actualValue":"KeyCode","variable":{"name":"TokenType"}}]`,
+			`[{"actualValue":"***","component":{"name":"TokenReader"},` +
+				`"variable":{"name":"Token"}},` +
+				`{"actualValue":"KeyCode","variable":{"name":"TokenType"}}]`,
+		},
+		"keys of a vendor": {
+			`[{"key":"AuthToken","value":"PASSWORD-7"},` +
+				`{"key":"WifiPSK","value":"PASSWORD-7"},` +
+				`{"key":"WifiPwd","value":"PASSWORD-7"}]`,
+			`[{"key":"AuthToken","value":"***"},` +
+				`{"key":"WifiPSK","value":"***"},` +
+				`{"key":"WifiPwd","value":"***"}]`,
+		},
 		"JSON after a blank": {
 			`{"data":" {\"password\":\"PASSWORD-7\"}"}`,
 			`{"data":"{\"password\":\"***\"}"}`,
 		},
+	}
+}
+
+// A signed message has its payload in base64url (Part 4, section 7.1). It shows
+// as masked JSON, or not at all. The signature is hidden too: with it, anyone
+// can find a short PIN by trying them all.
+func TestJSON_signed(t *testing.T) {
+	t.Parallel()
+
+	const pin = `{"idToken":{"idToken":"482913","type":"KeyCode"}}`
+
+	encoded := base64.RawURLEncoding.EncodeToString([]byte(pin))
+
+	for name, test := range map[string]jsonTest{
+		"one signature": {
+			`{"payload":"` + encoded + `","protected":"e30","signature":"abc"}`,
+			`{"payload":{"idToken":{"idToken":"***","type":"KeyCode"}},` +
+				`"protected":"e30","signature":"***"}`,
+		},
+		"padding and a list": {
+			`{"payload":"` + encoded + `==","signatures":[{"signature":"a"}]}`,
+			`{"payload":{"idToken":{"idToken":"***","type":"KeyCode"}},` +
+				`"signatures":"***"}`,
+		},
+		"no base64url": {
+			`{"payload":"!` + encoded + `","protected":"e30"}`,
+			`{"payload":"***","protected":"e30"}`,
+		},
+		"no JSON": {
+			`{"payload":"eA","protected":"e31"}`,
+			`{"payload":"***","protected":"e31"}`,
+		},
+		"not signed": {
+			`{"payload":"text","topic":"x"}`, `{"payload":"text","topic":"x"}`,
+		},
+	} {
+		if got := mask.JSON([]byte(test.data)); got != test.want {
+			t.Errorf("%s:\ngot  %s\nwant %s", name, got, test.want)
+		}
 	}
 }
 

@@ -31,8 +31,8 @@ const nodeCheckInterval = 10 * time.Second
 // A receiver holds its message while the Decider answers, and while the call
 // waits for its turn. A Decider that hangs holds the receivers for at most
 // deciderPatience. After that its calls do not wait, so that at most
-// maxDeciderCalls receivers wait for it, and the others take the messages of
-// the other operators.
+// maxDeciderCalls receivers wait for it, and maxSharedCalls for all Deciders
+// together. The others take the messages of the other operators.
 const receivers = 64
 
 // queuePause is the wait before the core asks the queue server again after a

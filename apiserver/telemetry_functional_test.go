@@ -47,6 +47,13 @@ type recorded struct {
 func startRecorded(t *testing.T) recorded {
 	t.Helper()
 
+	return startWith(t, false)
+}
+
+// startWith is startRecorded with or without the payloads.
+func startWith(t *testing.T, payloads bool) recorded {
+	t.Helper()
+
 	spans := tracetest.NewSpanRecorder()
 	reader := sdkmetric.NewManualReader()
 
@@ -61,7 +68,7 @@ func startRecorded(t *testing.T) recorded {
 				sdktrace.WithSpanProcessor(spans),
 			),
 			Meters:   sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)),
-			Payloads: false,
+			Payloads: payloads,
 		},
 	)
 	check(t, err)
@@ -308,4 +315,38 @@ func (r recorded) metricText(t *testing.T) string {
 	}
 
 	return text.String()
+}
+
+// A caller without the API token cannot write its text into the traces.
+func TestTelemetry_untrustedPayload(t *testing.T) {
+	t.Parallel()
+
+	for secret, want := range map[string]bool{token: true, wrongToken: false} {
+		record := startWith(t, true)
+		conn := dial(t, record.address, secret, insecure.NewCredentials())
+
+		// The fake service knows no station, so the answer does not matter.
+		_, _ = admin.NewAdministrationServiceClient(conn).GetStation(
+			t.Context(), &admin.GetStationRequest{StationId: stationID},
+		)
+
+		got := strings.Contains(
+			textOf(record.span(t, getStation), "ocpp.rpc.request"), stationID,
+		)
+		if got != want {
+			t.Errorf("token %q: span has the request: %t, want %t",
+				secret, got, want)
+		}
+	}
+}
+
+// textOf returns the attribute of span called name, or nothing.
+func textOf(span sdktrace.ReadOnlySpan, name string) string {
+	for _, each := range span.Attributes() {
+		if string(each.Key) == name {
+			return each.Value.AsString()
+		}
+	}
+
+	return ""
 }

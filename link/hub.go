@@ -434,11 +434,17 @@ func (h *Hub) takeWork(
 
 	ctx, span := h.telemetry().startWork(ctx, task)
 
+	reply := noAnswer
+
 	if err == nil {
-		err = h.do(ctx, task)
+		reply, err = h.do(ctx, task)
 	}
 
 	done, err := settle(ctx, delivery, err)
+	if done && !errors.Is(err, errAck) {
+		err = errors.Join(err, reply(ctx))
+	}
+
 	if err != nil {
 		conn := noConn()
 		conn.StationID = task.StationID
@@ -452,18 +458,22 @@ func (h *Hub) takeWork(
 
 // do gives the work to the server of its operator. An operator that is gone
 // has no station that the work can be for.
-func (h *Hub) do(ctx context.Context, task work) error {
+func (h *Hub) do(ctx context.Context, task work) (answer, error) {
 	server, err := h.Operators.Server(ctx, task.Operator)
 	if errors.Is(err, operator.ErrUnknown) {
-		return fmt.Errorf(wrapKind, errGivenUp, err)
+		return noAnswer, fmt.Errorf(wrapKind, errGivenUp, err)
 	}
 
 	if err != nil {
-		return fmt.Errorf(wrapLink, err)
+		return noAnswer, fmt.Errorf(wrapLink, err)
 	}
 
 	return server.do(ctx, task)
 }
+
+// errAck reports a message that was handled, and that can come again because
+// its Ack failed.
+var errAck = errors.New("link: ack")
 
 // settle acknowledges a message that was handled with err, and returns true
 // with every error. It returns false when the message must come again.
@@ -479,7 +489,7 @@ func settle(
 
 	ackErr := delivery.Ack(ctx)
 	if ackErr != nil {
-		ackErr = fmt.Errorf("link: ack: %w", ackErr)
+		ackErr = fmt.Errorf(wrapKind, errAck, ackErr)
 	}
 
 	return true, errors.Join(err, ackErr)

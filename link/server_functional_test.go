@@ -679,7 +679,15 @@ func TestRemove(t *testing.T) {
 
 	fix.server.Routes = new(MemoryRoutes) // the store deletes its record
 	fix.handle(t, frameMsg(station, firstConn, gatewayA))
-	wantClose(t, fix.next(t, gatewayA), firstConn)
+
+	got := fix.next(t, gatewayA)
+	wantClose(t, got, firstConn)
+
+	if reason := got.GetClose().GetReason(); reason != reasonRemoved {
+		t.Errorf("reason = %q, want %q", reason, reasonRemoved)
+	}
+
+	fix.none(t)
 	fix.handle(t, closedMsg(firstConn, gatewayA))
 	fix.wantMethods(t, opened+firstConn, closed+firstConn)
 }
@@ -707,7 +715,15 @@ func TestRemove_createdAgain(t *testing.T) {
 	fix.server.Routes = new(MemoryRoutes) // the store deletes its record
 	fix.add(t, registry.New(station))
 	fix.handle(t, frameMsg(station, firstConn, gatewayA))
-	wantClose(t, fix.next(t, gatewayA), firstConn)
+
+	got := fix.next(t, gatewayA)
+	wantClose(t, got, firstConn)
+
+	if reason := got.GetClose().GetReason(); reason != reasonRemoved {
+		t.Errorf("reason = %q, want %q", reason, reasonRemoved)
+	}
+
+	fix.none(t)
 	fix.handle(t, closedMsg(firstConn, gatewayA))
 	fix.wantMethods(t, opened+firstConn, closed+firstConn)
 }

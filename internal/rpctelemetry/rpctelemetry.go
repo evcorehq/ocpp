@@ -101,7 +101,7 @@ func Buckets() []float64 {
 }
 
 // Trusted reports whether the caller behind ctx may set the trace. A caller
-// without the API token gets a trace of its own.
+// without the API token gets a trace of its own, and its request does not show.
 type Trusted func(ctx context.Context) bool
 
 // UnaryServer records each call with one request and one answer. Health checks
@@ -115,7 +115,9 @@ func (r *Recorder) UnaryServer(trusted Trusted) grpc.UnaryServerInterceptor {
 	) (any, error) {
 		ctx, call := r.serve(ctx, info.FullMethod, trusted)
 
-		r.payload(call, requestKey, request)
+		if trusted(ctx) {
+			r.payload(call, requestKey, request)
+		}
 
 		answer, err := next(ctx, request)
 		if err == nil {

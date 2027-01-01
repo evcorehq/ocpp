@@ -57,7 +57,7 @@ func serveDecider(t *testing.T, listener net.Listener) {
 func linkTo(t *testing.T, address string) *deciderLink {
 	t.Helper()
 
-	link, err := newDeciderLink(address)
+	link, err := newDeciderLink(newSharedGate(), address)
 	if err != nil {
 		t.Fatalf("newDeciderLink: %v", err)
 	}
