@@ -41,6 +41,13 @@ var (
 	// for a BootNotification.req, because the CSMS has accepted the station
 	// (OCPP 1.6 errata v4.0, item 3.40). The server answers FailedPrecondition.
 	ErrAlreadyAccepted = errors.New("command: station already accepted")
+	// ErrTooManyPasswords is the error a [Caller] returns when it refuses to
+	// send a new password, because the station has not answered the last ones.
+	// It can have stored any of them (OCPP 1.6 Security Whitepaper, OCPP 2.0.1
+	// and 2.1, A01.FR.03). The server answers FailedPrecondition.
+	ErrTooManyPasswords = errors.New(
+		"command: too many passwords wait for the answer of the station",
+	)
 )
 
 // Caller sends a CALL to a connected station and waits for its answer. The core
@@ -66,6 +73,8 @@ type Caller interface {
 	//     was sent.
 	//   - ErrAlreadyAccepted: the CSMS has accepted the station, and nothing
 	//     was sent.
+	//   - ErrTooManyPasswords: the station has not answered the last new
+	//     passwords, and nothing was sent.
 	//   - ErrNotSent: the CALL had no turn in time, and nothing was sent.
 	//   - ErrNoAnswer: the CALL went out, and the station sent no answer in
 	//     time, or its connection closed first.
@@ -262,6 +271,11 @@ func callFailed(err error) error {
 		return refusal(codes.InvalidArgument, err)
 	case errors.Is(err, ErrNotAccepted), errors.Is(err, ErrAlreadyAccepted):
 		return refusal(codes.FailedPrecondition, err)
+	case errors.Is(err, ErrTooManyPasswords):
+		// The registry can have failed too, and err then has its fault.
+		return fault.New(
+			err, codes.FailedPrecondition, ErrTooManyPasswords.Error(),
+		)
 	case errors.Is(err, ErrNotConnected), errors.Is(err, ErrNotSent):
 		return refusal(codes.Unavailable, err)
 	case errors.Is(err, ErrNoAnswer):

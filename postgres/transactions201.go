@@ -52,7 +52,7 @@ func (s *Store201) SaveTransactionEvent(
 		// putUpdated saves an Updated event in its own table.
 	}
 
-	return s.inTransaction(ctx, func(queries scopedQueries) error {
+	return s.inSession(ctx, func(queries scopedQueries) error {
 		position, err := queries.PutTransactionEvents(ctx, row)
 		if err != nil {
 			return fmt.Errorf("postgres: put transaction: %w", err)

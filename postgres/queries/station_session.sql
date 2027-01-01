@@ -46,6 +46,15 @@ WHERE operator_id = sqlc.arg(operator_id)
     AND revision = sqlc.arg(revision)
 RETURNING revision;
 
+-- HoldSession returns the revision of the session, and keeps every other
+-- transaction from changing the session until this one ends.
+-- name: HoldSession :one
+SELECT revision
+FROM station_session
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
+FOR SHARE;
+
 -- name: DeleteSession :execrows
 DELETE FROM station_session
 WHERE operator_id = sqlc.arg(operator_id)

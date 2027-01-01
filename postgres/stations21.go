@@ -88,7 +88,7 @@ func (s *Store21) SaveChargingStation(
 		return err
 	}
 
-	return s.inTransaction(ctx, func(queries scopedQueries) error {
+	return s.inSession(ctx, func(queries scopedQueries) error {
 		err := queries.PutStationState(ctx, state)
 		if err != nil {
 			return fmt.Errorf("postgres: put station state: %w", err)
@@ -120,7 +120,7 @@ func (s *Store21) SaveReport(
 		return err
 	}
 
-	return s.inTransaction(ctx, func(queries scopedQueries) error {
+	return s.inSession(ctx, func(queries scopedQueries) error {
 		err := queries.PutVariables(ctx, gen.PutVariablesParams{
 			OperatorID:  queries.operatorID,
 			Identity:    station.Value(),
@@ -141,7 +141,7 @@ func (s *Store21) SaveEvents(
 	ctx context.Context,
 	saved ...events.Record,
 ) error {
-	return s.inTransaction(ctx, func(queries scopedQueries) error {
+	return s.inSession(ctx, func(queries scopedQueries) error {
 		return addEvents(ctx, queries, saved, encodeEvent21)
 	})
 }
