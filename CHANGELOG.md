@@ -65,9 +65,8 @@ with the section names of Conventional Changelog. The project follows
 - No error at the start shows a part of the password of the queue or of the
   database, also when a `/` or a `?` in it is not escaped.
   ([#146](https://github.com/evcorehq/ocpp/pull/146))
-- A Decider that hangs delays the stations of other operators until no Decider
-  has answered for 5 seconds. Before, the wait could be twice as long (ADR
-  0017).
+- A Decider that hangs delays the stations of other operators for 5 seconds at
+  most. It could be 10 seconds (ADR 0017).
   ([#123](https://github.com/evcorehq/ocpp/pull/123))
 - A command that the core refuses no longer shows the text of a database error to
   the CSMS. It could name the address and the user of the database. The log has
