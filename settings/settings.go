@@ -276,7 +276,8 @@ func checkQueue(address string) error {
 	server, err := url.Parse(address)
 	if err != nil || !isQueue(server) {
 		return fmt.Errorf("%s: want a redis, rediss or unix URL, with "+
-			"%%2F for a / and %%3F for a ? in the password: %w",
+			"%%2F for a / and %%3F for a ? in the password, and %%40 for "+
+			"an @ in an option: %w",
 			envQueueURL, ErrInvalid)
 	}
 

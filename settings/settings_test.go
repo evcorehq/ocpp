@@ -126,11 +126,15 @@ func TestLoad_QueueURL(t *testing.T) {
 		"redis://:7#RET-7@queue/0":     ErrInvalid,
 		"redis://:a%2Fb@queue/0":       nil,
 		"rediss://queue:6379/0":        nil,
-		"unix:///run/q.sock":           nil,
-		"unix://:a%2Fb@/run/q@1.sock":  nil,
-		"unix://:7/RET-7@/run/q.sock":  ErrInvalid,
-		"unix://u:x@/RET-7@/q.sock":    ErrInvalid,
-		"unix://":                      ErrInvalid,
+
+		// An @ in an option looks like the end of a password.
+		"redis://queue/0?client_name=a@b":   ErrInvalid,
+		"redis://queue/0?client_name=a%40b": nil,
+		"unix:///run/q.sock":                nil,
+		"unix://:a%2Fb@/run/q@1.sock":       nil,
+		"unix://:7/RET-7@/run/q.sock":       ErrInvalid,
+		"unix://u:x@/RET-7@/q.sock":         ErrInvalid,
+		"unix://":                           ErrInvalid,
 	} {
 		_, err := Load(lookupFrom(map[string]string{
 			envDatabaseURL: databaseURL, envQueueURL: address,
