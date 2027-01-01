@@ -147,6 +147,29 @@ func (q *Queries) GetStation(ctx context.Context, arg GetStationParams) (GetStat
 	return i, err
 }
 
+const holdStation = `-- name: HoldStation :one
+SELECT 1
+FROM station
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND deleted_at IS NULL
+FOR KEY SHARE
+`
+
+type HoldStationParams struct {
+	OperatorID string
+	Identity   string
+}
+
+// HoldStation keeps the station from being deleted until the end of the
+// transaction. Other changes of it do not wait.
+func (q *Queries) HoldStation(ctx context.Context, arg HoldStationParams) (int32, error) {
+	row := q.db.QueryRowContext(ctx, holdStation, arg.OperatorID, arg.Identity)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listStations = `-- name: ListStations :many
 SELECT
     identity, subprotocol, security_profile, authorization_key_hash,

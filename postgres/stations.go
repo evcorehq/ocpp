@@ -205,16 +205,56 @@ func (s *Stations) Delete(ctx context.Context, identity string) error {
 			return unknownStation(identity)
 		}
 
-		err = queries.MoveStationData(ctx, gen.MoveStationDataParams{
-			OperatorID: queries.operatorID,
-			Identity:   identity, Pseudonym: pseudonym,
-		})
+		err = moveStationData(ctx, queries, identity, pseudonym)
 		if err != nil {
-			return fmt.Errorf("postgres: move station data: %w", err)
+			return err
 		}
 
 		return anonymize(ctx, queries, pseudonym)
 	})
+}
+
+// moveStationData removes what is live of a station, and gives its history the
+// pseudonym.
+func moveStationData(
+	ctx context.Context,
+	queries scopedQueries,
+	identity, pseudonym string,
+) error {
+	// A save in progress ends first. The next statement then sees its rows.
+	err := queries.LockSession(ctx, gen.LockSessionParams{
+		OperatorID: queries.operatorID, Identity: identity,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: lock session: %w", err)
+	}
+
+	err = queries.MoveStationData(ctx, gen.MoveStationDataParams{
+		OperatorID: queries.operatorID,
+		Identity:   identity, Pseudonym: pseudonym,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: move station data: %w", err)
+	}
+
+	return nil
+}
+
+// holdStation keeps the station from being deleted until the transaction ends.
+// It returns an error that wraps registry.ErrUnknownStation when it is gone.
+func holdStation(
+	ctx context.Context,
+	queries scopedQueries,
+	identity string,
+) error {
+	_, err := queries.HoldStation(ctx, gen.HoldStationParams{
+		OperatorID: queries.operatorID, Identity: identity,
+	})
+	if err != nil {
+		return stationError(identity, err)
+	}
+
+	return nil
 }
 
 // stationError returns the error of a query for one station.

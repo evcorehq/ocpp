@@ -76,7 +76,9 @@ type Engine interface {
 	Open(ctx context.Context, conn Conn) error
 	// Frame handles one text frame that the station sent on conn. When the
 	// error wraps ErrRefused, the server closes conn with code 1008 (policy
-	// violation) and calls Closed.
+	// violation) and calls Closed. When the engine has no session of conn, the
+	// error wraps ocppcore.ErrNoSession and the engine changed nothing. The
+	// server then calls Open and Frame again, if conn is still open.
 	Frame(ctx context.Context, conn Conn, frame Frame) error
 	// Closed ends the session of conn: the socket closed, its gateway node
 	// is gone, or a newer connection of the station replaced it.

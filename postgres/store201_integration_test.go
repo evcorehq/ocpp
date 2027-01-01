@@ -312,6 +312,7 @@ func TestEventLog201(t *testing.T) {
 	log := postgres.NewEventLog(database, operator.DefaultID)
 	station, given := station201(t), connected201(t)
 
+	registerStation(t, database, identity)
 	check(t, kept.SaveConnectionEvent(ctx, connectionOne, given))
 	check(t, kept.SaveConnectionEvent(ctx, connectionOne, given))
 	check(t, kept.SaveChargingStation(ctx, station, given))

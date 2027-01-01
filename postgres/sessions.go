@@ -141,15 +141,10 @@ func (s *Sessions) Delete(
 	var deleted int64
 
 	err := s.inTransaction(ctx, func(queries scopedQueries) error {
-		err := queries.DeleteMessageIds(ctx, gen.DeleteMessageIdsParams{
-			OperatorID:   queries.operatorID,
-			Identity:     identity,
-			ConnectionID: connectionId,
-		})
-		if err != nil {
-			return fmt.Errorf("postgres: delete message IDs: %w", err)
-		}
+		var err error
 
+		// The session comes first, so that a save in progress ends before the
+		// next statement looks for its message ID.
 		deleted, err = queries.DeleteSession(ctx, gen.DeleteSessionParams{
 			OperatorID:   queries.operatorID,
 			Identity:     identity,
@@ -157,6 +152,15 @@ func (s *Sessions) Delete(
 		})
 		if err != nil {
 			return fmt.Errorf("postgres: delete session: %w", err)
+		}
+
+		err = queries.DeleteMessageIds(ctx, gen.DeleteMessageIdsParams{
+			OperatorID:   queries.operatorID,
+			Identity:     identity,
+			ConnectionID: connectionId,
+		})
+		if err != nil {
+			return fmt.Errorf("postgres: delete message IDs: %w", err)
 		}
 
 		return nil

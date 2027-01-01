@@ -20,6 +20,7 @@ import (
 
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocppapi/gateway"
+	"github.com/evcorehq/ocppcore"
 	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/ocppqueue"
 	"github.com/evcorehq/ocppqueue/memory"
@@ -146,6 +147,10 @@ type fakeEngine struct {
 	err   error
 	// frameErr is the error of Frame alone.
 	frameErr error
+	// lost tells that the engine has no session until the next Open. Frame then
+	// calls ended, if not nil, as another core that ended the connection.
+	lost  bool
+	ended func()
 	// forbidden is the one identity that the engine does not allow.
 	forbidden string
 	// secure refuses security profile 0.
@@ -167,6 +172,7 @@ func (e *fakeEngine) Open(_ context.Context, conn Conn) error {
 		e.calls,
 		call{method: "Open", conn: conn, data: "", receivedAt: time.Time{}},
 	)
+	e.lost = false
 
 	return e.err
 }
@@ -178,6 +184,14 @@ func (e *fakeEngine) Frame(_ context.Context, conn Conn, frame Frame) error {
 		data:       string(frame.Data),
 		receivedAt: frame.ReceivedAt,
 	})
+
+	if e.lost {
+		if e.ended != nil {
+			e.ended()
+		}
+
+		return ocppcore.ErrNoSession
+	}
 
 	return errors.Join(e.err, e.frameErr)
 }
@@ -225,7 +239,8 @@ func newFixture(t *testing.T) fixture {
 			store: new(MemoryNodes), nodesErr: nil, forgetErr: nil,
 		},
 		engine: &fakeEngine{
-			calls: nil, err: nil, frameErr: nil, forbidden: "", secure: false,
+			calls: nil, err: nil, frameErr: nil, lost: false, ended: nil,
+			forbidden: "", secure: false,
 		},
 		registry: &registry.Memory{},
 	}
@@ -1142,6 +1157,45 @@ func TestHandle_FrameOfClosedConnection(t *testing.T) {
 	fix.handle(t, frameMsg(station, firstConn, gatewayA))
 	wantClose(t, fix.next(t, gatewayA), firstConn)
 	fix.wantMethods(t, opened+firstConn, closed+firstConn)
+}
+
+// The engine lost the session of an open connection: the server opens it again,
+// so the frame counts.
+func TestHandle_FrameWithoutSession(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	fix.engine.lost = true
+	fix.handle(t, frameMsg(station, firstConn, gatewayA))
+
+	fix.wantMethods(t, opened+firstConn,
+		framed+firstConn, opened+firstConn, framed+firstConn)
+}
+
+// A core hangs with a frame, and another core ends the connection. The first
+// one does not open it again (docs/adr/0043 section 1).
+func TestHandle_LateFrame(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+	fix.next(t, gatewayA)
+
+	fix.engine.lost = true
+	fix.engine.ended = func() {
+		_, err := fix.server.Routes.Close(
+			t.Context(), fix.engine.calls[first].conn,
+		)
+		if err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	}
+	fix.handle(t, frameMsg(station, firstConn, gatewayA))
+
+	wantClose(t, fix.next(t, gatewayA), firstConn)
+	fix.wantMethods(t, opened+firstConn, framed+firstConn)
 }
 
 func TestHandle_Closed(t *testing.T) {
