@@ -2,6 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-20
+- Changed by: [0049](0049-small-install-in-one-program.md): a small install joins
+  both in one program
 
 ## Context
 
