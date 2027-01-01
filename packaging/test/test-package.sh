@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests a package on a clean host: a container with systemd and PostgreSQL
-# 19. It needs Docker.
+# Tests a package on a clean host: a container with systemd, and the
+# PostgreSQL of the distribution. It needs Docker.
 #
 # usage: packaging/test/test-package.sh <package file> [base image]
 set -euo pipefail
@@ -14,8 +14,8 @@ package="$1"
 folder="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 case "${package}" in
-  *.deb) format=deb base="${2:-debian:13}" postgresql=postgresql ;;
-  *.rpm) format=rpm base="${2:-rockylinux/rockylinux:9}" postgresql=postgresql-19 ;;
+  *.deb) format=deb base="${2:-debian:13}" ;;
+  *.rpm) format=rpm base="${2:-rockylinux/rockylinux:9}" ;;
   *) echo "not a .deb or .rpm file: ${package}" >&2; exit 2 ;;
 esac
 
@@ -40,9 +40,9 @@ done
 
 if [[ "${format}" == rpm ]]; then
   # The PostgreSQL packages for Enterprise Linux create no database cluster.
-  docker exec "${container}" /usr/pgsql-19/bin/postgresql-19-setup initdb
-  docker exec "${container}" systemctl start postgresql-19
+  docker exec "${container}" postgresql-setup --initdb
+  docker exec "${container}" systemctl start postgresql
 fi
 
 docker exec "${container}" \
-  bash /root/check-install.sh "/root/ocpp.${format}" "${postgresql}"
+  bash /root/check-install.sh "/root/ocpp.${format}"

@@ -9,7 +9,7 @@ set -eu
 settings=/etc/ocpp/ocpp.env
 template=/usr/share/ocpp/ocpp.env
 socket=/var/run/postgresql
-minimum=190000
+minimum=160000
 
 fail() {
   echo "ocpp-setup: $*" >&2
@@ -24,12 +24,12 @@ query() {
 
 create_database() {
   version="$(query 'SHOW server_version_num' 2>/dev/null)" || fail \
-    "no PostgreSQL answers on this host. Install and start PostgreSQL 19," \
-    "or set OCPP_DATABASE_URL in ${settings}. Then run: sudo ocpp-setup"
+    "no PostgreSQL answers on this host. Install and start PostgreSQL 16" \
+    "or later, or set OCPP_DATABASE_URL in ${settings}. Then run: sudo ocpp-setup"
 
   if [ "${version}" -lt "${minimum}" ]; then
     fail "the PostgreSQL of this host is too old: the engine needs version" \
-      "19 or later. Upgrade it, or set OCPP_DATABASE_URL in ${settings}." \
+      "16 or later. Upgrade it, or set OCPP_DATABASE_URL in ${settings}." \
       "Then run: sudo ocpp-setup"
   fi
 

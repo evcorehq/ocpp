@@ -66,8 +66,8 @@ nfpms:
     description: |-
       OCPP engine for the CSMS side
       The core and the gateway of the evcore OCPP engine, as two systemd
-      services. They need a PostgreSQL 19 database and a Valkey or Redis
-      server, which are not in this package.
+      services. They need a PostgreSQL 16 database or later, and a Valkey or
+      Redis server, which are not in this package.
     contents:
       - src: packaging/systemd/ocpp.service
         dst: /usr/lib/systemd/system/ocpp.service
@@ -94,10 +94,10 @@ nfpms:
       deb:
         dependencies: [passwd]
         recommends: ["valkey-server | redis-server"]
-        suggests: [postgresql-19]
+        suggests: [postgresql (>= 16)]
       rpm:
         dependencies: [shadow-utils, util-linux]
-        suggests: [postgresql19-server, valkey]
+        suggests: [postgresql-server >= 16, valkey]
 
 dockers_v2:
   - id: ocpp

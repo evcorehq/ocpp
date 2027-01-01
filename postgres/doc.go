@@ -1,4 +1,4 @@
-// Package postgres implements the store ports of the core on PostgreSQL 19 or
+// Package postgres implements the store ports of the core on PostgreSQL 16 or
 // later, so the core holds no state in memory and any core instance can serve
 // any station ([ADR 0012]).
 //

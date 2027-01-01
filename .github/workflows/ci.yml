@@ -485,7 +485,7 @@ jobs:
 
   # Repository job: GoReleaser builds the files of a release, and each Linux
   # package is installed, upgraded and removed on a clean host with systemd
-  # with PostgreSQL 19 and Redis (ADR 0035).
+  # with the PostgreSQL and the Redis of its distribution (ADR 0035).
   packages:
     name: Packages
     needs: tested

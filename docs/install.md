@@ -18,7 +18,7 @@ station --> (ocpp-proxy) --> gateway --> queue --> core --> PostgreSQL
 | Core | On | Always there |
 | [Gateway](https://github.com/evcorehq/ocppgateway) | On | Run it elsewhere, on the same queue |
 | Queue, Valkey | On | Give the URL of your Redis or Valkey |
-| PostgreSQL 19 | On | Give the URL of your database |
+| PostgreSQL | On | Give the URL of your database, PostgreSQL 16 or later |
 | [ocpp-proxy](https://github.com/evcorehq/ocpp-proxy) | Off | Turn it on to share the stations with other systems |
 | CSMS | None | Connect yours to the APIs and the Decider |
 | Telemetry | Off | Give the URL of an OTLP collector |
