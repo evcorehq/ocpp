@@ -26,7 +26,7 @@ with the section names of Conventional Changelog. The project follows
 - `session.Runner.Frame` no longer starts a session. Without one of its
   connection, it changes nothing and returns `ocppcore.ErrNoSession`. So call
   `Open` before the first `Frame`.
-  ([#150](https://github.com/evcorehq/ocpp/pull/150))
+  ([#151](https://github.com/evcorehq/ocpp/pull/151))
 - `link.Engine` has the new method `AllowsProfile`.
   ([#119](https://github.com/evcorehq/ocpp/pull/119))
 - The Command API refuses a new password with FailedPrecondition when the station
@@ -63,13 +63,13 @@ with the section names of Conventional Changelog. The project follows
   ([#118](https://github.com/evcorehq/ocpp/pull/118))
 - A core that hangs before it loads the session can no longer undo what another
   one saved since, or bring back a station that was deleted (ADR 0043).
-  ([#150](https://github.com/evcorehq/ocpp/pull/150))
+  ([#151](https://github.com/evcorehq/ocpp/pull/151))
 - A station that is deleted while another core saves its data leaves nothing of
   its identity behind: no transaction, event or message ID (ADR 0033).
-  ([#150](https://github.com/evcorehq/ocpp/pull/150))
+  ([#151](https://github.com/evcorehq/ocpp/pull/151))
 - Deleting a station with a long history no longer holds up the events of the
   other stations.
-  ([#150](https://github.com/evcorehq/ocpp/pull/150))
+  ([#151](https://github.com/evcorehq/ocpp/pull/151))
 - The last connector status that arrives counts. Before, a station that set a fast
   clock back kept an old status until the clock caught up.
   ([#118](https://github.com/evcorehq/ocpp/pull/118))
