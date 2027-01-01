@@ -65,16 +65,14 @@ func callerOf(ctx context.Context) caller {
 // implementation returns the implementation of offered for the client. For a
 // client that may not call it, check refuses the call before it gets there.
 func (c caller) implementation(offered service) any {
-	if c.err != nil {
-		return offered.implementation
+	if c.err == nil {
+		own, ok := c.services.found[offered.description.ServiceName]
+		if ok {
+			return own.implementation
+		}
 	}
 
-	own, ok := c.services.found[offered.description.ServiceName]
-	if !ok {
-		return offered.implementation
-	}
-
-	return own.implementation
+	return offered.implementation
 }
 
 // known reports whether the token of the client behind ctx gives services.
@@ -120,14 +118,9 @@ func check(ctx context.Context, method string) error {
 
 	client := callerOf(ctx)
 
-	switch {
-	case errors.Is(client.err, ErrUnknownToken):
+	if client.err != nil {
 		//nolint:wrapcheck // the status is the answer of the call.
-		return status.Error(codes.Unauthenticated, tokenNeeded)
-	case client.err != nil:
-		//nolint:wrapcheck // the status is the answer of the call.
-		return status.Error(codes.Unavailable, tokenUnchecked)
-	default:
+		return status.Error(refusal(client.err))
 	}
 
 	if _, ok := client.services.found[name]; !ok {
@@ -136,6 +129,15 @@ func check(ctx context.Context, method string) error {
 	}
 
 	return nil
+}
+
+// refusal returns the code and the text for a caller without services.
+func refusal(err error) (codes.Code, string) {
+	if errors.Is(err, ErrUnknownToken) {
+		return codes.Unauthenticated, tokenNeeded
+	}
+
+	return codes.Unavailable, tokenUnchecked
 }
 
 // checkUnary checks a call with one request and one response.
@@ -213,16 +215,18 @@ func checkWeb(next http.Handler) http.Handler {
 		writer http.ResponseWriter, request *http.Request,
 	) {
 		err := callerOf(request.Context()).err
-
-		switch {
-		case err == nil:
+		if err == nil {
 			next.ServeHTTP(writer, request)
-		case errors.Is(err, ErrUnknownToken):
-			writer.Header().Set("WWW-Authenticate", bearer)
-			refuse(writer, codes.Unauthenticated, tokenNeeded)
-		default:
-			refuse(writer, codes.Unavailable, tokenUnchecked)
+
+			return
 		}
+
+		code, text := refusal(err)
+		if code == codes.Unauthenticated {
+			writer.Header().Set("WWW-Authenticate", bearer)
+		}
+
+		refuse(writer, code, text)
 	})
 }
 

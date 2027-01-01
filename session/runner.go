@@ -146,7 +146,7 @@ func (r *Runner) Open(ctx context.Context, conn Connection) error {
 	defer release()
 
 	current, err := r.session(ctx, conn)
-	if err != nil || current.Revision != notSaved {
+	if err != nil || current.Revision != noRevision {
 		return err
 	}
 
@@ -434,8 +434,8 @@ func (r *Runner) seen(
 	return seen, nil
 }
 
-// notSaved is the revision of a session that the store does not have.
-const notSaved = 0
+// noRevision is the revision of a session that the store does not have.
+const noRevision = 0
 
 // opened returns the session that Open started for conn.
 func (r *Runner) opened(
@@ -572,7 +572,7 @@ func (r *Runner) newSession(conn Connection) ocppcore.Session {
 		FromStation:  nil,
 		Outbox:       nil,
 		Sent:         nil,
-		Revision:     notSaved,
+		Revision:     noRevision,
 	}
 }
 

@@ -297,13 +297,16 @@ func (s *Server) station(
 		return nil, failed(err)
 	}
 
-	connected, err := s.link.Connected(ctx, []string{station.Identity})
+	protos, err := s.withConnection(ctx, []registry.Station{station})
 	if err != nil {
-		return nil, failed(err)
+		return nil, err
 	}
 
-	return stationProto(station, connected[station.Identity]), nil
+	return protos[firstStation], nil
 }
+
+// firstStation is the index of the only station of a list.
+const firstStation = 0
 
 // withConnection returns the proto form of the stations, each with whether
 // it is connected.
