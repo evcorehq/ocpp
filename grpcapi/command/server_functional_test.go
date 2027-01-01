@@ -651,8 +651,10 @@ func wantDetails(t *testing.T, failed *status.Status, want string) {
 	got := ""
 
 	for _, detail := range failed.Details() {
-		callError, _ := detail.(*pb.CallError)
-		got += callError.GetErrorDetails()
+		callError, isCallError := detail.(*pb.CallError)
+		if isCallError {
+			got = callError.GetErrorDetails()
+		}
 	}
 
 	if got != want {
