@@ -69,6 +69,17 @@ with the section names of Conventional Changelog. The project follows
 - No error at the start shows a part of the password of the queue or of the
   database, also when a `/` or a `?` in it is not escaped.
   ([#146](https://github.com/evcorehq/ocpp/pull/146))
+- A stop of a transaction is never lost because the Decider gives no answer (OCPP
+  1.6, section 4.10). The core stores it, and answers without an idTagInfo
+  (ADR 0050). ([ocpp16#68](https://github.com/evcorehq/ocpp16/issues/68))
+- A report without characteristics of a variable keeps those that the core has
+  (OCPP 2.0.1 and 2.1, B07.FR.09). Before, a SummaryInventory deleted them.
+  ([ocpp201#53](https://github.com/evcorehq/ocpp201/issues/53))
+- Meter values that a station of OCPP 1.6 sends again after a lost answer are
+  stored once. ([ocpp16#64](https://github.com/evcorehq/ocpp16/issues/64))
+- GetStation shows the last meter values that arrived, also when the clock of
+  the station went back.
+  ([ocpp16#65](https://github.com/evcorehq/ocpp16/issues/65))
 - A Decider that hangs delays the stations of other operators for 5 seconds at
   most. It could be 10 seconds (ADR 0017).
   ([#123](https://github.com/evcorehq/ocpp/pull/123))

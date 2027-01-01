@@ -54,3 +54,4 @@ Each record holds one decision of the engine as a whole.
 | [0046](0046-two-linux-packages.md)                   | Two Linux packages: ocpp and ocpp-server                        | Accepted | 2027-01-01 |
 | [0047](0047-security-profiles-of-ocpp-2.md)          | The security profiles of OCPP 2.0.1 and 2.1                     | Accepted | 2027-01-01 |
 | [0049](0049-small-install-in-one-program.md)         | A small install joins the gateway and the core in one program   | Accepted | 2027-01-01 |
+| [0050](0050-a-stop-needs-no-decider.md)              | A stop of OCPP 1.6 needs no Decider                             | Accepted | 2027-01-01 |

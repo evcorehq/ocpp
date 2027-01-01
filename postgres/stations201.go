@@ -115,23 +115,18 @@ func (s *Store201) SaveReport(
 	reports []types.ReportDataType,
 	saved ...events.Record,
 ) error {
-	// The model keeps the last of two reports about one variable.
-	var model devicemodel.Model
-
-	variables, err := encodeVariables201(
-		model.Report(reports...).Variables("", len(reports)),
-	)
-	if err != nil {
-		return err
-	}
-
 	added, err := storedEvents(saved, encodeEvent201)
 	if err != nil {
 		return err
 	}
 
 	return s.inSession(ctx, func(queries scopedQueries) error {
-		err := queries.PutVariables(ctx, gen.PutVariablesParams{
+		variables, err := mergedVariables201(ctx, queries, station, reports)
+		if err != nil {
+			return err
+		}
+
+		err = queries.PutVariables(ctx, gen.PutVariablesParams{
 			OperatorID:  queries.operatorID,
 			Identity:    station.Value(),
 			Subprotocol: engine.OCPP201,
@@ -144,6 +139,45 @@ func (s *Store201) SaveReport(
 
 		return addEvents(ctx, queries, added)
 	})
+}
+
+// mergedVariables201 returns the lists of the query PutVariables for reports.
+// The model keeps the last of two reports about one variable, and the
+// characteristics that a report leaves out.
+func mergedVariables201(
+	ctx context.Context,
+	queries scopedQueries,
+	station ocpp201j.ChargingStationIdentity,
+	reports []types.ReportDataType,
+) (variableLists, error) {
+	var incomplete []string
+
+	for _, given := range reports {
+		if given.VariableCharacteristics() == nil {
+			incomplete = append(
+				incomplete, string(devicemodel.KeyOf(given)),
+			)
+		}
+	}
+
+	stored, err := findVariables(
+		ctx, queries, station.Value(), engine.OCPP201, incomplete,
+	)
+	if err != nil {
+		return variableLists{}, err
+	}
+
+	kept, err := decodeVariables201(stored)
+	if err != nil {
+		return variableLists{}, err
+	}
+
+	var model devicemodel.Model
+
+	return encodeVariables201(
+		model.Report(kept...).Report(reports...).
+			Variables("", len(reports)),
+	)
 }
 
 // SaveEvents implements [github.com/evcorehq/ocpp201/store.Store].
