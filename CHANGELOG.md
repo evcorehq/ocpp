@@ -21,6 +21,18 @@ with the section names of Conventional Changelog. The project follows
 - The Linux package `ocpp-server` installs the engine with PostgreSQL and Valkey
   on one host, creates the database and starts the services (ADR 0046).
 
+### Bug Fixes
+
+- DeleteStation also deletes `failureReason` of `costDetails` (OCPP 2.1), a free
+  text of the station (ADR 0033).
+  ([#113](https://github.com/evcorehq/ocpp/pull/113))
+- DeleteStation is faster for a station with many transactions: it sends one
+  statement for 500 of them. Before, it sent two for each one.
+  ([#113](https://github.com/evcorehq/ocpp/pull/113))
+- A MeterValues.req of OCPP 1.6 in a long transaction takes less memory and time.
+  Before, the cost grew with the square of the number of stored meter values.
+  ([#113](https://github.com/evcorehq/ocpp/pull/113))
+
 ### Build System
 
 - The integration tests run on PostgreSQL 16, the oldest version that EVCore

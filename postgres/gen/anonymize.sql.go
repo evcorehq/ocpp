@@ -246,22 +246,46 @@ func (q *Queries) ListStatusRequests(ctx context.Context, arg ListStatusRequests
 }
 
 const listTransactionEvents = `-- name: ListTransactionEvents :many
-SELECT transaction_position, seq_no, request
-FROM transaction_event
-WHERE transaction_position = $1
-    AND seq_no > $2::bigint
-ORDER BY seq_no
-LIMIT $3
+SELECT listed.transaction_position, listed.seq_no, listed.request
+FROM (
+    SELECT item::bigint AS position
+    FROM json_array_elements_text($1::json) AS item
+    WHERE item::bigint >= $2::bigint
+    ORDER BY item::bigint
+) AS wanted
+CROSS JOIN LATERAL (
+    SELECT kept.transaction_position, kept.seq_no, kept.request
+    FROM transaction_event AS kept
+    WHERE kept.transaction_position = wanted.position
+        AND (
+            wanted.position > $2::bigint
+            OR kept.seq_no > $3::bigint
+        )
+    ORDER BY kept.seq_no
+    LIMIT $4
+) AS listed
+ORDER BY listed.transaction_position, listed.seq_no
+LIMIT $4
 `
 
 type ListTransactionEventsParams struct {
-	TransactionPosition int64
-	AfterSeqNo          int64
-	MaxCount            int32
+	Positions     json.RawMessage
+	AfterPosition int64
+	AfterSeqNo    int64
+	MaxCount      int32
 }
 
+// ListTransactionEvents lists the events of the transactions at a JSON list of
+// positions, after one event. The LATERAL query reads the events of one
+// transaction at a time by the primary key. A plain join can read the events of
+// every other station that lie between them.
 func (q *Queries) ListTransactionEvents(ctx context.Context, arg ListTransactionEventsParams) ([]TransactionEvent, error) {
-	rows, err := q.db.QueryContext(ctx, listTransactionEvents, arg.TransactionPosition, arg.AfterSeqNo, arg.MaxCount)
+	rows, err := q.db.QueryContext(ctx, listTransactionEvents,
+		arg.Positions,
+		arg.AfterPosition,
+		arg.AfterSeqNo,
+		arg.MaxCount,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -447,78 +471,92 @@ const setTransactionEvents = `-- name: SetTransactionEvents :exec
 UPDATE transaction_event AS kept
 SET request = changed.request
 FROM ROWS FROM (
+    json_array_elements_text($1::json),
     json_array_elements_text($2::json),
     json_array_elements($3::json)
-) AS changed (seq_no, request)
-WHERE kept.transaction_position = $1
+) AS changed (position, seq_no, request)
+WHERE kept.transaction_position = changed.position::bigint
     AND kept.seq_no = changed.seq_no::integer
 `
 
 type SetTransactionEventsParams struct {
-	TransactionPosition int64
-	SeqNos              json.RawMessage
-	Requests            json.RawMessage
+	Positions json.RawMessage
+	SeqNos    json.RawMessage
+	Requests  json.RawMessage
 }
 
-// SetTransactionEvents takes a JSON list of seqNos and a JSON list with their
-// requests, so that a transaction with many events needs few statements.
 func (q *Queries) SetTransactionEvents(ctx context.Context, arg SetTransactionEventsParams) error {
-	_, err := q.db.ExecContext(ctx, setTransactionEvents, arg.TransactionPosition, arg.SeqNos, arg.Requests)
+	_, err := q.db.ExecContext(ctx, setTransactionEvents, arg.Positions, arg.SeqNos, arg.Requests)
 	return err
 }
 
 const setTransactionMessages = `-- name: SetTransactionMessages :exec
-UPDATE transaction
-SET start_request = $1,
-    start_response = $2,
-    stop_request = $3
-WHERE position = $4
+UPDATE transaction AS kept
+SET start_request = changed.start_request,
+    start_response = changed.start_response,
+    stop_request = changed.stop_request
+FROM ROWS FROM (
+    json_array_elements_text($1::json),
+    json_array_elements($2::json),
+    json_array_elements($3::json),
+    json_array_elements($4::json)
+) AS changed (position, start_request, start_response, stop_request)
+WHERE kept.position = changed.position::bigint
 `
 
 type SetTransactionMessagesParams struct {
-	StartRequest  json.RawMessage
-	StartResponse json.RawMessage
-	StopRequest   json.RawMessage
-	Position      int64
+	Positions      json.RawMessage
+	StartRequests  json.RawMessage
+	StartResponses json.RawMessage
+	StopRequests   json.RawMessage
 }
 
 func (q *Queries) SetTransactionMessages(ctx context.Context, arg SetTransactionMessagesParams) error {
 	_, err := q.db.ExecContext(ctx, setTransactionMessages,
-		arg.StartRequest,
-		arg.StartResponse,
-		arg.StopRequest,
-		arg.Position,
+		arg.Positions,
+		arg.StartRequests,
+		arg.StartResponses,
+		arg.StopRequests,
 	)
 	return err
 }
 
-const setTransactionMeterValue = `-- name: SetTransactionMeterValue :exec
-UPDATE transaction_meter_value
-SET request = $1
-WHERE operator_id = $2
-    AND identity_key = $3
-    AND subprotocol = $4
-    AND transaction_id = $5
-    AND position = $6
+const setTransactionMeterValues = `-- name: SetTransactionMeterValues :exec
+UPDATE transaction_meter_value AS kept
+SET request = changed.request
+FROM ROWS FROM (
+    json_array_elements_text($3::json),
+    json_array_elements_text($4::json),
+    json_array_elements_text($5::json),
+    json_array_elements($6::json)
+) AS changed (subprotocol, transaction_id, position, request)
+WHERE kept.operator_id = $1
+    AND kept.identity_key = $2
+    AND kept.subprotocol = changed.subprotocol
+    AND kept.transaction_id = changed.transaction_id
+    AND kept.position = changed.position::integer
 `
 
-type SetTransactionMeterValueParams struct {
-	Request       json.RawMessage
-	OperatorID    string
-	IdentityKey   string
-	Subprotocol   string
-	TransactionID string
-	Position      int32
+type SetTransactionMeterValuesParams struct {
+	OperatorID     string
+	IdentityKey    string
+	Subprotocols   json.RawMessage
+	TransactionIds json.RawMessage
+	Positions      json.RawMessage
+	Requests       json.RawMessage
 }
 
-func (q *Queries) SetTransactionMeterValue(ctx context.Context, arg SetTransactionMeterValueParams) error {
-	_, err := q.db.ExecContext(ctx, setTransactionMeterValue,
-		arg.Request,
+// SetTransactionMeterValues takes one JSON list for each column, and changes one
+// row for each index of the lists. So a station with many rows needs few
+// statements. SetTransactionMessages and SetTransactionEvents do the same.
+func (q *Queries) SetTransactionMeterValues(ctx context.Context, arg SetTransactionMeterValuesParams) error {
+	_, err := q.db.ExecContext(ctx, setTransactionMeterValues,
 		arg.OperatorID,
 		arg.IdentityKey,
-		arg.Subprotocol,
-		arg.TransactionID,
-		arg.Position,
+		arg.Subprotocols,
+		arg.TransactionIds,
+		arg.Positions,
+		arg.Requests,
 	)
 	return err
 }

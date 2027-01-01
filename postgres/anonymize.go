@@ -5,9 +5,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"math"
+	"slices"
 	"strings"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
@@ -29,9 +28,12 @@ const (
 	// anonymizeBatch is how many rows anonymize reads at once.
 	anonymizeBatch = 500
 
-	// beforeFirstSeqNo is lower than each seqNo. OCPP 2.0.1 gives the integer
-	// seqNo no lower limit.
-	beforeFirstSeqNo = math.MinInt32 - 1
+	// beforeFirstPosition is lower than the position of each transaction.
+	beforeFirstPosition = 0
+
+	// anySeqNo is the seqNo of no event: no transaction has the position
+	// before the first one.
+	anySeqNo = 0
 
 	// signedData is the ValueFormat of a signed reading (OCPP 1.6 section
 	// 7.42). It can hold the identity of the driver and of the meter.
@@ -200,57 +202,64 @@ func (a anonymizer) transactions(ctx context.Context) error {
 	}
 }
 
-// transactionBatch makes the rows anonymous, and sets next to go on after
-// them.
+// transactionBatch makes the rows and their events anonymous, and sets next to
+// go on after them.
 func (a anonymizer) transactionBatch(
 	ctx context.Context,
 	rows []gen.ListTransactionMessagesRow,
 	next *gen.ListTransactionMessagesParams,
 ) error {
-	for _, row := range rows {
-		err := a.transaction(ctx, row)
+	positions := make([]int64, len(rows))
+	starts := make([]json.RawMessage, len(rows))
+	answers := make([]json.RawMessage, len(rows))
+	stops := make([]json.RawMessage, len(rows))
+
+	for index, row := range rows {
+		row, err := a.transaction(row)
 		if err != nil {
 			return err
 		}
 
-		err = a.transactionEvents(ctx, row.Position)
-		if err != nil {
-			return err
-		}
-
+		positions[index], starts[index] = row.Position, row.StartRequest
+		answers[index], stops[index] = row.StartResponse, row.StopRequest
 		next.AfterSubprotocol = row.Subprotocol
 		next.AfterID = row.TransactionID
 	}
 
-	return nil
+	var changed gen.SetTransactionMessagesParams
+
+	err := encodeLists(map[*json.RawMessage]any{
+		&changed.Positions: positions, &changed.StartRequests: starts,
+		&changed.StartResponses: answers, &changed.StopRequests: stops,
+	})
+	if err != nil {
+		return err
+	}
+
+	err = a.queries.SetTransactionMessages(ctx, changed)
+	if err != nil {
+		return fmt.Errorf("set transactions: %w", err)
+	}
+
+	return a.transactionEvents(ctx, changed.Positions)
 }
 
+// transaction returns row without its personal data.
 func (a anonymizer) transaction(
-	ctx context.Context,
 	row gen.ListTransactionMessagesRow,
-) error {
+) (gen.ListTransactionMessagesRow, error) {
 	for _, message := range []*json.RawMessage{
 		&row.StartRequest, &row.StartResponse, &row.StopRequest,
 	} {
 		changed, err := a.message(*message)
 		if err != nil {
-			return err
+			return row, err
 		}
 
 		*message = changed
 	}
 
-	err := a.queries.SetTransactionMessages(
-		ctx, gen.SetTransactionMessagesParams{
-			StartRequest: row.StartRequest, StartResponse: row.StartResponse,
-			StopRequest: row.StopRequest, Position: row.Position,
-		},
-	)
-	if err != nil {
-		return fmt.Errorf("set transaction: %w", err)
-	}
-
-	return nil
+	return row, nil
 }
 
 func (a anonymizer) transactionValues(ctx context.Context) error {
@@ -264,37 +273,66 @@ func (a anonymizer) transactionValues(ctx context.Context) error {
 		return fmt.Errorf("list transaction meter values: %w", err)
 	}
 
-	for _, row := range rows {
-		request, err := a.message(row.Request)
+	for batch := range slices.Chunk(rows, anonymizeBatch) {
+		err := a.transactionValueBatch(ctx, batch)
 		if err != nil {
 			return err
-		}
-
-		err = a.queries.SetTransactionMeterValue(
-			ctx, gen.SetTransactionMeterValueParams{
-				OperatorID: a.queries.operatorID,
-				Request:    request, IdentityKey: a.station,
-				Subprotocol:   row.Subprotocol,
-				TransactionID: row.TransactionID, Position: row.Position,
-			},
-		)
-		if err != nil {
-			return fmt.Errorf("set transaction meter value: %w", err)
 		}
 	}
 
 	return nil
 }
 
+// transactionValueBatch makes the rows anonymous.
+func (a anonymizer) transactionValueBatch(
+	ctx context.Context,
+	rows []gen.ListSignedTransactionMeterValuesRow,
+) error {
+	subprotocols := make([]string, len(rows))
+	ids := make([]string, len(rows))
+	positions := make([]int32, len(rows))
+	requests := make([]json.RawMessage, len(rows))
+
+	for index, row := range rows {
+		request, err := a.message(row.Request)
+		if err != nil {
+			return err
+		}
+
+		subprotocols[index] = row.Subprotocol
+		ids[index] = row.TransactionID
+		positions[index], requests[index] = row.Position, request
+	}
+
+	var changed gen.SetTransactionMeterValuesParams
+
+	changed.OperatorID, changed.IdentityKey = a.queries.operatorID, a.station
+
+	err := encodeLists(map[*json.RawMessage]any{
+		&changed.Subprotocols: subprotocols, &changed.TransactionIds: ids,
+		&changed.Positions: positions, &changed.Requests: requests,
+	})
+	if err != nil {
+		return err
+	}
+
+	err = a.queries.SetTransactionMeterValues(ctx, changed)
+	if err != nil {
+		return fmt.Errorf("set transaction meter values: %w", err)
+	}
+
+	return nil
+}
+
 // transactionEvents cleans the Updated events of OCPP 2.0.1 and 2.1 of the
-// transaction at position.
+// transactions at positions, a JSON list.
 func (a anonymizer) transactionEvents(
 	ctx context.Context,
-	position int64,
+	positions json.RawMessage,
 ) error {
 	next := gen.ListTransactionEventsParams{
-		TransactionPosition: position, AfterSeqNo: beforeFirstSeqNo,
-		MaxCount: anonymizeBatch,
+		Positions: positions, AfterPosition: beforeFirstPosition,
+		AfterSeqNo: anySeqNo, MaxCount: anonymizeBatch,
 	}
 
 	for {
@@ -321,6 +359,7 @@ func (a anonymizer) transactionEventBatch(
 	rows []gen.TransactionEvent,
 	next *gen.ListTransactionEventsParams,
 ) error {
+	positions := make([]int64, len(rows))
 	seqNos := make([]int32, len(rows))
 	requests := make([]json.RawMessage, len(rows))
 
@@ -330,24 +369,39 @@ func (a anonymizer) transactionEventBatch(
 			return err
 		}
 
+		positions[index] = row.TransactionPosition
 		seqNos[index], requests[index] = row.SeqNo, request
+		next.AfterPosition = row.TransactionPosition
 		next.AfterSeqNo = int64(row.SeqNo)
 	}
 
-	seqNoList, seqNoErr := json.Marshal(seqNos)
-	requestList, requestErr := json.Marshal(requests)
+	var changed gen.SetTransactionEventsParams
 
-	err := errors.Join(seqNoErr, requestErr)
-	if err != nil {
-		return fmt.Errorf("encode transaction events: %w", err)
-	}
-
-	err = a.queries.SetTransactionEvents(ctx, gen.SetTransactionEventsParams{
-		SeqNos: seqNoList, Requests: requestList,
-		TransactionPosition: next.TransactionPosition,
+	err := encodeLists(map[*json.RawMessage]any{
+		&changed.Positions: positions, &changed.SeqNos: seqNos,
+		&changed.Requests: requests,
 	})
 	if err != nil {
+		return err
+	}
+
+	err = a.queries.SetTransactionEvents(ctx, changed)
+	if err != nil {
 		return fmt.Errorf("set transaction events: %w", err)
+	}
+
+	return nil
+}
+
+// encodeLists writes the JSON text of each list to its parameter of a query.
+func encodeLists(lists map[*json.RawMessage]any) error {
+	for parameter, list := range lists {
+		text, err := json.Marshal(list)
+		if err != nil {
+			return fmt.Errorf("encode rows: %w", err)
+		}
+
+		*parameter = text
 	}
 
 	return nil
@@ -484,7 +538,9 @@ func (a anonymizer) cleanField(message map[string]any, name string, field any) {
 	case "chargeBoxSerialNumber", "chargePointSerialNumber", "iccid", "imsi",
 		"meterSerialNumber", "info", "vendorErrorCode",
 		// OCPP 2.0.1 and 2.1
-		"serialNumber", "signedMeterValue", "customData":
+		"serialNumber", "signedMeterValue", "customData",
+		// OCPP 2.1: a free text in costDetails
+		"failureReason":
 		delete(message, name)
 	default:
 		a.clean(field)

@@ -30,11 +30,12 @@ const (
 
 // The tables with the history of a station.
 const (
-	eventTable       = "event"
-	stateTable       = "station_state"
-	statusTable      = "connector_status"
-	valueTable       = "connector_meter_value"
-	transactionTable = "transaction"
+	eventTable            = "event"
+	stateTable            = "station_state"
+	statusTable           = "connector_status"
+	valueTable            = "connector_meter_value"
+	transactionTable      = "transaction"
+	transactionEventTable = "transaction_event"
 )
 
 const (
@@ -469,7 +470,7 @@ func TestStations_DeleteManyTransactions(t *testing.T) {
 
 	check(t, store.Delete(t.Context(), identity))
 	wantNoSecrets(t, database, transactionTable)
-	wantNoSecrets(t, database, "transaction_event")
+	wantNoSecrets(t, database, transactionEventTable)
 
 	read := transactionsRead(t, database) - before
 	if read > manyRows*perRow {
@@ -525,4 +526,64 @@ func TestStations_DeleteFreesTheIdentity(t *testing.T) {
 	_, err = postgres.NewStore16(database, operator.DefaultID).
 		ChargePoint(ctx, identity)
 	wantError(t, err, store16.ErrNotFound)
+}
+
+// Delete sends few statements, however many transactions, events and signed
+// meter values the station has.
+func TestStations_DeleteStatements(t *testing.T) {
+	t.Parallel()
+
+	const (
+		transactions = 1000
+		limit        = 100
+	)
+
+	ctx := t.Context()
+	database, counter := testdb.Traced(t)
+	store := postgres.NewStations(database, operator.DefaultID)
+	check(t, store.Create(ctx, registry.New(identity)))
+
+	for _, query := range []string{
+		`INSERT INTO transaction
+		(identity_key, identity, operator_id, subprotocol, transaction_id,
+		start_request, start_response, stop_request)
+		SELECT lower($1), $1, $2, version, id::text, '{"idTag":"DRIVER-7"}',
+		'{"idTagInfo":{"parentIdTag":"DRIVER-8"}}', 'null'
+		FROM generate_series(1, $3::int) AS id,
+		unnest(ARRAY['ocpp1.6', 'ocpp2.0.1']) AS version`,
+		`INSERT INTO transaction_event (transaction_position, seq_no, request)
+		SELECT position, seq_no, '{"idToken":{"idToken":"DRIVER-7"}}'
+		FROM transaction, generate_series(1, 2) AS seq_no
+		WHERE subprotocol = 'ocpp2.0.1' AND identity = $1
+		AND operator_id = $2 AND $3 > 0`,
+		`INSERT INTO transaction_meter_value
+		(identity_key, operator_id, subprotocol, transaction_id, position,
+		request)
+		SELECT lower($1), $2, 'ocpp1.6', id::text, 0,
+		'{"sampledValue":[{"format":"SignedData","value":"DRIVER-7"}]}'
+		FROM generate_series(1, $3::int) AS id`,
+	} {
+		_, err := database.ExecContext(
+			ctx, query, identity, operator.DefaultID, transactions,
+		)
+		check(t, err)
+	}
+
+	counter.Reset()
+	check(t, store.Delete(ctx, identity))
+
+	if sent := counter.Count(); sent > limit {
+		t.Errorf("Delete sent %d statements, want at most %d", sent, limit)
+	}
+
+	for _, table := range []string{
+		transactionTable, transactionEventTable, "transaction_meter_value",
+	} {
+		if slices.ContainsFunc(rowsOf(t, database, table),
+			func(row string) bool {
+				return strings.Contains(strings.ToLower(row), "driver-")
+			}) {
+			t.Errorf("%s still holds an idTag", table)
+		}
+	}
 }
