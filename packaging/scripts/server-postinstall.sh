@@ -16,7 +16,7 @@ esac
 if [ -d /run/systemd/system ] && command -v postgresql-setup >/dev/null \
   && [ ! -e /var/lib/pgsql/data/PG_VERSION ]; then
   postgresql-setup --initdb || true
-  systemctl enable --quiet --now postgresql.service || true
+  systemctl enable --now postgresql.service || true
 fi
 
 # A service that does not start is not a failed install: ocpp-setup says what

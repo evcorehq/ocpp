@@ -36,7 +36,8 @@ step() { echo "--- $*"; }
 
 fail() {
   echo "FAILED: $*" >&2
-  journalctl --no-pager -n 40 -u ocpp-queue -u ocpp -u ocpp-gateway >&2 || true
+  journalctl --no-pager -n 60 -u "postgresql*" -u ocpp-queue -u ocpp \
+    -u ocpp-gateway >&2 || true
   exit 1
 }
 
