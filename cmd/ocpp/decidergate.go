@@ -44,6 +44,10 @@ type deciderGate struct {
 	// answered is when the Decider answered last. It is nil before the first
 	// answer.
 	answered atomic.Pointer[time.Time]
+	// filled is when a call took the last free place. A call that finds no
+	// place sees it, because filling is locked while a call takes one.
+	filled  atomic.Pointer[time.Time]
+	filling sync.Mutex
 	// stuck is true from the first call that waited in vain until the Decider
 	// answers.
 	stuck atomic.Bool
@@ -137,10 +141,8 @@ func hasAnswered(err error) bool {
 
 // enter takes a place. It returns false when none gets free in time.
 func (g *deciderGate) enter(ctx context.Context) bool {
-	select {
-	case g.places <- struct{}{}:
+	if g.takeFree() {
 		return true
-	default:
 	}
 
 	if g.stuck.Load() {
@@ -150,10 +152,29 @@ func (g *deciderGate) enter(ctx context.Context) bool {
 	return g.wait(ctx)
 }
 
+// takeFree takes a place when one is free, and notes when it was the last one.
+func (g *deciderGate) takeFree() bool {
+	g.filling.Lock()
+	defer g.filling.Unlock()
+
+	select {
+	case g.places <- struct{}{}:
+	default:
+		return false
+	}
+
+	if len(g.places) == cap(g.places) {
+		g.filled.Store(new(time.Now()))
+	}
+
+	return true
+}
+
 // wait takes the next free place. It gives up when ctx ends, or when the
-// Decider answers no call for deciderPatience.
+// Decider answers no call for deciderPatience. The time before this call counts
+// too. Otherwise each new wait could hold a receiver for that long again.
 func (g *deciderGate) wait(ctx context.Context) bool {
-	timer := time.NewTimer(deciderPatience)
+	timer := time.NewTimer(g.rest())
 	defer timer.Stop()
 
 	for {
@@ -195,14 +216,18 @@ func (g *deciderGate) patience() time.Duration {
 // noTime is a wait that is over.
 const noTime time.Duration = 0
 
-// rest returns how long the Decider may still give no answer.
+// rest returns how long the Decider may still give no answer: deciderPatience
+// from its last answer, or from when its places were full.
 func (g *deciderGate) rest() time.Duration {
-	answered := g.answered.Load()
-	if answered == nil {
-		return noTime
+	rest := noTime
+
+	for _, since := range []*time.Time{g.answered.Load(), g.filled.Load()} {
+		if since != nil {
+			rest = max(rest, deciderPatience-time.Since(*since))
+		}
 	}
 
-	return deciderPatience - time.Since(*answered)
+	return rest
 }
 
 // leave gives the place back.
