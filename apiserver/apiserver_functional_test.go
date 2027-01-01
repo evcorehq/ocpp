@@ -148,14 +148,21 @@ func withToken(ctx context.Context, token string) context.Context {
 	)
 }
 
+// listen returns a listener on a free port of this machine.
+func listen(tb testing.TB) net.Listener {
+	tb.Helper()
+
+	source, err := new(net.ListenConfig).Listen(tb.Context(), network, loopback)
+	check(tb, err)
+
+	return source
+}
+
 // start serves the services and returns the address.
 func start(t *testing.T) string {
 	t.Helper()
 
-	source, err := new(net.ListenConfig).Listen(t.Context(), network, loopback)
-	check(t, err)
-
-	return startOn(t, source)
+	return startOn(t, listen(t))
 }
 
 // startOn serves the services on source and returns the address.
@@ -379,11 +386,8 @@ func TestServer_TLS(t *testing.T) {
 
 	certificate := &web.TLS.Certificates[noIndex]
 
-	plain, err := new(net.ListenConfig).Listen(t.Context(), network, loopback)
-	check(t, err)
-
 	address := startOn(t, tls.NewListener(
-		plain, apiserver.TLSConfig(*certificate),
+		listen(t), apiserver.TLSConfig(*certificate),
 	))
 
 	roots := x509.NewCertPool()
@@ -391,7 +395,7 @@ func TestServer_TLS(t *testing.T) {
 
 	conn := dial(t, address, token, credentials.NewClientTLSFromCert(roots, ""))
 
-	_, err = admin.NewAdministrationServiceClient(conn).GetStation(
+	_, err := admin.NewAdministrationServiceClient(conn).GetStation(
 		t.Context(), &admin.GetStationRequest{StationId: stationID},
 	)
 	check(t, err)
@@ -633,8 +637,7 @@ func TestServer_ShutdownCutsStreams(t *testing.T) {
 	)
 	check(t, err)
 
-	source, err := new(net.ListenConfig).Listen(t.Context(), network, loopback)
-	check(t, err)
+	source := listen(t)
 
 	result := make(chan error, oneResult)
 

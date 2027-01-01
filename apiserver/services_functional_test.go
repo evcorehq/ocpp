@@ -5,7 +5,6 @@ package apiserver_test
 import (
 	"context"
 	"errors"
-	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -98,8 +97,7 @@ func startTwo(t *testing.T) string {
 		own, new(admin.UnimplementedOperatorServiceServer),
 	)
 
-	source, err := new(net.ListenConfig).Listen(t.Context(), network, loopback)
-	check(t, err)
+	source := listen(t)
 
 	return serveOn(t, source, own, twoTokens{
 		token: own, otherToken: servicesOf(otherName),

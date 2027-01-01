@@ -6,7 +6,6 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -57,8 +56,7 @@ func startWith(t *testing.T, payloads bool) recorded {
 	spans := tracetest.NewSpanRecorder()
 	reader := sdkmetric.NewManualReader()
 
-	source, err := new(net.ListenConfig).Listen(t.Context(), network, loopback)
-	check(t, err)
+	source := listen(t)
 
 	served, err := apiserver.New(
 		t.Context(), services(), apiserver.OneToken(token, services()),

@@ -9,8 +9,8 @@ import (
 	"github.com/evcorehq/ocppapi/translate"
 )
 
-// errNoAnswer reports a Caller that returned another message than an answer.
-var errNoAnswer = errors.New("not a CALLRESULT and not a CALLERROR")
+// errNotAnswer reports a Caller that returned another message than an answer.
+var errNotAnswer = errors.New("not a CALLRESULT and not a CALLERROR")
 
 // errVersion reports a Caller with a station of an unknown OCPP version.
 var errVersion = errors.New("unknown OCPP version")

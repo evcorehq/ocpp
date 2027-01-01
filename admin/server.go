@@ -419,13 +419,10 @@ func subjectProto(station registry.Station) *pb.CertificateSubject {
 // missing returns an error for a station that does not have what its security
 // profile needs, and so could never connect.
 func missing(station registry.Station) error {
-	needsPassword := station.SecurityProfile == ocppsecurity.ProfileBasic ||
-		station.SecurityProfile == ocppsecurity.ProfileTLSBasic
-
 	switch {
 	case !fitsCertificate(station):
 		return errNoCertificateSubject
-	case needsPassword && !station.HasKey():
+	case station.SecurityProfile.UsesAuthorizationKey() && !station.HasKey():
 		return errNoPassword
 	default:
 		return nil

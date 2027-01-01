@@ -116,8 +116,8 @@ type Core struct {
 //   - only one of the two TLS files is set
 //   - OCPP_LOG_LEVEL is not debug, info, warn or error
 //   - OCPP_TELEMETRY_ENDPOINT is not an http or https URL with a host
-//   - OCPP_TELEMETRY_PAYLOADS or OCPP_ALLOW_SECURITY_PROFILE_0 is not true or
-//     false
+//   - OCPP_TELEMETRY_PAYLOADS or OCPP_ALLOW_SECURITY_PROFILE_0 is not true,
+//     false or empty
 func Load(lookup func(key string) (string, bool)) (Core, error) {
 	get := trimmed(lookup)
 

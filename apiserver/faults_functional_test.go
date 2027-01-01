@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"net"
 	"strings"
 	"testing"
 
@@ -58,8 +57,7 @@ func TestServer_LogsHiddenFaults(t *testing.T) {
 	admin.RegisterAdministrationServiceServer(given, new(faulty))
 	events.RegisterEventsServiceServer(given, new(faulty))
 
-	source, err := new(net.ListenConfig).Listen(t.Context(), network, loopback)
-	check(t, err)
+	source := listen(t)
 
 	address := serveAndLog(
 		t, source, given, apiserver.OneToken(token, given),
@@ -67,7 +65,7 @@ func TestServer_LogsHiddenFaults(t *testing.T) {
 	)
 	conn := dial(t, address, token, insecure.NewCredentials())
 
-	_, err = admin.NewAdministrationServiceClient(conn).GetStation(
+	_, err := admin.NewAdministrationServiceClient(conn).GetStation(
 		t.Context(), new(admin.GetStationRequest),
 	)
 	wantHidden(t, err)
