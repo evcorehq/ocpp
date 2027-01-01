@@ -79,8 +79,8 @@ github.com/evcorehq/ocppsecurity v0.3.0 h1:eEcbmBTQGCST9wA210k3zesKDxrrPGNrLkkpW
 github.com/evcorehq/ocppsecurity v0.3.0/go.mod h1:vDHeRpxtd9GnXCh5Gwg6jg/h3lEjjpABclztB3JcPLg=
 github.com/evcorehq/ocppws v0.3.2 h1:LU7bQwkQHcdgB4ItPZepcMfR95lg4csOpPqiMP8/x2w=
 github.com/evcorehq/ocppws v0.3.2/go.mod h1:bo9Oyq1RUvAlnHwtsfGfb6GR5dDHHzuy4Wk4JZjCW40=
-github.com/evcorehq/testkit v0.1.1 h1:MJyec4znvGusPJPaaMxLbOubH4V7Fd8K0NkVB0knFGY=
-github.com/evcorehq/testkit v0.1.1/go.mod h1:hpDK7rswDD3Pwil02PVTJR2NoGldqXxOjlZoQaWqOXs=
+github.com/evcorehq/testkit v0.2.0 h1:/BXhcW6Baj8PVewGILfD9gt0ofX6RBzzuQ9LGXdTLxs=
+github.com/evcorehq/testkit v0.2.0/go.mod h1:W4dIwcoOR5WqKPsxDdiUzdub1jI7NEhjSbGppFpNiAE=
 github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeORc=
 github.com/felixge/httpsnoop v1.1.0/go.mod h1:Zqxgdd+1Rkcz8euOqdr7lqgCRJztwr5hp9vDSi5UZCE=
 github.com/go-logr/logr v1.2.2/go.mod h1:jdQByPbusPIv2/zmleS9BjJVeZ6kBagPoEUsqbVz/1A=

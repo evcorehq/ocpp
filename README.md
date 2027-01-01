@@ -365,7 +365,7 @@ modules:
 | [github.com/evcorehq/ocppgateway](https://github.com/evcorehq/ocppgateway) | The packages `telemetry` and `traceparent` for OpenTelemetry, which the core and the gateway share ([ADR 0037](docs/adr/0037-opentelemetry.md)). The core imports nothing else of the gateway. The `tool` line of `go.mod` pins the gateway program that the release packages hold ([ADR 0035](docs/adr/0035-linux-packages.md)). |
 | [github.com/evcorehq/ocppws](https://github.com/evcorehq/ocppws) | The WebSocket, used only under `examples`. |
 | [github.com/coder/websocket](https://github.com/coder/websocket) | The simulated station in the tests of the examples and in `scripts/station`. |
-| [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 19 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |
+| [github.com/evcorehq/testkit](https://github.com/evcorehq/testkit) | Tests only: `testdb` gives each integration test its own PostgreSQL 16 database, in a container started with [testcontainers-go](https://github.com/testcontainers/testcontainers-go) ([ADR 0029](docs/adr/0029-testcontainers-for-integration-tests.md)). |
 
 ## Migrations
 
@@ -404,7 +404,7 @@ it:
 what a change owes, and how to run each level. Unit tests are `*_test.go`,
 functional tests `*_functional_test.go`, integration tests
 `*_integration_test.go`; each file's build constraint matches its name.
-Integration tests run on PostgreSQL 19 in a container, so they need
+Integration tests run on PostgreSQL 16 in a container, so they need
 Docker; without it, a plain `go test ./...` skips them.
 
 ```sh

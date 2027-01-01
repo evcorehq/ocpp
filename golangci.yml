@@ -125,7 +125,7 @@ linters:
             # out of the core: package telemetry of the gateway sets it up.
             - go.opentelemetry.io/otel
             - go.opentelemetry.io/proto/otlp
-            # testdb for the integration tests: PostgreSQL 19 in
+            # testdb for the integration tests: PostgreSQL 16 in
             # Testcontainers (ADR 0029, docs/testing.md section 5).
             - github.com/evcorehq/testkit
             # The queue port and its drivers (ADR 0043).
