@@ -8,15 +8,18 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### ⚠ BREAKING CHANGES
+
+- A new install of the package `ocpp` no longer creates the
+  database or starts the services. Install `ocpp-server` too, or run
+  `sudo ocpp-setup`. An upgrade changes nothing.
+
 ### Features
 
 - PostgreSQL 16 or later works, not only 19. So the PostgreSQL of Debian 13,
   Ubuntu 24.04 and Enterprise Linux 9 is enough for the packages.
 - The Linux package `ocpp-server` installs the engine with PostgreSQL and Valkey
   on one host, creates the database and starts the services (ADR 0046).
-- **Breaking:** a new install of the package `ocpp` no longer creates the
-  database or starts the services. Install `ocpp-server` too, or run
-  `sudo ocpp-setup`. An upgrade changes nothing.
 
 ### Build System
 

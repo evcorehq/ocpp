@@ -144,6 +144,8 @@ systemctl is-active --quiet ocpp-gateway.service && fail "the gateway runs"
 equal "the token after a removal" "$(token)" "${before}"
 
 step "install again: the station is still there"
+# On Red Hat, the install also starts a PostgreSQL that the administrator left off.
+[[ "${package}" == *.deb ]] || systemctl disable --quiet --now postgresql.service
 install_package "${package}" "${server_package}"
 services_run
 equal "the station after a new install" \

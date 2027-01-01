@@ -12,10 +12,11 @@ case "${1:-}:${2:-}" in
 esac
 
 # Debian creates the PostgreSQL cluster and starts it. Red Hat leaves both to
-# the administrator. A cluster that exists stays as it is.
-if [ -d /run/systemd/system ] && command -v postgresql-setup >/dev/null \
-  && [ ! -e /var/lib/pgsql/data/PG_VERSION ]; then
-  postgresql-setup --initdb || true
+# the administrator. A cluster that exists keeps its data.
+if [ -d /run/systemd/system ] && command -v postgresql-setup >/dev/null; then
+  if [ ! -e /var/lib/pgsql/data/PG_VERSION ]; then
+    postgresql-setup --initdb || true
+  fi
   # rpm creates the folder of the socket only at the end of the whole install,
   # and PostgreSQL does not start without it.
   systemd-tmpfiles --create postgresql.conf || true
