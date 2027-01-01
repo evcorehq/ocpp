@@ -4,6 +4,7 @@ package command_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -594,6 +595,8 @@ func TestServer_longStatus(t *testing.T) {
 	const (
 		limit   = 8 << 10
 		tooLong = 6 << 10
+		// halfLimit is the size of errorDetails that can still go out.
+		halfLimit = 4 << 10
 	)
 
 	long := strings.Repeat("é", tooLong)
@@ -610,6 +613,11 @@ func TestServer_longStatus(t *testing.T) {
 			says(`[4,"1","NotSupported","no",{"a":"` + long + `"}]`),
 			codes.Aborted,
 		},
+		"CALLERROR with long texts": {
+			says(`[4,"1","NotSupported","` + long + `",{"a":"` +
+				strings.Repeat("x", halfLimit) + `"}]`),
+			codes.Aborted,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -620,8 +628,10 @@ func TestServer_longStatus(t *testing.T) {
 			wantCode(t, err, test.want)
 
 			got := status.Convert(err)
-			if size := proto.Size(got.Proto()); size > limit ||
-				!utf8.ValidString(got.Message()) {
+
+			// gRPC sends the details in base64, in a header field.
+			size := base64.StdEncoding.EncodedLen(proto.Size(got.Proto()))
+			if size > limit || !utf8.ValidString(got.Message()) {
 				t.Errorf("a status of %d bytes: %s", size, got.Message())
 			}
 		})

@@ -223,12 +223,10 @@ func TestOperatorServer_SetDecider(t *testing.T) {
 func TestOperatorServer_SetDecider_missing(t *testing.T) {
 	t.Parallel()
 
-	const address = "csms.example.com:9090"
-
 	ctx := t.Context()
 	server, _ := newOperators()
 	operatorID := createOperator(t, server, &pb.CreateOperatorRequest{
-		Name: operatorName, DeciderAddress: address,
+		Name: operatorName, DeciderAddress: csmsAddress,
 	}).GetOperator().GetOperatorId()
 
 	request := new(pb.SetOperatorDeciderRequest)
@@ -240,8 +238,8 @@ func TestOperatorServer_SetDecider_missing(t *testing.T) {
 	got, err := server.GetOperator(
 		ctx, &pb.GetOperatorRequest{OperatorId: operatorID},
 	)
-	if err != nil || got.GetOperator().GetDeciderAddress() != address {
-		t.Errorf("GetOperator = %v, %v; want %s", got, err, address)
+	if err != nil || got.GetOperator().GetDeciderAddress() != csmsAddress {
+		t.Errorf("GetOperator = %v, %v; want %s", got, err, csmsAddress)
 	}
 }
 

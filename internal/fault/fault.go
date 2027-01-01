@@ -37,9 +37,10 @@ func Ended(err error) error {
 	return New(err, codes.DeadlineExceeded, "no answer in time")
 }
 
-// Is reports whether err hides its text from the caller.
+// Is reports whether err hides its text from the caller. An error that wraps
+// one of [New] does not: gRPC then sends the text of the wrapper.
 func Is(err error) bool {
-	_, hidden := err.(fault) //nolint:errorlint // gRPC does not unwrap either
+	_, hidden := err.(fault) //nolint:errorlint // see the comment
 
 	return hidden
 }

@@ -267,8 +267,8 @@ func (s *Server) accept(ctx context.Context, conn Conn) error {
 		return s.publish(ctx, conn, closeBody(closeNormal, reasonReplaced))
 	}
 
-	// Open comes first, and again for a repeated Connect, so a failed
-	// Open is retried when the queue delivers the Connect again.
+	// Open comes before the ConnectResult, and again for a repeated Connect, so
+	// a failed Open is retried when the queue delivers the Connect again.
 	err = s.open(ctx, conn)
 	if err != nil {
 		return err
@@ -442,7 +442,7 @@ const (
 	stationRemoved
 )
 
-// takeOver makes conn the open connection of its station when [leave]
+// takeOver makes conn the open connection of its station when [makeRoom]
 // lets it, connect telling whether conn comes from a Connect. It calls
 // prepare, if not nil, before it stores conn, and reports which case
 // applied.
@@ -452,7 +452,7 @@ func (s *Server) takeOver(
 	connect bool,
 	prepare func(context.Context, Conn) error,
 ) (int, error) {
-	taken, err := s.leave(ctx, conn, connect)
+	taken, err := s.makeRoom(ctx, conn, connect)
 	if err != nil || taken != tookOver {
 		return taken, err
 	}
@@ -472,14 +472,14 @@ func (s *Server) takeOver(
 	return tookOver, nil
 }
 
-// leave reports whether conn may become the open connection of its
+// makeRoom reports whether conn may become the open connection of its
 // station, and closes the open one when conn replaces it.
 //
 // The newest connection is the one whose Connect came last in queue
 // order (docs/adr/0030 section 4, docs/adr/0013). So a Connect always
 // takes over, while a Frame takes over only when the server has no record of
 // the station at all.
-func (s *Server) leave(
+func (s *Server) makeRoom(
 	ctx context.Context,
 	conn Conn,
 	connect bool,
@@ -490,7 +490,7 @@ func (s *Server) leave(
 	case errors.Is(err, ErrOffline) && connect:
 		return tookOver, nil
 	case errors.Is(err, ErrOffline):
-		return s.leaveNone(ctx, conn)
+		return s.makeRoomUnrecorded(ctx, conn)
 	case err != nil:
 		return superseded, fmt.Errorf(wrapLink, err)
 	case sameConnection(last.Conn, conn) && last.Open:
@@ -502,10 +502,13 @@ func (s *Server) leave(
 	}
 }
 
-// leaveNone is leave for a Frame of a station without any record. The Frame can
-// come from a station that was removed, also when the CSMS created it again
-// since: then it must not take over.
-func (s *Server) leaveNone(ctx context.Context, conn Conn) (int, error) {
+// makeRoomUnrecorded is makeRoom for a Frame of a station without any record.
+// The Frame can come from a station that was removed, also when the CSMS
+// created it again since: then it must not take over.
+func (s *Server) makeRoomUnrecorded(
+	ctx context.Context,
+	conn Conn,
+) (int, error) {
 	connected, err := s.hasConnected(ctx, conn.StationID)
 	if err != nil {
 		return superseded, err

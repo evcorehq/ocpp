@@ -5,7 +5,6 @@ package apiserver_test
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -74,8 +73,7 @@ func startSpec(tb testing.TB) string {
 	data.RegisterDataServiceServer(all, new(states))
 	events.RegisterEventsServiceServer(all, new(firmwareStream))
 
-	source, err := new(net.ListenConfig).Listen(tb.Context(), network, loopback)
-	check(tb, err)
+	source := listen(tb)
 
 	return serveOn(tb, source, all, apiserver.OneToken(token, all))
 }

@@ -236,6 +236,6 @@ func answer201(frame []byte) (json.RawMessage, *pb.CallError, error) {
 			ErrorDetails:     string(parsed.ErrorDetails()),
 		}, nil
 	default:
-		return nil, nil, errNoAnswer
+		return nil, nil, errNotAnswer
 	}
 }

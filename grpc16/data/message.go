@@ -100,10 +100,12 @@ func newTransaction(found transaction.Transaction) *pb.Transaction {
 // newStopTransaction returns the proto form of a StopTransaction.req.
 func newStopTransaction(request stoptransaction.Req) *pb.StopTransaction {
 	return &pb.StopTransaction{
-		IdTag:           pbconv.OptionalIdTag(request.IdTag()),
-		MeterStop:       request.MeterStop().Value(),
-		Timestamp:       pbconv.Timestamp(request.Timestamp()),
-		Reason:          pbconv.Reason(request.Reason()),
+		IdTag:     pbconv.OptionalIdTag(request.IdTag()),
+		MeterStop: request.MeterStop().Value(),
+		Timestamp: pbconv.Timestamp(request.Timestamp()),
+		Reason: pbconv.OptionalProtoValue[apitypes.Reason](
+			request.Reason(),
+		),
 		TransactionData: pbconv.MeterValues(request.TransactionData()),
 	}
 }

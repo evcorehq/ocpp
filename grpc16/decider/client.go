@@ -17,6 +17,7 @@ import (
 	"github.com/evcorehq/ocpp16messages/stoptransaction"
 	types "github.com/evcorehq/ocpp16types"
 	pb "github.com/evcorehq/ocppapi/ocpp16/decider"
+	pbtypes "github.com/evcorehq/ocppapi/ocpp16/types"
 	"google.golang.org/grpc"
 )
 
@@ -50,9 +51,9 @@ type Client struct {
 }
 
 // NewClient returns a Client that calls the DeciderService over conn, for
-// example a [grpc.ClientConn]. clock gives currentTime of
-// BootNotification.conf (OCPP 1.6, section 6.4); pass [time.Now] outside
-// tests.
+// example a [grpc.ClientConn]. clock gives currentTime of the
+// answer to BootNotification. The engine sets that field again from its own
+// clock, so the Charge Point never gets this one. Pass [time.Now].
 func NewClient(conn grpc.ClientConnInterface, clock func() time.Time) *Client {
 	return &Client{service: pb.NewDeciderServiceClient(conn), clock: clock}
 }
@@ -175,12 +176,14 @@ func (c *Client) StopTransaction(
 	}
 
 	answer, err := c.service.StopTransaction(ctx, &pb.StopTransactionRequest{
-		StationId:       string(chargePoint),
-		IdTag:           pbconv.IdTag(*tag),
-		MeterStop:       request.MeterStop().Value(),
-		Timestamp:       pbconv.Timestamp(request.Timestamp()),
-		TransactionId:   request.TransactionId().Value(),
-		Reason:          pbconv.Reason(request.Reason()),
+		StationId:     string(chargePoint),
+		IdTag:         pbconv.IdTag(*tag),
+		MeterStop:     request.MeterStop().Value(),
+		Timestamp:     pbconv.Timestamp(request.Timestamp()),
+		TransactionId: request.TransactionId().Value(),
+		Reason: pbconv.OptionalProtoValue[pbtypes.Reason](
+			request.Reason(),
+		),
 		TransactionData: pbconv.MeterValues(request.TransactionData()),
 	})
 	if err != nil {

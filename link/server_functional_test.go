@@ -15,6 +15,7 @@ import (
 	"math/big"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/evcorehq/ocpp/operator"
@@ -555,11 +556,22 @@ func TestHandle_ConnectChecksCredentials(t *testing.T) {
 			fix.add(t, added)
 			fix.handle(t, test.connect)
 
-			result := fix.next(t, gatewayA).GetConnectResult()
-			if result.GetRefused().GetHttpStatus() != test.status {
-				t.Errorf("got %v, want status %d", result, test.status)
-			}
+			wantResult(t, fix.next(t, gatewayA), test.status)
 		})
+	}
+}
+
+// wantResult checks that the station may connect, or that it is refused with
+// the HTTP status.
+func wantResult(t *testing.T, got *gateway.CoreMessage, status uint32) {
+	t.Helper()
+
+	result := got.GetConnectResult()
+	accepted := result.GetAccepted() != nil
+
+	if result.GetRefused().GetHttpStatus() != status ||
+		accepted != (status == noStatus) {
+		t.Errorf("got %v, want status %d", got, status)
 	}
 }
 
@@ -623,10 +635,7 @@ func TestHandle_ConnectChecksCertificate(t *testing.T) {
 			msg.GetConnect().ClientCertificates = test.chain
 			fix.handle(t, msg)
 
-			result := fix.next(t, gatewayA).GetConnectResult()
-			if result.GetRefused().GetHttpStatus() != test.status {
-				t.Errorf("got %v, want status %d", result, test.status)
-			}
+			wantResult(t, fix.next(t, gatewayA), test.status)
 		})
 	}
 }
@@ -1529,11 +1538,14 @@ func TestRun(t *testing.T) {
 // keep the receivers busy.
 func TestRun_pauses(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, checkPauses)
+}
 
-	const (
-		atLeast = 2
-		atMost  = 10
-	)
+func checkPauses(t *testing.T) {
+	t.Helper()
+
+	// Run tries at once, and after 50, 150 and 350 ms.
+	const want = 4
 
 	fix := newFixture(t)
 	fix.engine.err = errBroken
@@ -1544,8 +1556,8 @@ func TestRun_pauses(t *testing.T) {
 
 	_ = fix.hub.Run(ctx, nil)
 
-	if got := len(fix.methods()); got < atLeast || got > atMost {
-		t.Errorf("handled %d times, want %d to %d", got, atLeast, atMost)
+	if got := len(fix.methods()); got != want {
+		t.Errorf("handled %d times, want %d", got, want)
 	}
 
 	// The message is back on the queue.

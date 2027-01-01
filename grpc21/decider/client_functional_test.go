@@ -28,6 +28,7 @@ import (
 	"github.com/evcorehq/ocpp21messages/vatnumbervalidation"
 	pb "github.com/evcorehq/ocppapi/ocpp21/decider"
 	"github.com/evcorehq/ocppapi/ocpp21/messages"
+	"github.com/evcorehq/ocppapi/ocpp21/types"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/proto"
 )
@@ -442,6 +443,45 @@ func TestClient_noAnswer(t *testing.T) {
 			if !errors.Is(err, want) {
 				t.Errorf("%s: got %v, want %v", action, err, want)
 			}
+		}
+	}
+}
+
+// wrongCSMS answers Authorize with a response that breaks the spec.
+type wrongCSMS struct {
+	csms
+
+	answer *messages.AuthorizeResponse
+}
+
+func (w wrongCSMS) Authorize(
+	context.Context, *pb.AuthorizeRequest, ...grpc.CallOption,
+) (*pb.AuthorizeResponse, error) {
+	return &pb.AuthorizeResponse{Response: w.answer}, nil
+}
+
+// A response without a required field, or with an unknown value, is no answer.
+func TestClient_invalidResponse(t *testing.T) {
+	t.Parallel()
+
+	const unknown = 99
+
+	unknownStatus := new(messages.AuthorizeResponse)
+	unknownStatus.IdTokenInfo = new(types.IdTokenInfoType)
+	unknownStatus.IdTokenInfo.Status = unknown
+
+	ask := calls()[actionAuthorize]
+	request := testutil.Payload(t, root, actionAuthorize+ofRequest).Full
+
+	for name, answer := range map[string]*messages.AuthorizeResponse{
+		"no idTokenInfo": new(messages.AuthorizeResponse),
+		"unknown status": unknownStatus,
+	} {
+		_, err := ask(t, decider.NewClient(wrongCSMS{
+			csms: csms{t: t, err: nil, silent: false}, answer: answer,
+		}), request)
+		if !errors.Is(err, decider.ErrInvalidAnswer) {
+			t.Errorf("%s: got %v, want ErrInvalidAnswer", name, err)
 		}
 	}
 }
