@@ -24,8 +24,8 @@ with the section names of Conventional Changelog. The project follows
   1.6 does not change (ADR 0047).
   ([#119](https://github.com/evcorehq/ocpp/pull/119))
 - `session.Runner.Frame` no longer starts a session. Without one of its
-  connection, it changes nothing and returns `ocppcore.ErrNoSession`. So call
-  `Open` before the first `Frame`.
+  connection, a valid message changes nothing, and `Frame` returns
+  `ocppcore.ErrNoSession`. So call `Open` before the first `Frame`.
   ([#151](https://github.com/evcorehq/ocpp/pull/151))
 - `link.Engine` has the new method `AllowsProfile`.
   ([#119](https://github.com/evcorehq/ocpp/pull/119))
