@@ -315,12 +315,20 @@ func (r *Runner) receive(
 		return fmt.Errorf(wrapSession, err)
 	}
 
-	// The callers come before the save: after it, a message that is delivered
-	// again finds no CALL, and its caller would get nothing. A second reply
+	// The caller and the refusal come before the save: after it, a message that
+	// is delivered again finds no CALL. Then the caller would get nothing, and
+	// the station no CALLRESULTERROR (OCPP 2.1 Part 2, FR.06). A second reply
 	// finds nobody.
-	err = r.tellCallers(ctx, message, step)
+	err = r.reply(ctx, step.Answered.Caller, reply{
+		Fault: "", Kind: "", Frame: message.Frame,
+	})
 	if err != nil {
 		return err
+	}
+
+	err = r.write(ctx, conn, step.Refusal)
+	if err != nil {
+		return handled(step.Fault, err)
 	}
 
 	if errors.Is(step.Fault, engine.ErrWrongSerialNumber) {
@@ -334,32 +342,28 @@ func (r *Runner) receive(
 		dropped = append(dropped, call.Call.MessageId)
 	}
 
-	err = errors.Join(
-		r.saveWithout(ctx, conn, step.Session, dropped, step.Taken...),
-		r.write(ctx, conn, step.Refusal),
-	)
+	err = r.saveWithout(ctx, conn, step.Session, dropped, step.Taken...)
+	if _, unsaved := errors.AsType[notSavedError](err); !unsaved {
+		err = errors.Join(err, r.tellDropped(ctx, step.Dropped))
+	}
 
 	return handled(step.Fault, err)
 }
 
-// tellCallers gives message to the caller whose CALL it answers, and the fault
-// to the callers whose CALLs may no longer go out.
-func (r *Runner) tellCallers(
+// tellDropped gives the fault to the callers whose CALLs may no longer go out.
+// Call it only after the session without the CALLs is saved: before that,
+// another core can still send them.
+func (r *Runner) tellDropped(
 	ctx context.Context,
-	message engine.Message,
-	step engine.Step,
+	dropped []engine.DroppedCall,
 ) error {
-	err := r.reply(ctx, step.Answered.Caller, reply{
-		Fault: "", Kind: "", Frame: message.Frame,
-	})
+	errs := make([]error, noErrors, len(dropped))
 
-	for _, dropped := range step.Dropped {
-		err = errors.Join(err, r.reply(
-			ctx, dropped.Call.Caller, failed(dropped.Err),
-		))
+	for _, each := range dropped {
+		errs = append(errs, r.reply(ctx, each.Call.Caller, failed(each.Err)))
 	}
 
-	return err
+	return errors.Join(errs...)
 }
 
 // handled returns the error of a frame with the given fault, whose session was
@@ -446,14 +450,13 @@ func (r *Runner) session(
 }
 
 // end ends the session of a connection that closed. A CALL in its outbox never
-// went out, so the change of a password that it carries ends too.
+// went out, so the change of a password that it carries ends too. The callers
+// hear that only after the save: before it, another core can still send one of
+// the CALLs.
 func (r *Runner) end(ctx context.Context, current ocppcore.Session) error {
-	err := r.failCalls(ctx, current)
-	if err != nil {
-		return err
-	}
+	var err error
 
-	unsent := unsentCalls(current)
+	ended, unsent := current, unsentCalls(current)
 	for _, messageID := range unsent {
 		current, err = current.Cancel(messageID)
 		if err != nil {
@@ -470,9 +473,15 @@ func (r *Runner) end(ctx context.Context, current ocppcore.Session) error {
 		}
 	}
 
+	discardErr := r.discard(ctx, current.Identity, unsent)
+
+	err = r.failCalls(ctx, ended)
+	if err != nil {
+		return errors.Join(err, discardErr)
+	}
+
 	return errors.Join(
-		r.discard(ctx, current.Identity, unsent),
-		r.forget(ctx, current.Identity, current.ConnectionId),
+		discardErr, r.forget(ctx, current.Identity, current.ConnectionId),
 	)
 }
 
@@ -568,6 +577,13 @@ type notSavedError struct{ error }
 
 func (n notSavedError) Unwrap() error { return n.error }
 
+// answersKeptError is the error of saveAndFlush when the session was saved and
+// its frames went out, but the outbox still has the answers among them. The
+// next saveAndFlush sends those again.
+type answersKeptError struct{ error }
+
+func (a answersKeptError) Unwrap() error { return a.error }
+
 // saveWithout is saveAndFlush for a session that lost the unsent CALLs. Once it
 // is saved, they can no longer go out, and their changes end.
 func (r *Runner) saveWithout(
@@ -596,6 +612,9 @@ func (r *Runner) saveWithout(
 	}
 
 	_, err = r.save(ctx, current.Written(written))
+	if err != nil && sendErr == nil && discardErr == nil {
+		return answersKeptError{err}
+	}
 
 	return errors.Join(sendErr, discardErr, err)
 }

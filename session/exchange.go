@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/evcorehq/ocppcore"
 	"github.com/evcorehq/ocppcore/engine"
 	"github.com/evcorehq/ocppcore/registry"
 )
@@ -35,7 +36,7 @@ type Exchange interface {
 // before it has timed out.
 type work struct {
 	// ConnectionID is the connection of the station when the caller asked for
-	// Frame. It is empty when the station had none.
+	// Frame. Frame goes out only on this one.
 	ConnectionID string `json:"connectionId,omitempty"`
 	// Until is when the caller of Frame gives up. Later, nobody waits for it.
 	Until time.Time `json:"until"`
@@ -47,6 +48,17 @@ type work struct {
 	Cancel string `json:"cancel,omitempty"`
 	// Frame is the CALL to send, when Cancel is empty.
 	Frame []byte `json:"frame,omitempty"`
+}
+
+// isFor reports whether the Frame of w may go out in current.
+//
+// On another connection than the one that the caller saw, nobody knows whether
+// a core has sent the CALL before: the keys of taken messages end with their
+// connection. So the CALL does not go out there. A change of a password that it
+// carries stays open, because the station can have it.
+func (w work) isFor(current ocppcore.Session) bool {
+	return w.Subprotocol == current.Subprotocol &&
+		w.ConnectionID == current.ConnectionId
 }
 
 // reply is what the caller of [Runner.Call] gets: the CALLRESULT or CALLERROR,
