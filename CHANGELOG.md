@@ -35,6 +35,8 @@ with the section names of Conventional Changelog. The project follows
 
 ### Build System
 
+- A release starts the update of the apt and dnf repository and of the Homebrew
+  tap, which looked for a new version only once a day.
 - The integration tests run on PostgreSQL 16, the oldest version that EVCore
   supports. `testkit` v0.2.0 starts it.
 
