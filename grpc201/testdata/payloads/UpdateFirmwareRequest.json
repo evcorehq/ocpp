@@ -4,10 +4,10 @@
   "retryInterval": 1,
   "requestId": 1,
   "firmware": {
-   "location": "A1",
+   "location": "https://example.com/f",
    "retrieveDateTime": "2026-12-20T10:00:00Z",
    "installDateTime": "2026-12-20T10:00:00Z",
-   "signingCertificate": "A1",
+   "signingCertificate": "-----BEGIN CERTIFICATE-----\nMAA=\n-----END CERTIFICATE-----\n",
    "signature": "A1",
    "customData": {
     "vendorId": "org.example",
@@ -22,7 +22,7 @@
  "minimal": {
   "requestId": 1,
   "firmware": {
-   "location": "A1",
+   "location": "https://example.com/f",
    "retrieveDateTime": "2026-12-20T10:00:00Z"
   }
  }

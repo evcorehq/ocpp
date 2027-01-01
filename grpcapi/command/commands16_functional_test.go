@@ -33,8 +33,13 @@ const (
 	// download is where a firmware comes from, in the form of the API.
 	download = `"location":"ftp://x","retrieveDateTime":` + moment
 	signed   = `{` + download +
-		`,"signingCertificate":"PEM","signature":"S"}`
+		`,"signingCertificate":` + pemText + `,"signature":"S"}`
 )
+
+// pemText is a JSON string with a certificate in PEM format. Its content is an
+// empty ASN.1 sequence, because the engine does not read it.
+const pemText = `"-----BEGIN CERTIFICATE-----\nMAA=\n` +
+	`-----END CERTIFICATE-----\n"`
 
 // commands16 has each operation of OCPP 1.6 (chapter 5) and of the Security
 // Whitepaper that the Central System starts.
@@ -188,9 +193,9 @@ func chapter5() []command16 {
 
 func securityWhitepaper() []command16 {
 	const (
-		certificate = `{"certificateChain":"PEM"}`
+		certificate = `{"certificateChain":` + pemText + `}`
 		install     = `{"certificateType":"ManufacturerRootCertificate",` +
-			`"certificate":"PEM"}`
+			`"certificate":` + pemText + `}`
 		getLog = `{"log":{"remoteLocation":"ftp://x"},` +
 			`"logType":"SecurityLog","requestId":4}`
 	)
