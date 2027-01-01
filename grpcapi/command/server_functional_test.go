@@ -384,19 +384,54 @@ func says(text string) func([]byte) ([]byte, error) {
 func TestServer_refusalWithFault(t *testing.T) {
 	t.Parallel()
 
+	for refusal, want := range map[error]codes.Code{
+		command.ErrInvalidCall:      codes.InvalidArgument,
+		command.ErrNotAccepted:      codes.FailedPrecondition,
+		command.ErrAlreadyAccepted:  codes.FailedPrecondition,
+		command.ErrTooManyPasswords: codes.FailedPrecondition,
+		command.ErrNotConnected:     codes.Unavailable,
+		command.ErrNotSent:          codes.Unavailable,
+		command.ErrNoAnswer:         codes.DeadlineExceeded,
+	} {
+		t.Run(refusal.Error(), func(t *testing.T) {
+			t.Parallel()
+
+			_, _, err := run(t, station{
+				version: translate.OCPP16,
+				answer:  fails(errors.Join(refusal, errBroken)),
+			}, reset, resetNow)
+			wantCode(t, err, want)
+
+			wantText(t, err, refusal)
+
+			if !errors.Is(err, errBroken) {
+				t.Errorf("the log gets %v, without the fault", err)
+			}
+		})
+	}
+}
+
+// The caller of an invalid CALL still learns what is wrong with it.
+func TestServer_invalidCallWithFault(t *testing.T) {
+	t.Parallel()
+
+	refusal := fmt.Errorf("%w: a lower profile", command.ErrInvalidCall)
+
 	_, _, err := run(t, station{
 		version: translate.OCPP16,
-		answer:  fails(errors.Join(command.ErrTooManyPasswords, errBroken)),
-	}, reset, `{"type":"Soft"}`)
-	wantCode(t, err, codes.FailedPrecondition)
+		answer:  fails(errors.Join(refusal, errBroken)),
+	}, reset, resetNow)
+	wantCode(t, err, codes.InvalidArgument)
 
-	got := status.Convert(err).Message()
-	if got != command.ErrTooManyPasswords.Error() {
-		t.Errorf("the caller gets %q", got)
-	}
+	wantText(t, err, refusal)
+}
 
-	if !errors.Is(err, errBroken) {
-		t.Errorf("the log gets %v, without the fault", err)
+// wantText checks that the caller gets only the text of refusal.
+func wantText(t *testing.T, err, refusal error) {
+	t.Helper()
+
+	if got := status.Convert(err).Message(); got != refusal.Error() {
+		t.Errorf("the caller gets %q, want %q", got, refusal)
 	}
 }
 

@@ -264,27 +264,54 @@ func aborted(callError *pb.CallError) error {
 	return withDetail.Err()
 }
 
+// refusals returns the errors of a [Caller] that the CSMS can act on, with
+// their status codes.
+func refusals() map[error]codes.Code {
+	return map[error]codes.Code{
+		ErrInvalidCall:      codes.InvalidArgument,
+		ErrNotAccepted:      codes.FailedPrecondition,
+		ErrAlreadyAccepted:  codes.FailedPrecondition,
+		ErrTooManyPasswords: codes.FailedPrecondition,
+		ErrNotConnected:     codes.Unavailable,
+		ErrNotSent:          codes.Unavailable,
+		ErrNoAnswer:         codes.DeadlineExceeded,
+	}
+}
+
+// callRefused returns the status of err, which wraps refusal.
+//
+// The core can also fail while it refuses a CALL. The text of err then has the
+// one of that fault on a line of its own, and can name the address and the user
+// of the database. The caller gets the text of refusal. For an ErrInvalidCall
+// it gets the first line of err, which says what the spec does not allow.
+func callRefused(err, refusal error, code codes.Code) error {
+	text := refusal.Error()
+	reason, _, failed := strings.Cut(err.Error(), "\n")
+
+	if errors.Is(refusal, ErrInvalidCall) {
+		text = cut(reason)
+	}
+
+	if !failed {
+		return status.Error(code, text)
+	}
+
+	return fault.New(err, code, text)
+}
+
 // callFailed returns the status of a Caller that failed.
 func callFailed(err error) error {
-	switch {
-	case errors.Is(err, ErrInvalidCall):
-		return refusal(codes.InvalidArgument, err)
-	case errors.Is(err, ErrNotAccepted), errors.Is(err, ErrAlreadyAccepted):
-		return refusal(codes.FailedPrecondition, err)
-	case errors.Is(err, ErrTooManyPasswords):
-		// The registry can have failed too, and err then has its fault.
-		return fault.New(
-			err, codes.FailedPrecondition, ErrTooManyPasswords.Error(),
-		)
-	case errors.Is(err, ErrNotConnected), errors.Is(err, ErrNotSent):
-		return refusal(codes.Unavailable, err)
-	case errors.Is(err, ErrNoAnswer):
-		return refusal(codes.DeadlineExceeded, err)
-	case errors.Is(err, context.DeadlineExceeded),
-		errors.Is(err, context.Canceled):
-		return fault.Ended(err) //nolint:wrapcheck // it is a status
-	default:
-		return fault.New(fmt.Errorf("call: %w", err), codes.Internal,
-			"the core failed")
+	for refusal, code := range refusals() {
+		if errors.Is(err, refusal) {
+			return callRefused(err, refusal, code)
+		}
 	}
+
+	if errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, context.Canceled) {
+		return fault.Ended(err) //nolint:wrapcheck // it is a status
+	}
+
+	return fault.New(fmt.Errorf("call: %w", err), codes.Internal,
+		"the core failed")
 }
