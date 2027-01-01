@@ -264,17 +264,23 @@ func aborted(callError *pb.CallError) error {
 	return withDetail.Err()
 }
 
-// refusals returns the errors of a [Caller] that the CSMS can act on, with
-// their status codes.
-func refusals() map[error]codes.Code {
-	return map[error]codes.Code{
-		ErrInvalidCall:      codes.InvalidArgument,
-		ErrNotAccepted:      codes.FailedPrecondition,
-		ErrAlreadyAccepted:  codes.FailedPrecondition,
-		ErrTooManyPasswords: codes.FailedPrecondition,
-		ErrNotConnected:     codes.Unavailable,
-		ErrNotSent:          codes.Unavailable,
-		ErrNoAnswer:         codes.DeadlineExceeded,
+// answer is the status code of an error that the CSMS can act on.
+type answer struct {
+	refusal error
+	code    codes.Code
+}
+
+// answers returns the status codes of the errors of a [Caller]. For an error
+// that wraps several of them, the first one counts.
+func answers() []answer {
+	return []answer{
+		{ErrInvalidCall, codes.InvalidArgument},
+		{ErrNotAccepted, codes.FailedPrecondition},
+		{ErrAlreadyAccepted, codes.FailedPrecondition},
+		{ErrTooManyPasswords, codes.FailedPrecondition},
+		{ErrNotConnected, codes.Unavailable},
+		{ErrNotSent, codes.Unavailable},
+		{ErrNoAnswer, codes.DeadlineExceeded},
 	}
 }
 
@@ -301,9 +307,9 @@ func callRefused(err, refusal error, code codes.Code) error {
 
 // callFailed returns the status of a Caller that failed.
 func callFailed(err error) error {
-	for refusal, code := range refusals() {
-		if errors.Is(err, refusal) {
-			return callRefused(err, refusal, code)
+	for _, each := range answers() {
+		if errors.Is(err, each.refusal) {
+			return callRefused(err, each.refusal, each.code)
 		}
 	}
 

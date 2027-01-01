@@ -426,6 +426,23 @@ func TestServer_invalidCallWithFault(t *testing.T) {
 	wantText(t, err, refusal)
 }
 
+// An error that wraps two refusals always gives the same status.
+func TestServer_twoRefusals(t *testing.T) {
+	t.Parallel()
+
+	const attempts = 20
+
+	both := errors.Join(command.ErrInvalidCall, command.ErrNotConnected)
+
+	for range attempts {
+		_, _, err := run(t,
+			station{version: translate.OCPP16, answer: fails(both)},
+			reset, resetNow)
+		wantCode(t, err, codes.InvalidArgument)
+		wantText(t, err, command.ErrInvalidCall)
+	}
+}
+
 // wantText checks that the caller gets only the text of refusal.
 func wantText(t *testing.T, err, refusal error) {
 	t.Helper()
