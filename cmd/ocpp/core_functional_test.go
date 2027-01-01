@@ -123,6 +123,8 @@ func memoryConfig(queue ocppqueue.Queue) coreConfig {
 		Dial:   noDecider,
 		Logger: quiet(),
 		Record: noRecord(),
+		// Most tests are not about security.
+		AllowProfile0: true,
 	}
 }
 
@@ -725,6 +727,7 @@ func TestServe_StopsAtOnce(t *testing.T) {
 			DeciderAddress:    "",
 			TelemetryEndpoint: nil,
 			TelemetryPayloads: false,
+			AllowProfile0:     false,
 			LogLevel:          slog.LevelInfo,
 		}, slog.New(slog.DiscardHandler))
 		if err != nil {

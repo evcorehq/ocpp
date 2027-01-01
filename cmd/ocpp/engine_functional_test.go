@@ -85,6 +85,7 @@ func newBench(
 		versionEngine: versionEngine{
 			runner: runner, rules: rules, events: memoryStores21(),
 			logger: messages.logger, subprotocol: version,
+			allowProfile0: false,
 		},
 		commands: commands{
 			server: nil, record: messages, runner: runner, rules: rules,

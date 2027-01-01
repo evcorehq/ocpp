@@ -11,6 +11,7 @@ import (
 	"github.com/evcorehq/ocpp/session"
 	"github.com/evcorehq/ocppapi/translate"
 	"github.com/evcorehq/ocppcore/engine"
+	"github.com/evcorehq/ocppsecurity"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -30,6 +31,8 @@ type versionEngine struct {
 	events      connectionEvents
 	logger      *slog.Logger
 	subprotocol string
+	// allowProfile0 is the setting OCPP_ALLOW_SECURITY_PROFILE_0.
+	allowProfile0 bool
 }
 
 var _ link.Engine = (*versionEngine)(nil)
@@ -37,6 +40,32 @@ var _ link.Engine = (*versionEngine)(nil)
 // Allows implements [link.Engine].
 func (e versionEngine) Allows(stationID string) bool {
 	return e.rules().Allows(e.subprotocol, stationID)
+}
+
+// AllowsProfile implements [link.Engine]. OCPP 1.6 is valid without security.
+// OCPP 2.0.1 and 2.1 without it are "NOT considered a valid OCPP 2.0.1
+// implementation" (Part 2, section A 1.3), so only the setting for labs allows
+// that (docs/adr/0047).
+func (e versionEngine) AllowsProfile(
+	ctx context.Context,
+	conn link.Conn,
+	profile ocppsecurity.Profile,
+) bool {
+	if profile != ocppsecurity.ProfileNone ||
+		e.subprotocol == engine.OCPP16 || e.allowProfile0 {
+		return true
+	}
+
+	const text = "station refused: OCPP 2.0.1 and 2.1 need security profile " +
+		"1, 2 or 3"
+
+	trace.SpanFromContext(ctx).AddEvent(text)
+	e.logger.WarnContext(ctx, text,
+		slog.String(stationKey, conn.StationID),
+		slog.String("subprotocol", conn.Subprotocol),
+	)
+
+	return false
 }
 
 // Open starts the session, then saves the event of the new connection.

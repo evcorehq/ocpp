@@ -86,6 +86,7 @@ import (
     "github.com/evcorehq/ocppcore/registry"
     "github.com/evcorehq/ocppqueue"
     "github.com/evcorehq/ocppqueue/memory"
+    "github.com/evcorehq/ocppsecurity"
     "google.golang.org/protobuf/proto"
 )
 
@@ -94,7 +95,12 @@ type echoEngine struct {
     server *link.Server
 }
 
-func (echoEngine) Allows(string) bool                    { return true }
+func (echoEngine) Allows(string) bool { return true }
+func (echoEngine) AllowsProfile(
+    context.Context, link.Conn, ocppsecurity.Profile,
+) bool {
+    return true
+}
 func (echoEngine) Open(context.Context, link.Conn) error { return nil }
 func (echoEngine) Closed(context.Context, link.Conn, link.Closure) error {
     return nil

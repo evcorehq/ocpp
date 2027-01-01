@@ -147,10 +147,18 @@ type fakeEngine struct {
 	frameErr error
 	// forbidden is the one identity that the engine does not allow.
 	forbidden string
+	// secure refuses security profile 0.
+	secure bool
 }
 
 func (e *fakeEngine) Allows(stationID string) bool {
 	return stationID != e.forbidden
+}
+
+func (e *fakeEngine) AllowsProfile(
+	_ context.Context, _ Conn, profile ocppsecurity.Profile,
+) bool {
+	return !e.secure || profile != ocppsecurity.ProfileNone
 }
 
 func (e *fakeEngine) Open(_ context.Context, conn Conn) error {
@@ -216,7 +224,7 @@ func newFixture(t *testing.T) fixture {
 			store: new(MemoryNodes), nodesErr: nil, forgetErr: nil,
 		},
 		engine: &fakeEngine{
-			calls: nil, err: nil, frameErr: nil, forbidden: "",
+			calls: nil, err: nil, frameErr: nil, forbidden: "", secure: false,
 		},
 		registry: &registry.Memory{},
 	}
@@ -649,6 +657,28 @@ func TestHandle_ConnectRecordsStation(t *testing.T) {
 
 	if err != nil || !got.Equal(want) {
 		t.Errorf("station = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+// The OCPP version can refuse a station without security. The station opens no
+// connection, and the registry does not note one.
+func TestConnect_ProfileNotAllowed(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.engine.secure = true
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	got := fix.next(t, gatewayA).GetConnectResult().GetRefused()
+	if got.GetHttpStatus() != statusUnauthorized {
+		t.Errorf("refused = %v, want status %d", got, statusUnauthorized)
+	}
+
+	fix.wantMethods(t)
+
+	stored, err := fix.registry.Station(t.Context(), station)
+	if err != nil || stored.Subprotocol != "" {
+		t.Errorf("station = %+v, %v; want no connection", stored, err)
 	}
 }
 

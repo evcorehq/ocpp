@@ -18,6 +18,13 @@ with the section names of Conventional Changelog. The project follows
   `ListTransactionEvents`, `SetTransactionEvents` and `SetTransactionMessages`
   changed. Programs that use the package `postgres` change nothing.
   ([#113](https://github.com/evcorehq/ocpp/pull/113))
+- The core refuses a station of OCPP 2.0.1 or 2.1 on security profile 0 with HTTP
+  401: the spec does not consider it a valid implementation. Give the station
+  profile 1, 2 or 3, or set `OCPP_ALLOW_SECURITY_PROFILE_0=true` in a lab. OCPP
+  1.6 does not change (ADR 0047).
+  ([#119](https://github.com/evcorehq/ocpp/pull/119))
+- `link.Engine` has the new method `AllowsProfile`.
+  ([#119](https://github.com/evcorehq/ocpp/pull/119))
 
 ### Features
 
