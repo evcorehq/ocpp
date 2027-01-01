@@ -37,6 +37,11 @@ type Conn struct {
 	// Subprotocol is the WebSocket subprotocol agreed for the connection,
 	// for example "ocpp1.6". It names the version engine.
 	Subprotocol string
+	// PendingProfile is the new security profile that the station used for
+	// this connection, when its Connect came so late that the gateway had
+	// probably refused it. The first Frame makes it the profile of the
+	// station. Profile 0: nothing waits.
+	PendingProfile ocppsecurity.Profile
 }
 
 // Frame is one text frame that a station sent.

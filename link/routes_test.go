@@ -8,6 +8,8 @@ import (
 	"maps"
 	"strings"
 	"testing"
+
+	"github.com/evcorehq/ocppsecurity"
 )
 
 // The connections the routes tests store.
@@ -24,11 +26,12 @@ const openFailed = "Open: %v"
 
 func routeConnOf(connID string) Conn {
 	return Conn{
-		StationID:    routeStation,
-		ConnectionID: connID,
-		GatewayID:    routeGateway,
-		BootID:       otherConn,
-		Subprotocol:  routeProtocol,
+		StationID:      routeStation,
+		ConnectionID:   connID,
+		GatewayID:      routeGateway,
+		BootID:         otherConn,
+		Subprotocol:    routeProtocol,
+		PendingProfile: noProfile,
 	}
 }
 
@@ -91,6 +94,54 @@ func TestMemoryRoutes_Close(t *testing.T) {
 	}
 }
 
+// The profile of a connection that closed stays as it is: the connection does
+// not open again.
+func TestMemoryRoutes_Settle(t *testing.T) {
+	t.Parallel()
+
+	var routes MemoryRoutes
+
+	ctx := t.Context()
+	waiting := routeConnOf(routeConn)
+	waiting.PendingProfile = ocppsecurity.ProfileBasic
+
+	err := routes.Open(ctx, waiting)
+	if err != nil {
+		t.Fatalf(openFailed, err)
+	}
+
+	err = routes.Settle(ctx, routeConnOf(otherConn))
+	wantPending(t, &routes, err, ocppsecurity.ProfileBasic)
+
+	err = routes.Settle(ctx, waiting)
+	wantPending(t, &routes, err, noProfile)
+
+	_, err = routes.Close(ctx, waiting)
+	if err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	err = routes.Settle(ctx, waiting)
+
+	got, linkErr := routes.Link(ctx, routeStation)
+	if err != nil || linkErr != nil || got.Open {
+		t.Errorf("after Close: %+v, %v, %v; want it closed", got, err, linkErr)
+	}
+}
+
+// wantPending checks the error of Settle and the profile that waits.
+func wantPending(
+	t *testing.T, routes *MemoryRoutes, err error, want ocppsecurity.Profile,
+) {
+	t.Helper()
+
+	got, linkErr := routes.Link(t.Context(), routeStation)
+	if err != nil || linkErr != nil || got.Conn.PendingProfile != want {
+		t.Errorf("Settle: %v; Link: %+v, %v; want profile %d",
+			err, got, linkErr, want)
+	}
+}
+
 func TestMemoryRoutes_Node(t *testing.T) {
 	t.Parallel()
 
@@ -148,6 +199,11 @@ func TestMemoryRoutes_CanceledContext(t *testing.T) {
 	err = routes.Open(ctx, routeConnOf(routeConn))
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("Open: %v", err)
+	}
+
+	err = routes.Settle(ctx, routeConnOf(routeConn))
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Settle: %v", err)
 	}
 
 	_, err = routes.Close(ctx, routeConnOf(routeConn))

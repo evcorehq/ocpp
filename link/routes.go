@@ -39,6 +39,9 @@ type Routes interface {
 	// Open stores conn as the open connection of its station, in place of
 	// any other.
 	Open(ctx context.Context, conn Conn) error
+	// Settle takes the pending profile of conn away, only when conn is the
+	// open connection of its station.
+	Settle(ctx context.Context, conn Conn) error
 	// Close marks conn closed, only when it is the last connection of its
 	// station, so that closing an older connection never touches a newer
 	// one. It reports whether it closed an open connection.
@@ -146,9 +149,29 @@ func (m *MemoryRoutes) Open(ctx context.Context, conn Conn) error {
 	return nil
 }
 
+// Settle takes the pending profile of conn away when conn is the open
+// connection of its station.
+func (m *MemoryRoutes) Settle(ctx context.Context, conn Conn) error {
+	_, err := m.change(ctx, conn, func(link *Link) {
+		link.Conn.PendingProfile = noProfile
+	})
+
+	return err
+}
+
 // Close marks conn closed when it is the open connection of its station,
 // and reports whether it did.
 func (m *MemoryRoutes) Close(ctx context.Context, conn Conn) (bool, error) {
+	return m.change(ctx, conn, func(link *Link) { link.Open = false })
+}
+
+// change changes the record of conn when conn is the open connection of its
+// station, and reports whether it is.
+func (m *MemoryRoutes) change(
+	ctx context.Context,
+	conn Conn,
+	edit func(*Link),
+) (bool, error) {
 	err := ctx.Err()
 	if err != nil {
 		return false, fmt.Errorf(wrapRoutes, err)
@@ -164,7 +187,7 @@ func (m *MemoryRoutes) Close(ctx context.Context, conn Conn) (bool, error) {
 		return false, nil
 	}
 
-	link.Open = false
+	edit(&link)
 	m.links[key] = link
 
 	return true, nil

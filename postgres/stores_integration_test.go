@@ -151,11 +151,12 @@ func TestStations_RefusesBrokenRows(t *testing.T) {
 
 func conn(stationID, connectionID, gatewayID string) link.Conn {
 	return link.Conn{
-		StationID:    stationID,
-		ConnectionID: connectionID,
-		GatewayID:    gatewayID,
-		BootID:       "0190a5c8-0000-7000-8000-000000000000",
-		Subprotocol:  subprotocol,
+		StationID:      stationID,
+		ConnectionID:   connectionID,
+		GatewayID:      gatewayID,
+		BootID:         "0190a5c8-0000-7000-8000-000000000000",
+		Subprotocol:    subprotocol,
+		PendingProfile: ocppsecurity.ProfileBasic,
 	}
 }
 
@@ -214,6 +215,30 @@ func TestConnections(t *testing.T) {
 
 		wantLink(t, store, link.Link{Conn: newer, Open: step.open})
 	}
+}
+
+// Settle changes only the open connection, and does not open a closed one.
+func TestConnections_Settle(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store := postgres.NewConnections(testdb.Pool(t), operator.DefaultID)
+	waiting := conn(identity, connectionOne, gatewayOne)
+	settled := waiting
+	settled.PendingProfile = ocppsecurity.ProfileNone
+
+	check(t, store.Open(ctx, waiting))
+	check(t, store.Settle(ctx, conn(identity, connectionTwo, gatewayOne)))
+	wantLink(t, store, link.Link{Conn: waiting, Open: true})
+	check(t, store.Settle(ctx, waiting))
+	wantLink(t, store, link.Link{Conn: settled, Open: true})
+
+	check(t, store.Open(ctx, waiting))
+
+	_, err := store.Close(ctx, waiting)
+	check(t, err)
+	check(t, store.Settle(ctx, waiting))
+	wantLink(t, store, link.Link{Conn: waiting, Open: false})
 }
 
 // Node lists the open connections of one gateway node only.
@@ -448,6 +473,7 @@ func TestConnections_ClosedDatabase(t *testing.T) {
 	_, err = store.Close(ctx, open)
 	wantFault(t, err)
 	wantFault(t, store.Open(ctx, open))
+	wantFault(t, store.Settle(ctx, open))
 }
 
 func TestSessions_ClosedDatabase(t *testing.T) {

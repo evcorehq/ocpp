@@ -158,11 +158,11 @@ func TestCore21_ChangesPassword(t *testing.T) {
 
 	for _, wrong := range []string{oldPassword, refusedPassword} {
 		wantRefused(t,
-			fix.dial(t, basicText(wrong)), http.StatusUnauthorized,
+			fix.redial(t, basicText(wrong)), http.StatusUnauthorized,
 		)
 	}
 
-	got = fix.dial(t, basicText(newPassword))
+	got = fix.redial(t, basicText(newPassword))
 	if got.GetAccepted() == nil {
 		t.Errorf("ConnectResult %v, want accepted with the new one", got)
 	}
