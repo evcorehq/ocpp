@@ -108,7 +108,8 @@ The gateway and the core are two programs
 ([ADR 0009](adr/0009-gateway-apart-from-core.md)). A small install will join them
 in one program with an in-memory queue, over the same contract
 ([ADR 0049](adr/0049-small-install-in-one-program.md)). That is decided, not
-built.
+built. This document describes two programs. In one program, a restart of the
+core also closes every station connection and loses the messages in the queue.
 
 |                  | Gateway                               | Core                                                           |
 | ---------------- | ------------------------------------- | -------------------------------------------------------------- |
