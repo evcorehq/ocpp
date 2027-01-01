@@ -141,6 +141,7 @@ func station201(t *testing.T) chargingstation.ChargingStation {
 const (
 	started201     = "Started"
 	updated201     = "Updated"
+	endedType      = "Ended"
 	transaction201 = "T1"
 )
 
@@ -174,7 +175,7 @@ func fill201(t *testing.T, target store.Store) {
 
 	for seqNo, given := range []struct{ eventType, id string }{
 		{updated201, transaction201},
-		{"Ended", "t1"},
+		{endedType, "t1"},
 		{started201, "T2"},
 		{started201, transaction201},
 		{updated201, transaction201},

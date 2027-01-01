@@ -13,6 +13,11 @@ with the section names of Conventional Changelog. The project follows
 - A new install of the package `ocpp` no longer creates the
   database or starts the services. Install `ocpp-server` too, or run
   `sudo ocpp-setup`. An upgrade changes nothing.
+- The generated package `postgres/gen` has other queries for the end of a
+  station: `SetTransactionMeterValue` is gone, and the parameters of
+  `ListTransactionEvents`, `SetTransactionEvents` and `SetTransactionMessages`
+  changed. Programs that use the package `postgres` change nothing.
+  ([#113](https://github.com/evcorehq/ocpp/pull/113))
 
 ### Features
 
@@ -28,9 +33,54 @@ with the section names of Conventional Changelog. The project follows
   Decider that hangs gets one call at a time until it answers, and the calls to
   all Deciders together leave 16 of the 64 receivers free (ADR 0017,
   [#116](https://github.com/evcorehq/ocpp/pull/116)).
+- DeleteStation can no longer delete a new station with the same identity. It
+  could when the connection to the queue failed at the end of the removal: the
+  queue gave the removal again, after the client had its answer.
+  ([#114](https://github.com/evcorehq/ocpp/pull/114))
+- A late message of a station that was deleted closes its connection once, with
+  the reason that the station was removed. Before, a second Close gave a wrong
+  reason.
+  ([#114](https://github.com/evcorehq/ocpp/pull/114))
+- DeleteStation also deletes `failureReason` of `costDetails` (OCPP 2.1), a free
+  text of the station (ADR 0033).
+  ([#113](https://github.com/evcorehq/ocpp/pull/113))
+- DeleteStation is faster for a station with many transactions: it sends one
+  statement for 500 of them. Before, it sent two for each one.
+  ([#113](https://github.com/evcorehq/ocpp/pull/113))
+- A MeterValues.req of OCPP 1.6 in a long transaction takes less memory and time.
+  Before, the cost grew with the square of the number of stored meter values.
+  ([#113](https://github.com/evcorehq/ocpp/pull/113))
+- A CALLRESULTERROR of OCPP 2.1 goes out with the next delivery of the message
+  when the queue fails at the first one (FR.06). Before, it got lost.
+  ([#112](https://github.com/evcorehq/ocpp/pull/112))
+- With several cores, a CALL can no longer go out twice after the station
+  connects again. A command that waits for its turn while the station reconnects
+  now gets Unavailable, and nothing is sent. Before, it went out on the new
+  connection.
+  ([#112](https://github.com/evcorehq/ocpp/pull/112))
+- With several cores, the Command API no longer says that nothing was sent for a
+  CALL that another core sends.
+  ([#112](https://github.com/evcorehq/ocpp/pull/112))
+- With several cores, a CALL that waits behind another one no longer gets lost
+  when two cores save the connection at the same time.
+  ([#112](https://github.com/evcorehq/ocpp/pull/112))
+- `session.Runner.Call` with a context that ended no longer sends the CALL when
+  the program has no `Exchange`.
+  ([#112](https://github.com/evcorehq/ocpp/pull/112))
+- With `OCPP_TELEMETRY_PAYLOADS`, the traces no longer show these secrets:
+  - the token that a TokenReader read, which can be the PIN of a driver
+    (OCPP 2.0.1 and 2.1, C04.FR.04)
+  - the payload of a signed message that breaks a rule, and its signature
+  - settings of a vendor such as AuthToken, WifiPSK and WifiPwd
+  ([#110](https://github.com/evcorehq/ocpp/pull/110))
+- With `OCPP_TELEMETRY_PAYLOADS`, a caller without the API token can no longer
+  write its request into the traces.
+  ([#110](https://github.com/evcorehq/ocpp/pull/110))
 
 ### Build System
 
+- A release starts the update of the apt and dnf repository and of the Homebrew
+  tap, which looked for a new version only once a day.
 - The integration tests run on PostgreSQL 16, the oldest version that EVCore
   supports. `testkit` v0.2.0 starts it.
 

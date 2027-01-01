@@ -507,6 +507,77 @@ func TestFrame_Dropped(t *testing.T) {
 	fix.sent.want(t)
 }
 
+// "The Charging Station/CSMS SHALL respond with a RPC Framework:
+// CALLRESULTERROR" (OCPP 2.1 Part 2, Generic Requirements, FR.06). After an
+// error other than ErrHandled, the caller handles the same frame again, and
+// the CALLRESULTERROR that did not go out must go out then.
+func TestFrame_RepeatSendsLostRefusal(t *testing.T) {
+	t.Parallel()
+
+	const invalid = `[3,"clear-1",{"status":"Done"}]`
+
+	fix := newFixture(t, engine.OCPP21, noConfig())
+	results := fix.callAsync(t.Context(), t, clearCall)
+	fix.sent.want(t, clearCall)
+
+	fix.sent.fail(errBroken)
+	wantError(t, fix.take(t, invalid), errBroken)
+	wantAnswer(t, results, invalid)
+
+	fix.sent.fail(nil)
+	fix.frame(t, invalid)
+
+	if got := fix.sent.all(); len(got) != twice {
+		t.Errorf("sent %q, want a CALLRESULTERROR after the CALL", got)
+	}
+}
+
+// Without an Exchange, Call waits for its turn behind a frame of the station.
+// A caller that ends meanwhile gets its error, and its CALL never goes out.
+func TestCall_EndsWhileFrameIsHandled(t *testing.T) {
+	t.Parallel()
+
+	handling, resume := make(chan struct{}), make(chan struct{})
+	config := noConfig()
+	config.Receive = func(
+		ctx context.Context,
+		_ session.Connection,
+		_ engine.Message,
+		handle func(context.Context) (engine.Step, error),
+	) (engine.Step, error) {
+		close(handling)
+		<-resume
+
+		return handle(ctx)
+	}
+
+	fix := newFixture(t, engine.OCPP16, config)
+	frames := make(chan error, oneFrame)
+
+	go func() {
+		frames <- fix.runner.Frame(
+			context.Background(), fix.conn, []byte(heartbeat), receivedAt,
+		)
+	}()
+
+	<-handling
+
+	ctx, end := context.WithCancel(t.Context())
+	end()
+
+	results := fix.callAsync(ctx, t, unlockCall)
+
+	close(resume)
+
+	err := <-frames
+	if err != nil {
+		t.Fatalf("Frame: %v", err)
+	}
+
+	wantError(t, (<-results).err, context.Canceled)
+	fix.sent.want(t, answered)
+}
+
 // A malformed CALL gets a CALLERROR (OCPP-J section 4.2.3).
 func TestFrame_Malformed(t *testing.T) {
 	t.Parallel()

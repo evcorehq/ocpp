@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -532,5 +533,65 @@ func TestStore16_NulIdentity(t *testing.T) {
 	found, err := charge.Transactions(t.Context(), refused, nil, all)
 	if err != nil || found != nil {
 		t.Errorf("Transactions = %v, %v, want none", found, err)
+	}
+}
+
+// A station sends meter values for hours. Loading the transaction takes memory
+// in proportion to their number, and does not copy them again for each one.
+//
+//nolint:paralleltest // The memory of other tests would count too.
+func TestStore16_ManyMeterValues(t *testing.T) {
+	const (
+		few    = 2000
+		factor = 4
+		// limit is far below factor squared.
+		limit = 2 * factor
+	)
+
+	database := testdb.Pool(t)
+	kept := postgres.NewStore16(database, operator.DefaultID)
+	started, _ := transaction.Start(identity,
+		message[starttransaction.Req](t, startReq),
+		message[starttransaction.Conf](t, startConf),
+	)
+	check(t, kept.SaveTransaction(t.Context(), started))
+
+	load := func(stored int) uint64 {
+		_, err := database.ExecContext(t.Context(), `
+			INSERT INTO transaction_meter_value
+			(operator_id, identity_key, subprotocol, transaction_id, position,
+			request)
+			SELECT $1, lower($2), 'ocpp1.6', $3, position, '{"connectorId":1,
+			"transactionId":1,"meterValue":[{
+			"timestamp":"2026-12-25T06:00:00Z",
+			"sampledValue":[{"value":"1"}]}]}'
+			FROM generate_series(0, $4::int - 1) AS position
+			ON CONFLICT DO NOTHING`,
+			operator.DefaultID, identity, started.TransactionId().String(),
+			stored,
+		)
+		check(t, err)
+
+		var before, after runtime.MemStats
+
+		runtime.ReadMemStats(&before)
+
+		loaded, err := kept.Transaction(
+			t.Context(), identity, started.TransactionId(),
+		)
+		check(t, err)
+		runtime.ReadMemStats(&after)
+
+		if got := len(loaded.MeterValues()); got != stored {
+			t.Errorf("%d meter values, want %d", got, stored)
+		}
+
+		return after.TotalAlloc - before.TotalAlloc
+	}
+
+	one, more := load(few), load(few*factor)
+	if more > one*limit {
+		t.Errorf("%d values take %d bytes, and %d take %d",
+			few, one, few*factor, more)
 	}
 }

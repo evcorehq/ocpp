@@ -440,3 +440,48 @@ func TestMessages_Payloads(t *testing.T) {
 		}
 	}
 }
+
+// "The Charging Station or CSMS SHALL NOT show the IdToken in any logging"
+// (C04.FR.04). The core refuses a signed message that breaks a rule, and its
+// span shows the message as it came.
+func TestMessages_signedPIN(t *testing.T) {
+	t.Parallel()
+
+	const (
+		pin = "482913"
+		// authorize has the payload {"idToken":{"idToken":"482913",
+		// "type":"KeyCode"}} and a signatures member, which the spec forbids.
+		encoded = "eyJpZFRva2VuIjp7ImlkVG9rZW4iOiI0ODI5MTMiLCJ0eXBlIjoi" +
+			"S2V5Q29kZSJ9fQ"
+		authorize = `[2,"auth-1","Authorize-Signed",{"payload":"` + encoded +
+			`","protected":"e30","signature":"abc","signatures":[]}]`
+	)
+
+	for _, version := range []string{engine.OCPP201, ocpp21} {
+		record := newRecording()
+		providers := record.providers()
+		providers.Payloads = true
+
+		newBench(t, version, providers, record.logger(), keepStores).
+			frame(t, authorize, time.Now())
+
+		shown := spanTexts(record)
+		if !strings.Contains(shown, `"payload":{"idToken"`) ||
+			strings.Contains(shown, encoded) || strings.Contains(shown, pin) {
+			t.Errorf("%s: the spans show %s", version, shown)
+		}
+	}
+}
+
+// spanTexts returns the values of all attributes of the spans of record.
+func spanTexts(record recording) string {
+	var texts strings.Builder
+
+	for _, span := range record.spans.Ended() {
+		for _, each := range span.Attributes() {
+			texts.WriteString(each.Value.String())
+		}
+	}
+
+	return texts.String()
+}
