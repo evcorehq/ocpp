@@ -44,6 +44,17 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- After `SetOperatorDecider`, a request that began before can no longer connect
+  the old Decider again. After `DeleteOperator`, it can no longer bring the
+  operator back in memory.
+  ([#152](https://github.com/evcorehq/ocpp/pull/152))
+- A gRPC call without a valid token is refused at once, also when its message
+  never comes. Before, it stayed open.
+  ([#152](https://github.com/evcorehq/ocpp/pull/152))
+- A URL of the REST API that is not UTF-8 gets 400, not 500.
+  ([#152](https://github.com/evcorehq/ocpp/pull/152))
+- The install check `scripts/station` shows why the engine refused the Reset, and
+  ends at once. ([#152](https://github.com/evcorehq/ocpp/pull/152))
 - A station of OCPP 2.1 that refuses a new password of a network profile can
   still connect with the older one (A01.FR.04). Before, the core refused it with
   HTTP 401 when a third password was in the same SetVariables.

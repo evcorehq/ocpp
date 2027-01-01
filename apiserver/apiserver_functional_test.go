@@ -373,6 +373,14 @@ func TestServer_HealthNeedsNoToken(t *testing.T) {
 	if answer.GetStatus() != healthpb.HealthCheckResponse_SERVING {
 		t.Errorf("status = %s", answer.GetStatus())
 	}
+
+	// The server reads the message of a call without a token too.
+	_, err = healthpb.NewHealthClient(conn).Check(
+		t.Context(), &healthpb.HealthCheckRequest{Service: "unknown"},
+	)
+	if status.Code(err) != codes.NotFound {
+		t.Errorf("unknown service: %v, want %s", err, codes.NotFound)
+	}
 }
 
 // With TLS, one address still answers gRPC and REST. An HTTP client that

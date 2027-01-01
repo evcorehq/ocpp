@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/evcorehq/ocppapi/admin"
 	"github.com/evcorehq/ocppapi/command"
@@ -30,6 +31,9 @@ const jsonType = "application/json"
 // otherOrigin refuses a request that a page of another site sends through a
 // browser.
 const otherOrigin = "the API takes no request from a page of another origin"
+
+// notText refuses a URL with other bytes than UTF-8.
+const notText = "the URL is not UTF-8"
 
 // The paths of the HTTP server.
 const (
@@ -79,7 +83,28 @@ func newHandler(
 		},
 	))
 
-	return http.MaxBytesHandler(origins.Handler(mux), maxBody), nil
+	return http.MaxBytesHandler(origins.Handler(checkText(mux)), maxBody), nil
+}
+
+// checkText refuses a URL that is not UTF-8, and lets next answer the others.
+// The text of a gRPC message is UTF-8, so the services cannot get such a URL.
+func checkText(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(
+		writer http.ResponseWriter, request *http.Request,
+	) {
+		texts := []string{request.URL.Path}
+		for key, values := range request.URL.Query() {
+			texts = append(append(texts, key), values...)
+		}
+
+		if !utf8.ValidString(strings.Join(texts, " ")) {
+			refuse(writer, codes.InvalidArgument, notText)
+
+			return
+		}
+
+		next.ServeHTTP(writer, request)
+	})
 }
 
 // refuse answers a request with a status, in the form that REST has for the
