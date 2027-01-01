@@ -54,12 +54,13 @@ archives:
       - README.md
       - CHANGELOG.md
 
-# The package ocpp is a complete small install: its script sets up the
-# database, and the engine runs (ADR 0052). ocpp-server adds no more than a hard
-# dependency on PostgreSQL.
+# The package evcore-ocpp is a complete small install: its script sets up the
+# database, and the engine runs (ADR 0052). evcore-ocpp-server adds no more than
+# a hard dependency on PostgreSQL. The service and the files are named ocpp
+# (ADR 0053).
 nfpms:
   - id: ocpp
-    package_name: ocpp
+    package_name: evcore-ocpp
     formats: [deb, rpm]
     vendor: &vendor Alexis Sánchez
     maintainer: &maintainer Alexis Sánchez <aasanchez@users.noreply.github.com>
@@ -67,11 +68,13 @@ nfpms:
     license: &license MIT
     section: net
     description: |-
-      OCPP engine for the CSMS side
-      The evcore OCPP engine as a systemd service. It needs a PostgreSQL
+      EVcore engine for OCPP, for the CSMS side
+      The engine as the systemd service ocpp. It needs a PostgreSQL
       database, version 16 or later: the one of this host, or another one in
       /etc/ocpp/ocpp.env. For a large install, the package also has the gateway
       as a service of its own, joined to the core by Valkey or Redis.
+      OCPP is a protocol of the Open Charge Alliance, which has no part in this
+      package.
     contents:
       - src: packaging/systemd/ocpp.service
         dst: /usr/lib/systemd/system/ocpp.service
@@ -84,19 +87,22 @@ nfpms:
       # The post-install script makes /etc/ocpp/ocpp.env from this file.
       - src: packaging/ocpp.env
         dst: /usr/share/ocpp/ocpp.env
-      - src: packaging/scripts/ocpp-setup.sh
-        dst: /usr/sbin/ocpp-setup
+      - src: packaging/scripts/ocpp-ctl.sh
+        dst: /usr/sbin/ocpp-ctl
         file_info:
           mode: 0755
       - src: LICENSE
-        dst: /usr/share/doc/ocpp/copyright
+        dst: /usr/share/doc/evcore-ocpp/copyright
     scripts:
       postinstall: packaging/scripts/postinstall.sh
       preremove: packaging/scripts/preremove.sh
       postremove: packaging/scripts/postremove.sh
+    # The name of the package before ADR 0053.
+    replaces: [ocpp]
     overrides:
       deb:
         dependencies: [passwd]
+        conflicts: [ocpp]
         # Not a dependency: the database can be on another host.
         recommends: [postgresql (>= 16)]
         suggests: [valkey-server | redis-server]
@@ -106,15 +112,15 @@ nfpms:
         suggests: [valkey]
     deb:
       # The script runs again at the end of an install of this package, which
-      # triggers ocpp-setup, and of PostgreSQL.
+      # triggers ocpp-reconfigure, and of PostgreSQL.
       triggers:
-        interest_noawait: [ocpp-setup, /usr/lib/postgresql]
+        interest_noawait: [ocpp-reconfigure, /usr/lib/postgresql]
     rpm:
       scripts:
         posttrans: packaging/scripts/posttrans.sh
 
   - id: ocpp-server
-    package_name: ocpp-server
+    package_name: evcore-ocpp-server
     # No files of its own, only dependencies and a script.
     meta: true
     formats: [deb, rpm]
@@ -124,19 +130,20 @@ nfpms:
     license: *license
     section: net
     description: |-
-      OCPP engine with its database on one host
-      Installs the packages ocpp and PostgreSQL, creates the database and starts
-      the engine. When the database is on another host, install only ocpp.
+      EVcore engine for OCPP, with its database on one host
+      Installs the packages evcore-ocpp and PostgreSQL, creates the database and
+      starts the engine. When the database is on another host, install only
+      evcore-ocpp.
     scripts:
       postinstall: packaging/scripts/server-postinstall.sh
     overrides:
       deb:
         dependencies:
-          - ocpp
+          - evcore-ocpp
           - postgresql (>= 16)
       rpm:
         dependencies:
-          - ocpp
+          - evcore-ocpp
           - postgresql-server >= 16
 
 dockers_v2:

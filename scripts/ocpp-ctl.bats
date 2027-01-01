@@ -1,13 +1,13 @@
 #!/usr/bin/env bats
 
-# Tests of the functions of packaging/scripts/ocpp-setup.sh that read the
+# Tests of the functions of packaging/scripts/ocpp-ctl.sh that read the
 # settings. systemd reads the same file for the services (EnvironmentFile in
 # systemd.exec(5)), so both must see the same values.
 
 setup() {
   package="${BATS_TEST_DIRNAME}/../packaging"
   # The part above the first command holds only names and functions.
-  sed '/^\[ "\$(id -u)"/,$d' "${package}/scripts/ocpp-setup.sh" \
+  sed '/^command=/,$d' "${package}/scripts/ocpp-ctl.sh" \
     > "${BATS_TEST_TMPDIR}/functions.sh"
   # shellcheck disable=SC1091 # setup writes the file.
   source "${BATS_TEST_TMPDIR}/functions.sh"
@@ -46,4 +46,18 @@ setup() {
   sed -i.old '/^OCPP_QUEUE_URL=/d' "${settings}"
   run is_default OCPP_QUEUE_URL
   [ "${status}" -ne 0 ]
+}
+
+@test "services follows the size of the install" {
+  [ "$(services)" = ocpp.service ]
+  echo 'OCPP_QUEUE_URL="unix:///run/ocpp-queue/queue.sock"' >> "${settings}"
+  [ "$(services)" = "ocpp-queue.service ocpp.service ocpp-gateway.service" ]
+  echo 'OCPP_QUEUE_URL="redis://queue.example.com:6379"' >> "${settings}"
+  [ "$(services)" = "ocpp.service ocpp-gateway.service" ]
+}
+
+@test "an unknown command is an error" {
+  run sh "${package}/scripts/ocpp-ctl.sh" configure
+  [ "${status}" -eq 2 ]
+  [[ "${output}" == *"reconfigure"* ]]
 }

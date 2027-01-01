@@ -4,11 +4,13 @@
 # virtual machine: it deletes the database of the engine, so never run it on a
 # host you need.
 #
-# usage: check-install.sh <ocpp package> <ocpp-server package>
+# usage: check-install.sh <evcore-ocpp package> <evcore-ocpp-server package> \
+#   <ocpp package of an earlier version>
 set -euo pipefail
 
 package="$1"
 server_package="$2"
+old_package="$3"
 settings=/etc/ocpp/ocpp.env
 
 case "${package}" in
@@ -23,7 +25,7 @@ case "${package}" in
       install_with_dependencies valkey-server \
         || install_with_dependencies redis-server
     }
-    remove_packages() { dpkg -r ocpp-server ocpp; }
+    remove_packages() { dpkg -r evcore-ocpp-server evcore-ocpp; }
     remove_postgresql() {
       DEBIAN_FRONTEND=noninteractive apt-get purge -y "postgresql*"
       rm -rf /var/lib/postgresql
@@ -33,12 +35,12 @@ case "${package}" in
     install_package() { rpm -i "$@"; }
     upgrade_package() { rpm -U --replacepkgs "$@"; }
     install_with_dependencies() { dnf install -y "$@"; }
-    # rpm runs no script of ocpp when PostgreSQL comes later. ocpp-server does.
+    # rpm runs no script of evcore-ocpp when PostgreSQL comes later.
     install_postgresql() { install_with_dependencies "${server_package}"; }
     install_queue_server() { install_with_dependencies valkey; }
     remove_packages() {
-      rpm -e ocpp-server || true
-      rpm -e ocpp
+      rpm -e evcore-ocpp-server || true
+      rpm -e evcore-ocpp
     }
     remove_postgresql() {
       dnf remove -y postgresql-server
@@ -118,24 +120,24 @@ set_queue() {
   sed -i "s|^OCPP_QUEUE_URL=.*|OCPP_QUEUE_URL=\"$1\"|" "${settings}"
 }
 
-step "install ocpp alone, on a host without PostgreSQL"
+step "install evcore-ocpp alone, on a host without PostgreSQL"
 output="$(install_package "${package}" 2>&1)" || fail "install: ${output}"
 [[ "${output}" == *"no PostgreSQL answers on this host"* ]] \
   || fail "the install does not say that PostgreSQL is missing: ${output}"
 ! is_active ocpp || fail "the engine runs"
-ocpp-setup && fail "ocpp-setup works without PostgreSQL"
+ocpp-ctl reconfigure && fail "ocpp-ctl reconfigure works without PostgreSQL"
 
 step "install PostgreSQL later: the engine runs"
 install_postgresql
 small_runs
 
-step "install ocpp on an empty host: PostgreSQL comes with it"
+step "install evcore-ocpp on an empty host: PostgreSQL comes with it"
 start_clean
 remove_postgresql
 install_with_dependencies "${package}"
 small_runs
 
-step "install ocpp on a host with PostgreSQL, without a package repository"
+step "install evcore-ocpp on a host with PostgreSQL, without a package repository"
 start_clean
 runuser -u postgres -- psql -d postgres -c 'DROP DATABASE ocpp' \
   -c 'DROP ROLE ocpp'
@@ -166,8 +168,20 @@ systemctl stop ocpp.service
 upgrade_package "${package}"
 systemctl is-active --quiet ocpp.service \
   && fail "the upgrade started an engine that was stopped"
-ocpp-setup
+ocpp-ctl reconfigure
 small_runs
+
+step "ocpp-ctl"
+ocpp-ctl stop
+! is_active ocpp || fail "ocpp-ctl stop leaves the engine on"
+ocpp-ctl status >/dev/null && fail "ocpp-ctl status does not see a stopped engine"
+ocpp-ctl start
+small_runs
+ocpp-ctl restart
+small_runs
+ocpp-ctl status >/dev/null || fail "ocpp-ctl status does not see the engine"
+log="$(timeout 3 ocpp-ctl tail || true)"
+[[ -n "${log}" ]] || fail "ocpp-ctl tail shows no log"
 
 step "upgrade a small install"
 before="$(token)"
@@ -180,13 +194,13 @@ equal "the token after an upgrade" "$(token)" "${before}"
 
 step "change to a large install, without a queue server"
 set_queue unix:///run/ocpp-queue/queue.sock
-output="$(ocpp-setup 2>&1)" && fail "ocpp-setup works without a queue server"
+output="$(ocpp-ctl reconfigure 2>&1)" && fail "ocpp-ctl reconfigure works without a queue server"
 [[ "${output}" == *"no Valkey or Redis on this host"* ]] \
-  || fail "ocpp-setup does not say that the queue server is missing: ${output}"
+  || fail "ocpp-ctl reconfigure does not say that the queue server is missing: ${output}"
 
 step "change to a large install"
 install_queue_server
-ocpp-setup
+ocpp-ctl reconfigure
 large_runs
 equal "a known station" "$(station CP001)" 101
 
@@ -211,7 +225,7 @@ systemctl is-enabled --quiet ocpp-queue.service ocpp.service ocpp-gateway.servic
 
 step "change back to a small install"
 set_queue memory://
-ocpp-setup
+ocpp-ctl reconfigure
 small_runs
 equal "a known station" "$(station CP001)" 101
 systemctl is-enabled --quiet ocpp.service \
@@ -224,7 +238,7 @@ remove_packages
 ! is_active ocpp || fail "the engine runs"
 equal "the token after a removal" "$(token)" "${before}"
 
-step "install ocpp-server: the station is still there"
+step "install evcore-ocpp-server: the station is still there"
 # On Red Hat, the install also starts a PostgreSQL that the administrator left off.
 [[ "${package}" == *.deb ]] || systemctl disable --quiet --now postgresql.service
 install_package "${package}" "${server_package}"
@@ -232,9 +246,21 @@ small_runs
 equal "the station after a new install" \
   "$(api localhost:8080/v1/stations/CP001)" 200
 
+step "replace the package ocpp of an earlier version"
+start_clean
+install_package "${old_package}"
+before="$(token)"
+[[ -n "${before}" ]] || fail "the package ocpp made no token"
+set_queue memory://
+upgrade_package "${package}"
+small_runs
+equal "the token after the change of package" "$(token)" "${before}"
+equal "a known station" "$(station CP001)" 101
+! command -v ocpp-setup >/dev/null || fail "the package ocpp is still there"
+
 if [[ "${package}" == *.deb ]]; then
   step "purge"
-  dpkg --purge ocpp-server ocpp
+  dpkg --purge evcore-ocpp-server evcore-ocpp ocpp
   [[ ! -e /etc/ocpp ]] || fail "the purge left /etc/ocpp"
   equal "the database after a purge" "$(runuser -u postgres -- psql -d postgres \
     -XtAc "SELECT count(*) FROM pg_database WHERE datname = 'ocpp'")" 1

@@ -1,6 +1,7 @@
 # 0052. The install of the package ocpp runs the engine
 
-- Status: Accepted
+- Status: Accepted, changed by [0053](0053-package-evcore-ocpp.md): the package is
+  `evcore-ocpp`, and the command is `ocpp-ctl reconfigure`
 - Date: 2027-01-01
 - Changes: [ADR 0046](0046-two-linux-packages.md)
 

@@ -47,7 +47,7 @@ The queue URL, `OCPP_QUEUE_URL`, sets the size of an install
 
 Run exactly one `ocpp` with `memory://`: a second one does not see the stations of
 the first. To grow, change the queue URL and start the gateways. The database
-stays as it is. With the Linux package, `sudo ocpp-setup` does that.
+stays as it is. With the Linux package, `sudo ocpp-ctl reconfigure` does that.
 
 ## Docker Compose
 

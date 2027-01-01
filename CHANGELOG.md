@@ -10,7 +10,12 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
-- A new install of the package `ocpp` is a small install: the service `ocpp` has
+- The Linux package `ocpp` is now `evcore-ocpp`. It takes the place of `ocpp`, and
+  keeps the settings, the data and the names of the services. It starts the
+  engine, also one that was stopped. Do not purge the old package after that: its
+  purge deletes `/etc/ocpp` (ADR 0053).
+- `sudo ocpp-ctl reconfigure` takes the place of `sudo ocpp-setup` (ADR 0053).
+- A new install of the package is a small install: the service `ocpp` has
   the connections of the stations, and a restart makes them connect again. Set
   `OCPP_QUEUE_URL` in `/etc/ocpp/ocpp.env` for the services `ocpp-gateway` and
   `ocpp-queue`. An upgrade keeps the settings, and so the services (ADR 0049).
@@ -47,14 +52,15 @@ with the section names of Conventional Changelog. The project follows
 - `OCPP_QUEUE_URL=memory://` runs the gateway and the core in the program `ocpp`.
   A small install needs PostgreSQL and no Redis or Valkey (ADR 0049).
 - One install of the Linux package gives a running engine: `apt install
-  ./ocpp.deb` brings PostgreSQL, creates the database and starts the engine. On a
-  host with PostgreSQL, `dpkg -i ocpp.deb` does too (ADR 0052).
-- `sudo ocpp-setup` applies `/etc/ocpp/ocpp.env` after each change, and starts or
-  stops the services for the size of the install.
+  ./evcore-ocpp.deb` brings PostgreSQL, creates the database and starts the
+  engine. On a host with PostgreSQL, `dpkg -i evcore-ocpp.deb` does too (ADR 0052).
+- `sudo ocpp-ctl reconfigure` applies `/etc/ocpp/ocpp.env` after each change, and
+  starts or stops the services for the size of the install. `ocpp-ctl` also has
+  `status`, `start`, `stop`, `restart` and `tail` (ADR 0053).
 - `OCPP_STATION_TLS_LISTEN_ADDRESS` is a second address of the gateway, for wss.
   The stations without TLS keep the first one (ADR 0051).
-- The Linux package `ocpp-server` makes PostgreSQL a hard dependency of the engine
-  (ADR 0046).
+- The Linux package `evcore-ocpp-server` makes PostgreSQL a hard dependency of
+  the engine (ADR 0046).
 
 ### Bug Fixes
 
