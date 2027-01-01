@@ -40,6 +40,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- A command that the core refuses no longer shows the text of a database error to
+  the CSMS. It could name the address and the user of the database. The log has
+  the text.
+  ([#122](https://github.com/evcorehq/ocpp/pull/122))
 - A station that stored a new password, but whose answer got lost, can always
   connect with it (A01.FR.03). Before, 4 later changes locked it out.
   ([#118](https://github.com/evcorehq/ocpp/pull/118))
