@@ -18,10 +18,10 @@ import (
 	"github.com/evcorehq/ocppqueue"
 	"github.com/evcorehq/ocppqueue/memory"
 	"github.com/evcorehq/testkit/testdb"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/protobuf/proto"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
