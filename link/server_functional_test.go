@@ -151,6 +151,9 @@ type fakeEngine struct {
 	// calls ended, if not nil, as another core that ended the connection.
 	lost  bool
 	ended func()
+	// opening and closing, if not nil, run while Open starts the session and
+	// while Closed ends it.
+	opening, closing func()
 	// forbidden is the one identity that the engine does not allow.
 	forbidden string
 	// secure refuses security profile 0.
@@ -173,6 +176,10 @@ func (e *fakeEngine) Open(_ context.Context, conn Conn) error {
 		call{method: "Open", conn: conn, data: "", receivedAt: time.Time{}},
 	)
 	e.lost = false
+
+	if e.opening != nil {
+		e.opening()
+	}
 
 	return e.err
 }
@@ -203,6 +210,10 @@ func (e *fakeEngine) Closed(
 		method: "Closed", conn: conn, receivedAt: time.Time{},
 		data: fmt.Sprint(closure.Code, " ", closure.Reason),
 	})
+
+	if e.closing != nil {
+		e.closing()
+	}
 
 	return e.err
 }
@@ -240,7 +251,7 @@ func newFixture(t *testing.T) fixture {
 		},
 		engine: &fakeEngine{
 			calls: nil, err: nil, frameErr: nil, lost: false, ended: nil,
-			forbidden: "", secure: false,
+			opening: nil, closing: nil, forbidden: "", secure: false,
 		},
 		registry: &registry.Memory{},
 	}
@@ -882,6 +893,7 @@ func TestHandle_NewestConnectionWins(t *testing.T) {
 		opened+firstConn,
 		closed+firstConn,
 		opened+newerConn,
+		closed+firstConn,
 		framed+newerConn,
 		closed+newerConn,
 	)
@@ -901,7 +913,8 @@ func TestHandle_LatestConnectWins(t *testing.T) {
 	wantAccepted(t, fix.next(t, gatewayA), ocpp16)
 	wantClose(t, fix.next(t, gatewayA), newerConn)
 	wantAccepted(t, fix.next(t, gatewayB), ocpp16)
-	fix.wantMethods(t, opened+newerConn, closed+newerConn, opened+firstConn)
+	fix.wantMethods(t, opened+newerConn, closed+newerConn,
+		opened+firstConn, closed+newerConn)
 }
 
 // A Connect whose upgrade the gateway refused long ago leaves the open
@@ -991,7 +1004,8 @@ func TestHandle_ConnectOfClosedConnection(t *testing.T) {
 
 	wantAccepted(t, fix.next(t, gatewayA), ocpp16)
 	wantClose(t, fix.next(t, gatewayA), firstConn)
-	fix.wantMethods(t, opened+firstConn, closed+firstConn)
+	fix.wantMethods(t,
+		opened+firstConn, closed+firstConn, closed+firstConn)
 }
 
 // The queue delivers at least once: a repeated Connect opens the
@@ -1159,7 +1173,8 @@ func TestHandle_FrameOfClosedConnection(t *testing.T) {
 
 	fix.handle(t, frameMsg(station, firstConn, gatewayA))
 	wantClose(t, fix.next(t, gatewayA), firstConn)
-	fix.wantMethods(t, opened+firstConn, closed+firstConn)
+	fix.wantMethods(t,
+		opened+firstConn, closed+firstConn, closed+firstConn)
 }
 
 // The engine lost the session of an open connection: the server opens it again,
@@ -1198,7 +1213,172 @@ func TestHandle_LateFrame(t *testing.T) {
 	fix.handle(t, frameMsg(station, firstConn, gatewayA))
 
 	wantClose(t, fix.next(t, gatewayA), firstConn)
-	fix.wantMethods(t, opened+firstConn, framed+firstConn)
+	fix.wantMethods(t, opened+firstConn, framed+firstConn, closed+firstConn)
+}
+
+// The same, but the first core wakes up before the other one closes the route,
+// or after it read the route. No session is left.
+func TestHandle_LateFrameWhileEnding(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		// reads is how many times the late core reads the route before the
+		// other core starts to end the connection.
+		reads int
+		want  []string
+	}{
+		"before the first read": {reads: oneRead, want: nil},
+		"before the session starts": {
+			reads: threeReads,
+			want:  []string{opened + firstConn, closed + firstConn},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fix := newFixture(t)
+			fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+			fix.engine.lost = true
+			fix.server.Routes = &endingRoutes{
+				Routes: fix.server.Routes, left: test.reads, err: nil,
+			}
+			fix.handle(t, frameMsg(station, firstConn, gatewayA))
+
+			fix.wantMethods(t, append(
+				[]string{opened + firstConn, framed + firstConn}, test.want...,
+			)...)
+		})
+	}
+}
+
+// The server marks the connection before it ends the session. So a late core
+// that gets a frame in the middle of the end does not start the session again.
+func TestHandle_LateFrameInsideEnd(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	fix.engine.closing = func() {
+		fix.engine.closing = nil
+		fix.engine.lost = true
+		fix.handle(t, frameMsg(station, firstConn, gatewayA))
+	}
+	fix.handle(t, closedMsg(firstConn, gatewayA))
+
+	fix.wantMethods(t, opened+firstConn, closed+firstConn, framed+firstConn)
+}
+
+// A core that hangs after it stored the connection of a Connect starts the
+// session after another core ended it. No session is left.
+func TestHandle_LateConnectWhileEnding(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.engine.opening = func() {
+		err := fix.server.Routes.End(
+			context.Background(), fix.engine.calls[first].conn,
+		)
+		if err != nil {
+			t.Errorf("End: %v", err)
+		}
+	}
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	fix.wantMethods(t, opened+firstConn, closed+firstConn)
+}
+
+// The late core started the session, and then a fault hides that the other core
+// ended the connection. The queue delivers the message again, and that ends the
+// session.
+func TestHandle_LateConnectAfterFault(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	routes := fix.server.Routes
+	fix.server.Routes = &endingRoutes{
+		Routes: routes, left: twoReads, err: errBroken,
+	}
+	connect := connectMsg(station, firstConn, gatewayA, ocpp16)
+
+	err := fix.server.Handle(t.Context(), connect)
+	if !errors.Is(err, errBroken) {
+		t.Fatalf("got %v, want the fault of the store", err)
+	}
+
+	link, err := routes.Link(t.Context(), station)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = routes.Close(t.Context(), link.Conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fix.handle(t, connect)
+	wantClose(t, fix.next(t, gatewayA), firstConn)
+	fix.wantMethods(t, opened+firstConn, closed+firstConn)
+}
+
+// endingRoutes is a store in which another core starts to end the connection
+// after left reads. The last of them gives err.
+type endingRoutes struct {
+	Routes
+
+	left int
+	err  error
+}
+
+func (r *endingRoutes) Link(
+	ctx context.Context, stationID string,
+) (Link, error) {
+	link, err := r.Routes.Link(ctx, stationID)
+	r.left--
+
+	if r.left == noReads {
+		err = errors.Join(err, r.err, r.End(ctx, link.Conn))
+	}
+
+	return link, err
+}
+
+// How many reads of the route are left. The late core reads it once for the
+// first try of the frame, once for the second, and then before and after it
+// starts the session. A late Connect reads it before it stores the connection,
+// and after it starts the session.
+const (
+	noReads    = 0
+	oneRead    = 1
+	twoReads   = 2
+	threeReads = 3
+)
+
+// An end that fails in the engine leaves the connection open, so that the
+// message that comes again ends it.
+func TestHandle_ClosedAgainAfterFault(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	fix.engine.err = errBroken
+
+	err := fix.hub.Handle(t.Context(), closedMsg(firstConn, gatewayA))
+	if !errors.Is(err, errBroken) {
+		t.Fatalf("Handle: %v, want the fault of the engine", err)
+	}
+
+	fix.engine.err = nil
+	fix.handle(t, closedMsg(firstConn, gatewayA))
+	fix.wantMethods(t,
+		opened+firstConn, closed+firstConn, closed+firstConn)
+
+	last, err := fix.server.Routes.Link(t.Context(), station)
+	if err != nil || last.Open {
+		t.Errorf("Link: %+v, %v; want a closed connection", last, err)
+	}
 }
 
 func TestHandle_Closed(t *testing.T) {
@@ -1213,7 +1393,8 @@ func TestHandle_Closed(t *testing.T) {
 	fix.handle(t, frameMsg(station, firstConn, gatewayA))
 	fix.handle(t, closedMsg(firstConn, gatewayA))
 
-	fix.wantMethods(t, opened+firstConn, closed+firstConn)
+	fix.wantMethods(t,
+		opened+firstConn, closed+firstConn, closed+firstConn)
 
 	conn := fix.engine.calls[first].conn
 

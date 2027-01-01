@@ -33,6 +33,9 @@ with the section names of Conventional Changelog. The project follows
   `link.Routes` must keep it, and has the new method `Settle`. A migration adds
   it to the table `station_connection`.
   ([#126](https://github.com/evcorehq/ocpp/issues/126))
+- `link.Link` has the new field `Ending`, and `link.Routes` has the new method
+  `End`, which sets it. A migration adds it to the table `station_connection`.
+  ([#154](https://github.com/evcorehq/ocpp/issues/154))
 - `session.Runner.Frame` no longer starts a session. Without one of its
   connection, a valid message changes nothing, and `Frame` returns
   `ocppcore.ErrNoSession`. So call `Open` before the first `Frame`.
@@ -64,6 +67,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- No session is left when a core hangs while another one ends the connection. A
+  session that the first core starts too late ends at once. Before, it stayed
+  until the station connected again (ADR 0043).
+  ([#154](https://github.com/evcorehq/ocpp/issues/154))
 - The Command API refuses a SetVariables that sets one variable twice, also when
   only one of the entries has an empty instance (OCPP 2.0.1 and 2.1, B05.FR.13).
   ([ocpp201#60](https://github.com/evcorehq/ocpp201/issues/60),

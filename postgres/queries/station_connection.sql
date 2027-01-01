@@ -1,7 +1,7 @@
 -- name: GetConnection :one
 SELECT
     identity, connection_id, gateway_id, boot_id, subprotocol,
-    pending_profile, open
+    pending_profile, open, ending
 FROM station_connection
 WHERE operator_id = sqlc.arg(operator_id)
     AND identity_key = lower(sqlc.arg(identity)::text);
@@ -66,12 +66,23 @@ SET identity = excluded.identity,
     boot_id = excluded.boot_id,
     subprotocol = excluded.subprotocol,
     pending_profile = excluded.pending_profile,
-    open = true;
+    open = true,
+    ending = false;
 
 -- SettleConnection takes the pending profile of an open connection away.
 -- name: SettleConnection :exec
 UPDATE station_connection
 SET pending_profile = 0
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
+    AND connection_id = sqlc.arg(connection_id)
+    AND gateway_id = sqlc.arg(gateway_id)
+    AND open;
+
+-- EndConnection notes that a core ends an open connection.
+-- name: EndConnection :exec
+UPDATE station_connection
+SET ending = true
 WHERE operator_id = sqlc.arg(operator_id)
     AND identity_key = lower(sqlc.arg(identity)::text)
     AND connection_id = sqlc.arg(connection_id)

@@ -19,6 +19,9 @@ type Link struct {
 	// Open is false once the connection closed, its gateway node is gone,
 	// or a newer connection replaced it.
 	Open bool
+	// Ending is true once a core started to end the connection. Its session
+	// may be gone, and must not start again.
+	Ending bool
 }
 
 // Routes keeps the last connection of each station of one operator, open or
@@ -42,6 +45,9 @@ type Routes interface {
 	// Settle takes the pending profile of conn away, only when conn is the
 	// open connection of its station.
 	Settle(ctx context.Context, conn Conn) error
+	// End notes that a core ends conn now, only when conn is the open
+	// connection of its station. The connection stays open until Close.
+	End(ctx context.Context, conn Conn) error
 	// Close marks conn closed, only when it is the last connection of its
 	// station, so that closing an older connection never touches a newer
 	// one. It reports whether it closed an open connection.
@@ -144,7 +150,9 @@ func (m *MemoryRoutes) Open(ctx context.Context, conn Conn) error {
 		m.links = make(map[string]Link)
 	}
 
-	m.links[routeKey(conn.StationID)] = Link{Conn: conn, Open: true}
+	m.links[routeKey(conn.StationID)] = Link{
+		Conn: conn, Open: true, Ending: false,
+	}
 
 	return nil
 }
@@ -155,6 +163,14 @@ func (m *MemoryRoutes) Settle(ctx context.Context, conn Conn) error {
 	_, err := m.change(ctx, conn, func(link *Link) {
 		link.Conn.PendingProfile = noProfile
 	})
+
+	return err
+}
+
+// End notes that a core ends conn now, when conn is the open connection of
+// its station.
+func (m *MemoryRoutes) End(ctx context.Context, conn Conn) error {
+	_, err := m.change(ctx, conn, func(link *Link) { link.Ending = true })
 
 	return err
 }

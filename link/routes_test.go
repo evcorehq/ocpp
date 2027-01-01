@@ -129,6 +129,36 @@ func TestMemoryRoutes_Settle(t *testing.T) {
 	}
 }
 
+// End marks only the open connection, and a new one has no mark.
+func TestMemoryRoutes_End(t *testing.T) {
+	t.Parallel()
+
+	var routes MemoryRoutes
+
+	ctx := t.Context()
+
+	for _, step := range []struct {
+		change func(context.Context, Conn) error
+		connID string
+		want   bool
+	}{
+		{change: routes.Open, connID: routeConn, want: false},
+		{change: routes.End, connID: otherConn, want: false},
+		{change: routes.End, connID: routeConn, want: true},
+		{change: routes.Open, connID: otherConn, want: false},
+	} {
+		err := step.change(ctx, routeConnOf(step.connID))
+
+		got, linkErr := routes.Link(ctx, routeStation)
+		asked := got.Open && got.Ending == step.want
+
+		if err != nil || linkErr != nil || !asked {
+			t.Errorf("%s: %v; Link: %+v, %v; want it open, ending %t",
+				step.connID, err, got, linkErr, step.want)
+		}
+	}
+}
+
 // wantPending checks the error of Settle and the profile that waits.
 func wantPending(
 	t *testing.T, routes *MemoryRoutes, err error, want ocppsecurity.Profile,

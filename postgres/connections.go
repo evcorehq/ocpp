@@ -71,7 +71,8 @@ func (c *Connections) Link(
 			Subprotocol:    row.Subprotocol,
 			PendingProfile: ocppsecurity.Profile(row.PendingProfile),
 		},
-		Open: row.Open,
+		Open:   row.Open,
+		Ending: row.Ending,
 	}, nil
 }
 
@@ -162,6 +163,21 @@ func (c *Connections) Settle(ctx context.Context, conn link.Conn) error {
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: settle connection: %w", err)
+	}
+
+	return nil
+}
+
+// End implements [link.Routes].
+func (c *Connections) End(ctx context.Context, conn link.Conn) error {
+	err := c.queries().EndConnection(ctx, gen.EndConnectionParams{
+		OperatorID:   c.operatorID,
+		Identity:     conn.StationID,
+		ConnectionID: conn.ConnectionID,
+		GatewayID:    conn.GatewayID,
+	})
+	if err != nil {
+		return fmt.Errorf("postgres: end connection: %w", err)
 	}
 
 	return nil
