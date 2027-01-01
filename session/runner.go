@@ -463,7 +463,7 @@ func (r *Runner) end(ctx context.Context, current ocppcore.Session) error {
 	if len(unsent) > noCalls {
 		// This save fails when another core sent one of the CALLs since. The
 		// station may then have the new password.
-		_, err = r.save(ctx, current)
+		current, err = r.save(ctx, current)
 		if err != nil {
 			return err
 		}

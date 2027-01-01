@@ -35,6 +35,15 @@ func (w *watchedStations) Update(
 	return w.Memory.Update(ctx, identity, change)
 }
 
+// want checks the revisions of the changes.
+func (w *watchedStations) want(t *testing.T, revisions []int64) {
+	t.Helper()
+
+	if !slices.Equal(w.changed, revisions) {
+		t.Errorf("changes of the revisions %v, want %v", w.changed, revisions)
+	}
+}
+
 // A store sees to which session a save belongs: for a CALL of the CSMS, and for
 // the answer of the station.
 func TestFromContext(t *testing.T) {
@@ -59,15 +68,13 @@ func TestFromContext(t *testing.T) {
 	fix.frame(t, keyResult)
 	wantError(t, (<-sent).err, nil)
 
-	want := []int64{opened.Revision, asked.Revision}
-	if !slices.Equal(watched.changed, want) {
-		t.Errorf("changes of the revisions %v, want %v", watched.changed, want)
-	}
+	watched.want(t, []int64{opened.Revision, asked.Revision})
 }
 
-// The end of a late CALL belongs to the session that was saved without it.
-func TestFromContext_lateCall(t *testing.T) {
-	t.Parallel()
+// queuedChange returns a fixture whose change of the password waits in the
+// outbox, the changes of its station from then on, and its clock.
+func queuedChange(t *testing.T) (fixture, *watchedStations, *lateClock) {
+	t.Helper()
 
 	fix, posted, clock := lateFixture(t)
 	watched := &watchedStations{Memory: fix.stations, changed: nil}
@@ -84,6 +91,15 @@ func TestFromContext_lateCall(t *testing.T) {
 	fix.wantChanges(t, oneChange)
 
 	watched.changed = nil
+
+	return fix, watched, clock
+}
+
+// The end of a late CALL belongs to the session that was saved without it.
+func TestFromContext_lateCall(t *testing.T) {
+	t.Parallel()
+
+	fix, watched, clock := queuedChange(t)
 	queued := fix.current(t)
 
 	clock.move(time.Minute)
@@ -92,10 +108,7 @@ func TestFromContext_lateCall(t *testing.T) {
 
 	// The Runner saves once without the late CALL, and ends its change. Then it
 	// saves that the answer to the Heartbeat.req went out.
-	want := []int64{queued.Revision + oneSave}
-	if !slices.Equal(watched.changed, want) {
-		t.Errorf("changes of the revisions %v, want %v", watched.changed, want)
-	}
+	watched.want(t, []int64{queued.Revision + oneSave})
 }
 
 // oneSave is how much a save adds to the revision of a session.
@@ -111,6 +124,24 @@ func (fix fixture) current(t *testing.T) ocppcore.Session {
 	}
 
 	return current
+}
+
+// The end of a CALL that waits when the connection closes belongs to the
+// session that was saved without it.
+func TestFromContext_closedConnection(t *testing.T) {
+	t.Parallel()
+
+	fix, watched, _ := queuedChange(t)
+	queued := fix.current(t)
+
+	err := fix.runner.Closed(t.Context(), fix.conn)
+	if err != nil {
+		t.Fatalf(closedFailed, err)
+	}
+
+	fix.wantChanges(t, noChanges)
+
+	watched.want(t, []int64{queued.Revision + oneSave})
 }
 
 // Without a Runner there is no session.
