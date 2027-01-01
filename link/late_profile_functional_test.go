@@ -101,8 +101,9 @@ func wantProfile(
 }
 
 // Security Whitepaper A05.FR.09: after a successful connection with the new
-// profile, the old one is refused. A Connect younger than the 10 seconds of the
-// gateway is such a connection. An older one is not, until its first frame.
+// profile, the old one is refused. A Connect younger than settleAge, half of
+// the wait of the gateway, has a socket for certain. An older one settles
+// nothing yet.
 func TestHandle_profileAgeOfConnect(t *testing.T) {
 	t.Parallel()
 
