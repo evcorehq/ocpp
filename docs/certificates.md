@@ -142,17 +142,18 @@ helm upgrade ocpp oci://ghcr.io/evcorehq/charts/ocpp \
 **Several operators.** Put the files in the folder `OCPP_TLS_CERT_DIR`, as
 `<host name>.crt` and `<host name>.key`.
 
-Check each certificate from another computer. Both commands print
+Check each certificate from another computer. With a second port for `wss`, set
+it first, for example with `export WSS_PORT=9443`. Both commands print
 `Verify return code: 0 (ok)`:
 
 <!-- commands: check -->
 
 ```sh
-openssl s_client -connect "$CSMS_HOST:9000" -servername "$CSMS_HOST" \
+openssl s_client -connect "$CSMS_HOST:${WSS_PORT:-9000}" -servername "$CSMS_HOST" \
     -verify_hostname "$CSMS_HOST" -CAfile ca-ecdsa.crt -tls1_2 \
     -cipher ECDHE-ECDSA-AES128-GCM-SHA256 </dev/null | grep "Verify return"
 
-openssl s_client -connect "$CSMS_HOST:9000" -servername "$CSMS_HOST" \
+openssl s_client -connect "$CSMS_HOST:${WSS_PORT:-9000}" -servername "$CSMS_HOST" \
     -verify_hostname "$CSMS_HOST" -CAfile ca-rsa.crt -tls1_2 \
     -cipher AES128-GCM-SHA256 </dev/null | grep "Verify return"
 ```

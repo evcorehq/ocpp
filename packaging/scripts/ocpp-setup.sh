@@ -114,8 +114,11 @@ start_services() {
     sleep 1
   done
 
-  systemctl is-active --quiet "$@" || fail \
-    "a service does not run. See: journalctl -u ocpp -u ocpp-gateway"
+  # With two names, is-active is content when one of them runs.
+  for service in "$@"; do
+    systemctl is-active --quiet "${service}" || fail \
+      "${service} does not run. See: journalctl -u ${service}"
+  done
 }
 
 # start_engine starts the services for the size of the install (ADR 0049).
