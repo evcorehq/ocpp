@@ -296,7 +296,8 @@ own repository.
 When the Decider does not answer in time, or no Decider address is set, the
 engine sends the answer the spec defines for that message. Where the spec
 defines none, it sends CALLERROR InternalError. It never invents a business
-answer ([ADR 0017](adr/0017-decider-fallback-per-message.md)).
+answer ([ADR 0017](adr/0017-decider-fallback-per-message.md), and [ADR
+0050](adr/0050-a-stop-needs-no-decider.md) for the stop of OCPP 1.6).
 
 | Message                                                         | What the engine sends                                           |
 | --------------------------------------------------------------- | --------------------------------------------------------------- |
@@ -306,6 +307,7 @@ answer ([ADR 0017](adr/0017-decider-fallback-per-message.md)).
 | GetCertificateStatus                                            | status Failed                                                   |
 | Get15118EVCertificate, and the 1.6 Plug and Charge DataTransfer | status Failed                                                   |
 | TransactionEvent with idToken type NoAuthorization              | status Accepted                                                 |
+| StopTransaction of OCPP 1.6                                     | A conf without idTagInfo. The engine stores the stop.           |
 | Any other transaction message                                   | CALLERROR InternalError. The station retries, as the spec says. |
 | DataTransfer, when no Decider is set                            | status UnknownVendorId                                          |
 | Authorize, DataTransfer and every other message                 | CALLERROR InternalError                                         |

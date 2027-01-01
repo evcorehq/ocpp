@@ -43,6 +43,12 @@ const (
 		`"generatedAt":"2026-12-25T10:00:00Z","reportData":[%s]}`
 	variable21 = `{"component":{"name":%q},"variable":{"name":%q},` +
 		`"variableAttribute":[{"value":%q}]}`
+	described21 = `{"component":{"name":"EVSE","evse":{"id":1}},` +
+		`"variable":{"name":"AvailabilityState"},` +
+		`"variableAttribute":[{"value":"a\u0000b"}]`
+	characteristics21 = `,"variableCharacteristics":` +
+		`{"dataType":"OptionList","supportsMonitoring":true,` +
+		`"valuesList":"Available,\u0000,Occupied"}`
 	event21 = `{"eventType":%q,"seqNo":%d,` +
 		`"timestamp":"2026-12-25T10:00:00Z","triggerReason":"Trigger",` +
 		`"transactionInfo":{"transactionId":%q},` +
@@ -173,6 +179,16 @@ func fill21(t *testing.T, target store.Store) {
 	}
 
 	check(t, target.SaveReport(ctx, station.Identity(), nil))
+
+	// The second report has no characteristics (B07.FR.09), and a value with
+	// U+0000.
+	for _, given := range []string{characteristics21, ""} {
+		check(t, target.SaveReport(ctx, station.Identity(),
+			request21[notifyreport.Request](t, reportRequest21,
+				described21+given+"}",
+			).ReportData(),
+		))
+	}
 
 	for seqNo, given := range []struct{ eventType, id string }{
 		{updated21, transaction21},

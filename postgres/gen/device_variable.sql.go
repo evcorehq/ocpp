@@ -10,6 +10,53 @@ import (
 	"encoding/json"
 )
 
+const findVariables = `-- name: FindVariables :many
+SELECT report
+FROM device_variable
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND subprotocol = $3
+    AND variable_key IN (
+        SELECT json_array_elements_text($4::json)
+    )
+`
+
+type FindVariablesParams struct {
+	OperatorID  string
+	Identity    string
+	Subprotocol string
+	Keys        json.RawMessage
+}
+
+// FindVariables takes a JSON list of keys, like PutVariables.
+func (q *Queries) FindVariables(ctx context.Context, arg FindVariablesParams) ([]json.RawMessage, error) {
+	rows, err := q.db.QueryContext(ctx, findVariables,
+		arg.OperatorID,
+		arg.Identity,
+		arg.Subprotocol,
+		arg.Keys,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []json.RawMessage
+	for rows.Next() {
+		var report json.RawMessage
+		if err := rows.Scan(&report); err != nil {
+			return nil, err
+		}
+		items = append(items, report)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVariables = `-- name: ListVariables :many
 SELECT report
 FROM device_variable

@@ -15,6 +15,7 @@ import (
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocpp/postgres"
 	"github.com/evcorehq/ocpp16/chargepoint"
+	"github.com/evcorehq/ocpp16/dispatch"
 	"github.com/evcorehq/ocpp16/store"
 	"github.com/evcorehq/ocpp16/transaction"
 	"github.com/evcorehq/ocpp16j"
@@ -227,6 +228,47 @@ func TestStore16_Transaction(t *testing.T) {
 	// The transactionId is right, and the Charge Point is another one.
 	_, err = charge.Transaction(ctx, otherStation, want.TransactionId())
 	wantError(t, err, store.ErrNotFound)
+}
+
+// A Charge Point sends a message again on a new connection when it got no
+// answer on the old one (section 3.7.1). The store holds it once.
+func TestStore16_repeatedMeterValues(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	charge := postgres.NewStore16(testdb.Pool(t), operator.DefaultID)
+	dispatcher := dispatch.New(dispatch.Config{
+		Store: charge, Decider: nil, Now: nil, ReceivedAt: received(t),
+	})
+
+	want, _ := transaction.Start(
+		identity,
+		message[starttransaction.Req](t, startReq),
+		message[starttransaction.Conf](t, startConf),
+	)
+	check(t, charge.SaveTransaction(ctx, want))
+
+	want, _, err := want.RecordMeterValues(
+		message[metervalues.Req](t, lateValues),
+	)
+	check(t, err)
+
+	for _, messageId := range []string{"first", "second"} {
+		uniqueId, err := ocpp16j.NewUniqueId(messageId)
+		check(t, err)
+
+		call, err := ocpp16j.NewCall(
+			uniqueId, ocpp16j.ActionMeterValues, json.RawMessage(lateValues),
+		)
+		check(t, err)
+
+		_, err = dispatcher.HandleCall(
+			postgres.WithMessage(ctx, connectionOne, messageId), identity, call,
+		)
+		check(t, err)
+	}
+
+	wantTransaction(t, charge, want)
 }
 
 // Transactions gives the highest transactionId first, by number and not by

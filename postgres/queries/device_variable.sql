@@ -20,6 +20,17 @@ ON CONFLICT (operator_id, identity_key, subprotocol, variable_key) DO UPDATE
 SET report = excluded.report
 WHERE kept.report::text IS DISTINCT FROM excluded.report::text;
 
+-- FindVariables takes a JSON list of keys, like PutVariables.
+-- name: FindVariables :many
+SELECT report
+FROM device_variable
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
+    AND subprotocol = sqlc.arg(subprotocol)
+    AND variable_key IN (
+        SELECT json_array_elements_text(sqlc.arg(keys)::json)
+    );
+
 -- name: ListVariables :many
 SELECT report
 FROM device_variable

@@ -3,6 +3,9 @@
 - Status: Accepted
 - Date: 2026-12-20
 
+[ADR 0050](0050-a-stop-needs-no-decider.md) replaces the answer to a
+StopTransaction of OCPP 1.6.
+
 ## Context
 
 The 2026-12-01 design answered a slow Decider with CALLERROR InternalError for
