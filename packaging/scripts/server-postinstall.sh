@@ -16,6 +16,9 @@ esac
 if [ -d /run/systemd/system ] && command -v postgresql-setup >/dev/null \
   && [ ! -e /var/lib/pgsql/data/PG_VERSION ]; then
   postgresql-setup --initdb || true
+  # rpm creates the folder of the socket only at the end of the whole install,
+  # and PostgreSQL does not start without it.
+  systemd-tmpfiles --create postgresql.conf || true
   systemctl enable --now postgresql.service || true
 fi
 

@@ -38,6 +38,8 @@ fail() {
   echo "FAILED: $*" >&2
   journalctl --no-pager -n 60 -u "postgresql*" -u ocpp-queue -u ocpp \
     -u ocpp-gateway >&2 || true
+  # On Red Hat, PostgreSQL writes its log in files.
+  tail -n 20 /var/lib/pgsql/data/log/*.log >&2 2>/dev/null || true
   exit 1
 }
 
