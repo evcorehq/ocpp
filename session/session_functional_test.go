@@ -1108,7 +1108,12 @@ func (r *replies) Reply(
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.callers[address] <- reply
+	// Two cores can both answer a caller that has gone. Like the queue, this
+	// keeps the first replies and never blocks a core.
+	select {
+	case r.callers[address] <- reply:
+	default:
+	}
 
 	return nil
 }

@@ -110,6 +110,16 @@ with the section names of Conventional Changelog. The project follows
 - The last connector status that arrives counts. Before, a station that set a fast
   clock back kept an old status until the clock caught up.
   ([#118](https://github.com/evcorehq/ocpp/pull/118))
+- A station that answers no command no longer causes more and more work in the
+  core. After an hour with one command each 10 seconds, it was about 1,000 queue
+  messages a minute. Now it is 2.
+  ([#148](https://github.com/evcorehq/ocpp/pull/148))
+- A database fault while the core ends the password of one command no longer gives
+  an error to the caller of another command, and no longer takes that one back.
+  ([#148](https://github.com/evcorehq/ocpp/pull/148))
+- A command that one core takes while another core ends the connection hears at
+  once that the station is offline, and its new password ends. Before, its caller
+  waited for the timeout. ([#148](https://github.com/evcorehq/ocpp/pull/148))
 - A station of OCPP 2.0.1 or 2.1 that sends a message again gets the same answer
   for the last 16 messages, not 4.
   ([#118](https://github.com/evcorehq/ocpp/pull/118))
