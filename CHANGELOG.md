@@ -48,6 +48,15 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- The Command API refuses a SetVariables that sets one variable twice, also when
+  only one of the entries has an empty instance (OCPP 2.0.1 and 2.1, B05.FR.13).
+  ([ocpp201#60](https://github.com/evcorehq/ocpp201/issues/60),
+  [ocpp21#57](https://github.com/evcorehq/ocpp21/issues/57))
+- The Command API refuses an UpdateFirmware for a station of OCPP 2.0.1 or 2.1
+  that has a signature without a certificate, or the reverse (L01.FR.09 and
+  L01.FR.11). One with neither is use case L02, and is still allowed.
+  ([ocpp201#61](https://github.com/evcorehq/ocpp201/issues/61),
+  [ocpp21#58](https://github.com/evcorehq/ocpp21/issues/58))
 - After `SetOperatorDecider`, a request that began before can no longer connect
   the old Decider again. After `DeleteOperator`, it can no longer bring the
   operator back in memory.
