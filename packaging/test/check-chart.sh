@@ -78,8 +78,9 @@ checksum() {
 
 echo "== A switch to another database starts the pods again"
 url=database.url=postgres://ocpp@db/ocpp
-[[ "$(checksum --set "${url}")" != \
-  "$(checksum --set "${url},database.enabled=false")" ]] ||
+bundled="$(checksum --set "${url}")"
+external="$(checksum --set "${url},database.enabled=false")"
+[[ "${bundled}" != "${external}" ]] ||
   fail "The pods keep the old database."
 
 echo "== The default install"

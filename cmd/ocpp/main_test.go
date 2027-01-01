@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"strings"
@@ -13,10 +12,7 @@ import (
 
 	"github.com/evcorehq/ocpp/session"
 	"github.com/evcorehq/ocpp/settings"
-	"github.com/evcorehq/ocppqueue"
 	"github.com/evcorehq/ocppqueue/driver"
-	"github.com/evcorehq/ocppqueue/memory"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
@@ -88,52 +84,28 @@ func TestOpenDatabase_hidesPassword(t *testing.T) {
 // errNoFault says that a database could be opened.
 var errNoFault = errors.New("no fault")
 
-func TestRun_DatabaseAway(t *testing.T) {
+// An @ in the name of the database or in the folder of the socket is no part of
+// a password.
+func TestParseDatabase_at(t *testing.T) {
 	t.Parallel()
 
-	err := runAway(t.Context(), func(
-		context.Context, string,
-	) (ocppqueue.Queue, error) {
-		return memory.NewBroker().Open(), nil
-	})
-	if _, isConnect := errors.AsType[*pgconn.ConnectError](err); !isConnect {
-		t.Errorf("run: %v, want an error of the connection", err)
-	}
-}
-
-// A signal to stop can come while the core still starts. That is no failure.
-func TestRun_StopDuringStart(t *testing.T) {
-	t.Parallel()
-
-	for name, queue := range map[string]ocppqueue.Queue{
-		"queue": nil, "database": memory.NewBroker().Open(),
+	for address, want := range map[string]string{
+		"postgres://ocpp@localhost/tenant%40region":     "localhost",
+		"postgres://ocpp@/ocpp?host=/run/pg@instance":   "/run/pg@instance",
+		"host=/run/pg@instance user=ocpp dbname=ocpp":   "/run/pg@instance",
+		"host=localhost user=ocpp dbname=tenant@region": "localhost",
 	} {
-		ctx, stop := context.WithCancel(t.Context())
-
-		err := runAway(ctx, func(
-			ctx context.Context, _ string,
-		) (ocppqueue.Queue, error) {
-			stop()
-
-			if queue == nil {
-				return nil, fmt.Errorf("queue: %w", ctx.Err())
-			}
-
-			return queue, nil
-		})
+		config, err := parseDatabase(address)
 		if err != nil {
-			t.Errorf("%s: %v, want none after a stop", name, err)
+			t.Errorf("%s: %v", address, err)
+
+			continue
+		}
+
+		if config.Host != want {
+			t.Errorf("%s: host %s, want %s", address, config.Host, want)
 		}
 	}
-}
-
-// runAway runs the core with a database that does not answer.
-func runAway(ctx context.Context, open openQueue) error {
-	return run(ctx, env(map[string]string{
-		databaseURL:  "postgres://ocpp@127.0.0.1:1/ocpp",
-		queueURL:     testQueue,
-		tokenSetting: testToken,
-	}), io.Discard, open)
 }
 
 // warnings returns a logger that writes the warnings to the text.

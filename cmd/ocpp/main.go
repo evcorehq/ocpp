@@ -232,12 +232,24 @@ func parseDatabase(address string) (*pgx.ConnConfig, error) {
 		return nil, errDatabaseURL
 	}
 
-	if strings.Contains(config.Host, "@") ||
-		strings.Contains(config.Database, "@") {
+	if hasSplitPassword(address) {
 		return nil, errDatabaseURL
 	}
 
 	return config, nil
+}
+
+// hasSplitPassword reports whether a URL has an @ that is not escaped, other
+// than the one before the host. A part of the password is then in the host, or
+// after a / in the path. A name with %40, and the host and database of the
+// other form, can have an @.
+func hasSplitPassword(address string) bool {
+	_, rest, isURL := strings.Cut(address, "://")
+	rest, _, _ = strings.Cut(rest, "?")
+	authority, path, _ := strings.Cut(rest, "/")
+	_, host, _ := strings.Cut(authority, "@")
+
+	return isURL && strings.Contains(host+path, "@")
 }
 
 // openDatabase opens the database at address with the pgx driver (ADR 0020).
