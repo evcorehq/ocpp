@@ -44,7 +44,7 @@ alone, by any project.
 ## Requirements
 
 - Go 1.26 or later.
-- PostgreSQL 19 or later, to run the core.
+- PostgreSQL 16 or later, to run the core.
 
 ## Quick start
 
@@ -90,8 +90,11 @@ Each [release](https://github.com/evcorehq/ocpp/releases) has a `.deb` and an
 `.rpm`, for amd64 and arm64. A package holds the core and the gateway, as two
 systemd services. Two servers are not in it, so install them first:
 
-- PostgreSQL 19, from your distribution or from
-  [postgresql.org](https://www.postgresql.org/download/).
+- PostgreSQL 16 or later: `postgresql` on Debian and Ubuntu, `postgresql-server`
+  on Red Hat. Enterprise Linux 9 needs `dnf module enable postgresql:16` first.
+  Red Hat systems neither create the database cluster nor start the server. For
+  a new server, run `sudo postgresql-setup --initdb`, then
+  `sudo systemctl enable --now postgresql`.
 - Valkey or Redis, from your distribution: `valkey-server` or `redis-server` on
   Debian and Ubuntu, `valkey` or `redis` on Red Hat.
 

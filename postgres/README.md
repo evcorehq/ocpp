@@ -4,7 +4,7 @@
 import "github.com/evcorehq/ocpp/postgres"
 ```
 
-Package postgres implements the store ports of the core on PostgreSQL 19 or
+Package postgres implements the store ports of the core on PostgreSQL 16 or
 later, so the core holds no state in memory and any core instance can serve any
 station ([ADR
 0012](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0012-stateless-core.md)).

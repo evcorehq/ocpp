@@ -2,7 +2,9 @@
 Description=OCPP engine: core
 Documentation=https://github.com/evcorehq/ocpp
 Wants=network-online.target
-After=network-online.target postgresql.service postgresql-19.service ocpp-queue.service
+After=network-online.target postgresql.service ocpp-queue.service
+# The packages of the PostgreSQL project on Red Hat have the version in the name.
+After=postgresql-16.service postgresql-17.service postgresql-18.service postgresql-19.service
 # Keep trying while the database or the queue is away.
 StartLimitIntervalSec=0
 

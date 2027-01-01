@@ -8,6 +8,11 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Features
+
+- PostgreSQL 16 or later works, not only 19. So the PostgreSQL of Debian 13,
+  Ubuntu 24.04 and Enterprise Linux 9 is enough for the packages.
+
 ## [v0.11.1] - 2027-01-01
 
 ### Bug Fixes

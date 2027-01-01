@@ -4,7 +4,7 @@
 // infrastructure, never protocol behaviour. The core reads these environment
 // variables:
 //
-//	OCPP_DATABASE_URL        required: PostgreSQL 19 or later
+//	OCPP_DATABASE_URL        required: PostgreSQL 16 or later
 //	OCPP_QUEUE_URL           required: the Redis or Valkey server
 //	OCPP_API_LISTEN_ADDRESS  gRPC, REST and MCP for the CSMS
 //	OCPP_API_TOKEN           required: the secret of the CSMS for the APIs

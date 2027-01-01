@@ -3,11 +3,10 @@
 # station. test-package.sh runs it in a container: it deletes the engine's
 # database settings, so never run it on a host you need.
 #
-# usage: check-install.sh <package file> <PostgreSQL service>
+# usage: check-install.sh <package file>
 set -euo pipefail
 
 package="$1"
-postgresql="$2"
 settings=/etc/ocpp/ocpp.env
 
 case "${package}" in
@@ -62,14 +61,14 @@ services_run() {
 }
 
 step "install without a running PostgreSQL"
-systemctl stop "${postgresql}"
+systemctl stop postgresql
 output="$(install_package 2>&1)" || fail "install: ${output}"
 [[ "${output}" == *"no PostgreSQL answers on this host"* ]] \
   || fail "the install does not say that PostgreSQL is missing: ${output}"
 systemctl is-active --quiet ocpp.service && fail "the core runs"
 
 step "ocpp-setup without a queue server, then with all it needs"
-systemctl start "${postgresql}"
+systemctl start postgresql
 server="$(command -v redis-server)"
 mv "${server}" /root/redis-server
 output="$(ocpp-setup 2>&1)" && fail "ocpp-setup works without a queue server"

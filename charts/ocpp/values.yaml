@@ -68,7 +68,7 @@ proxy:
 existingSecret: ""
 
 database:
-  # false: use the PostgreSQL 19 server of url.
+  # false: use the PostgreSQL server of url, 16 or later.
   enabled: true
   url: ""
   image: postgres:19

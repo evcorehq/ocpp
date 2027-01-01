@@ -3,7 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-20
 - Changed by: [0043](0043-queue-drivers.md): PostgreSQL is
-  only the store, not the queue
+  only the store, not the queue;
+  [0045](0045-postgresql-16-or-later.md): PostgreSQL 16 or later
 
 ## Context
 

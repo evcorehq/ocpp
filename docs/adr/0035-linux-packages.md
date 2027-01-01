@@ -10,8 +10,8 @@ write the settings and start both. The goal is one command, such as
 `dpkg -i ocpp.deb`, after which stations can connect.
 
 The core and the gateway stay two programs
-([ADR 0009](0009-gateway-apart-from-core.md)), and both need PostgreSQL 19
-([ADR 0018](0018-postgresql-and-in-memory-store.md)).
+([ADR 0009](0009-gateway-apart-from-core.md)), and both need PostgreSQL
+([ADR 0045](0045-postgresql-16-or-later.md)).
 
 ## Decision
 
@@ -38,7 +38,7 @@ The packages follow these rules:
 - **PostgreSQL is not in the package, and not a dependency.** `dpkg -i` does
   not install dependencies, and the database can be on another host. The
   package only suggests it.
-- **The install does the rest.** When PostgreSQL 19 runs on the host,
+- **The install does the rest.** When PostgreSQL runs on the host,
   `ocpp-setup` creates the role and the database `ocpp`, and starts the
   services. The local socket needs no password. Without PostgreSQL the install
   succeeds and says what to do.
@@ -69,5 +69,5 @@ values.
   again. Containers can still upgrade the core alone.
 - To ship a new gateway, change its version in `go.mod`.
 - CI installs, upgrades and removes each package in a container with systemd
-  and PostgreSQL 19, and connects a station.
+  and PostgreSQL, and connects a station.
 - The packages have no signature of their own. cosign signs the checksums.
