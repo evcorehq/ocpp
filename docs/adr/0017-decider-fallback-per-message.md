@@ -34,18 +34,10 @@ With no Decider set, the CSMS implements no vendorId, so the answer to a
 DataTransfer is not a fault. The comment of each `DeciderService` in
 evcorehq/ocppapi lists the answer for every message of its OCPP version.
 
-At most 32 calls to the Decider of one operator run at once. The others wait for
-their turn, until their deadline, so a slow Decider gets every call. When all 32
-places are taken and the Decider gives no answer for 5 seconds, it hangs: until
-it answers again, it gets one call at a time, and the other calls do not wait. A
+At most 32 calls to the Decider of one operator run at once, and 48 to the
+Deciders of all operators together. [ADR 0048](0048-a-slow-decider-loses-calls.md)
+says what happens to a call that finds no place, and to a Decider that hangs. A
 call without a turn counts as no answer.
-
-At most 48 calls to the Deciders of all operators together run at once, with the
-same rule of 5 seconds. The core works on 64 messages at once, so 16 places stay
-free for the messages that ask no Decider. So Deciders that hang stop the
-stations of the other operators for 5 seconds at most, also when several hang
-together. While they hold all 48 places, the calls to a Decider that works count
-as no answer too. That lasts until the deadline of the calls that hang.
 
 The core tries again and again to reach a Decider that is away. The pause between
 two attempts grows to about 2 seconds, and one attempt can take 5 seconds.

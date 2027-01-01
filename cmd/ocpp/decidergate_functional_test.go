@@ -30,7 +30,7 @@ const noWait time.Duration = 0
 func answers(context.Context) error { return nil }
 
 // A Decider that hangs holds maxDeciderCalls receivers. The next message waits
-// some seconds, and the ones after it not at all, until the Decider answers. A
+// deciderWait, and the ones after it not at all, until the Decider answers. A
 // call that ends without an answer changes nothing.
 func TestDeciderGate_hangs(t *testing.T) {
 	t.Parallel()
@@ -49,7 +49,9 @@ func testHangs(t *testing.T) {
 	}
 
 	synctest.Wait()
-	wantFull(t, gate, deciderPatience)
+	wantFull(t, gate, deciderWait)
+	wantFull(t, gate, noWait)
+	time.Sleep(deciderPatience)
 	wantFull(t, gate, noWait)
 
 	hanging <- status.Error(codes.DeadlineExceeded, "")
@@ -97,34 +99,75 @@ func wantFull(t *testing.T, gate *deciderGate, wait time.Duration) {
 	}
 }
 
-// A Decider that needs almost deciderPatience for each answer is slow, and does
-// not hang: it answers every call, one after the other.
-func TestDeciderGate_busy(t *testing.T) {
+// A Decider can need almost deciderPatience for each answer. It is slow, and
+// does not hang: each call that finds a place gets its answer, also after
+// others waited in vain (ADR 0048).
+func TestDeciderGate_slow(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, testBusy)
+	synctest.Test(t, func(t *testing.T) {
+		const rounds = 4
+
+		gate := newDeciderGate(newSharedGate())
+		results := make(chan codes.Code, maxDeciderCalls)
+
+		for range rounds {
+			askAll(t, gate, results, deciderPatience-time.Millisecond)
+			synctest.Wait()
+			wantFull(t, gate, deciderWait)
+			wantFull(t, gate, noWait)
+
+			for range maxDeciderCalls {
+				wantCode(t, results, codes.OK)
+			}
+		}
+
+		if gate.stuck.Load() {
+			t.Error("a slow Decider counts as one that hangs")
+		}
+	})
 }
 
-func testBusy(t *testing.T) {
+// A Decider that works loses no call of a burst, for example when every station
+// boots after a power cut. As many calls come at once as the core has
+// receivers, and each answer makes room for one that waits.
+func TestDeciderGate_burst(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		gate := newDeciderGate(newSharedGate())
+		results := make(chan codes.Code, receivers)
+
+		askAll(t, gate, results, deciderWait-time.Millisecond)
+
+		for range cap(results) {
+			wantCode(t, results, codes.OK)
+		}
+	})
+}
+
+// askAll fills results with the status codes of calls that run together, each
+// answered after wait.
+func askAll(
+	t *testing.T,
+	gate *deciderGate,
+	results chan<- codes.Code,
+	wait time.Duration,
+) {
 	t.Helper()
-
-	const rounds = 4
-
-	gate := newDeciderGate(newSharedGate())
-	results := make(chan codes.Code, rounds*maxDeciderCalls)
 
 	for range cap(results) {
 		go func() {
-			code, _ := ask(t.Context(), gate, func(context.Context) error {
-				time.Sleep(deciderPatience - time.Millisecond)
-
-				return nil
-			})
+			code, _ := ask(t.Context(), gate, slowly(wait))
 			results <- code
 		}()
 	}
+}
 
-	for range cap(results) {
-		wantCode(t, results, codes.OK)
+// slowly is a Decider that answers after some time.
+func slowly(wait time.Duration) func(context.Context) error {
+	return func(context.Context) error {
+		time.Sleep(wait)
+
+		return nil
 	}
 }
 
@@ -150,7 +193,7 @@ func TestDeciderGate_canceled(t *testing.T) {
 }
 
 // Deciders that hang together leave receivers free. While they hold every
-// shared place, a call to another Decider waits some seconds, and the ones
+// shared place, a call to another Decider waits deciderWait, and the ones
 // after it not at all. When their calls end, each of them gets one call at a
 // time, so that the other Decider gets all of its calls again.
 func TestDeciderGate_manyHang(t *testing.T) {
@@ -168,8 +211,9 @@ func testManyHang(t *testing.T) {
 
 	hang(t, hung, hanging)
 	wantRunning(t, shared, maxSharedCalls)
-	wantFull(t, healthy, deciderPatience)
+	wantFull(t, healthy, deciderWait)
 	wantFull(t, healthy, noWait)
+	time.Sleep(deciderPatience)
 
 	close(hanging)
 	synctest.Wait()
@@ -227,7 +271,8 @@ func TestDeciderGate_hangWithoutWaiters(t *testing.T) {
 		}
 
 		synctest.Wait()
-		wantFull(t, newDeciderGate(shared), deciderPatience)
+		wantFull(t, newDeciderGate(shared), deciderWait)
+		time.Sleep(deciderPatience)
 		close(hanging)
 		synctest.Wait()
 
