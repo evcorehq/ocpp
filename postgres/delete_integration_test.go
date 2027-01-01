@@ -50,11 +50,15 @@ func async(work func() error) <-chan error {
 	return done
 }
 
+// disconnected returns the event of a connection that closed without a close
+// frame (RFC 6455 section 7.4.1).
 func disconnected(t *testing.T) domain.Record {
 	t.Helper()
 
+	const abnormal = 1006
+
 	return record(t, chargepoint.Disconnected{
-		Identity: identity, Code: 1006, Reason: "",
+		Identity: identity, Code: abnormal, Reason: "",
 	})
 }
 
