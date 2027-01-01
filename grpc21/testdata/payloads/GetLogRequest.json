@@ -5,7 +5,7 @@
   "retries": 1,
   "retryInterval": 1,
   "log": {
-   "remoteLocation": "s",
+   "remoteLocation": "https://example.com/f",
    "oldestTimestamp": "2026-01-02T03:04:05Z",
    "latestTimestamp": "2026-01-02T03:04:05Z",
    "customData": {
@@ -22,7 +22,7 @@
   "logType": "DiagnosticsLog",
   "requestId": 1,
   "log": {
-   "remoteLocation": "s"
+   "remoteLocation": "https://example.com/f"
   }
  }
 }

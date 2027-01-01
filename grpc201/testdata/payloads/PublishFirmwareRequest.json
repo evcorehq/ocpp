@@ -1,6 +1,6 @@
 {
  "full": {
-  "location": "A1",
+  "location": "https://example.com/f",
   "retries": 1,
   "checksum": "A1",
   "requestId": 1,
@@ -11,7 +11,7 @@
   }
  },
  "minimal": {
-  "location": "A1",
+  "location": "https://example.com/f",
   "checksum": "A1",
   "requestId": 1
  }
