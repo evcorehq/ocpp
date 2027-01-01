@@ -80,8 +80,7 @@ type Failure struct {
 // with the context of its trace, and goes on. report may be nil.
 //
 // When ctx ends, Run finishes the message that it handles, for no longer than
-// 5 seconds, and returns. A message that is handled half can have its effect
-// twice, such as a second transaction for one StartTransaction.req.
+// 5 seconds, and returns. A message that is handled half is handled again.
 //
 // Run returns the error of the queue, or the error of ctx.
 func (h *Hub) Run(

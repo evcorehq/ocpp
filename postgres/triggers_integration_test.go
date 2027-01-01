@@ -80,7 +80,7 @@ func TestStore201_OldTriggers(t *testing.T) {
 			Action: ocpp201j.ActionHeartbeat, RequestId: nil,
 			EvseId: nil, ConnectorId: nil,
 		},
-		MessageId: "", Once: false, Accepted: true,
+		MessageId: "", Once: false, Accepted: true, Done: nil,
 	}})
 }
 
@@ -99,6 +99,6 @@ func TestStore21_OldTriggers(t *testing.T) {
 			Action: ocpp21j.ActionHeartbeat, RequestId: nil,
 			EvseId: nil, ConnectorId: nil,
 		},
-		MessageId: "", Once: false, Accepted: true,
+		MessageId: "", Once: false, Accepted: true, Done: nil,
 	}})
 }

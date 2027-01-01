@@ -28,6 +28,26 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- A Charge Point that sends its StartTransaction.req again gets the same answer
+  (OCPP 1.6, section 3.7.1). Before, a second transaction started.
+  ([#117](https://github.com/evcorehq/ocpp/pull/117))
+- A trigger lets a pending station send only what the CSMS asked for: not after
+  the message came, and one message for each EVSE (OCPP 2.0.1 and 2.1,
+  B02.FR.09; OCPP-J 1.6, errata 3.8).
+  ([#117](https://github.com/evcorehq/ocpp/pull/117))
+- The Command API refuses a SetDERControl without the control field of its
+  controlType (OCPP 2.1, R04.FR.16).
+  ([#117](https://github.com/evcorehq/ocpp/pull/117))
+- An answer to a CALL that the station never received changes nothing. Before,
+  it could end the old password.
+  ([#117](https://github.com/evcorehq/ocpp/pull/117))
+- The log of a CALLRESULTERROR no longer has its errorDescription. It can quote
+  a PIN or a password (OCPP 2.1, C04.FR.04).
+  ([#117](https://github.com/evcorehq/ocpp/pull/117))
+- The gateway and the modules for OCPP-J, certificates and the websocket also have
+  their latest fixes. See the changelogs of ocppgateway, ocppsecurity, ocppws,
+  ocpp16j, ocpp201j and ocpp21j.
+  ([#117](https://github.com/evcorehq/ocpp/pull/117))
 - A timeout of the database or the queue no longer shows their address and user
   to the client of an API. The log has them.
   ([#115](https://github.com/evcorehq/ocpp/pull/115))
