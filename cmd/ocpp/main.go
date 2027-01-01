@@ -224,19 +224,25 @@ func parseDatabase(address string) (*pgx.ConnConfig, error) {
 	config, err := pgx.ParseConfig(address)
 	if err != nil {
 		// The driver hides the password of a URL, but not that of another form.
-		if strings.HasPrefix(address, "postgres://") ||
-			strings.HasPrefix(address, "postgresql://") {
+		if isDatabaseURL(address) {
 			return nil, err //nolint:wrapcheck // openDatabase wraps it.
 		}
 
 		return nil, errDatabaseURL
 	}
 
-	if hasSplitPassword(address) {
+	if isDatabaseURL(address) && hasSplitPassword(address) {
 		return nil, errDatabaseURL
 	}
 
 	return config, nil
+}
+
+// isDatabaseURL reports whether the driver reads address as a URL, and not as
+// a list of keywords and values.
+func isDatabaseURL(address string) bool {
+	return strings.HasPrefix(address, "postgres://") ||
+		strings.HasPrefix(address, "postgresql://")
 }
 
 // hasSplitPassword reports whether a URL has an @ that is not escaped, other
@@ -244,12 +250,12 @@ func parseDatabase(address string) (*pgx.ConnConfig, error) {
 // after a / in the path. A name with %40, and the host and database of the
 // other form, can have an @.
 func hasSplitPassword(address string) bool {
-	_, rest, isURL := strings.Cut(address, "://")
+	_, rest, _ := strings.Cut(address, "://")
 	rest, _, _ = strings.Cut(rest, "?")
 	authority, path, _ := strings.Cut(rest, "/")
 	_, host, _ := strings.Cut(authority, "@")
 
-	return isURL && strings.Contains(host+path, "@")
+	return strings.Contains(host+path, "@")
 }
 
 // openDatabase opens the database at address with the pgx driver (ADR 0020).
