@@ -162,6 +162,8 @@ func TestCall_TimerOfAnotherCore(t *testing.T) {
 		config.Exchange = stopped
 		fix := newFixture(t, engine.OCPP16, config)
 		stopped.runner = fix.runner
+		stopped.from = time.Now().Add(pause)
+		stopped.until = stopped.from.Add(answerTime * half)
 
 		fix.callAsync(t.Context(), t, clearCall)
 		time.Sleep(pause)
