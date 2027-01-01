@@ -186,6 +186,12 @@ func (r *Runner) Work(
 	release := r.stations.hold(stationID)
 	defer release()
 
+	// The wait for the lock can be long, and a caller that has gone must not
+	// send its CALL.
+	if ctx.Err() != nil {
+		return fmt.Errorf(wrapSession, context.Cause(ctx))
+	}
+
 	if task.Frame == nil {
 		return r.wake(ctx, stationID, task)
 	}
@@ -210,7 +216,7 @@ func (r *Runner) enqueue(
 		return err
 	}
 
-	if current.Subprotocol != task.Subprotocol {
+	if !task.isFor(current) {
 		return fmt.Errorf(wrapStation, stationID, ErrOffline)
 	}
 
@@ -239,14 +245,14 @@ func (r *Runner) enqueue(
 	}
 
 	if r.config.Now().After(task.Until) {
-		return r.refuse(ctx, current, task, taken)(
+		return r.refuse(ctx, current, taken)(
 			fmt.Errorf(wrapStation, stationID, ErrNotSent),
 		)
 	}
 
 	next, err := r.config.Engine().Send(ctx, r.expire(ctx, current), call)
 	if err != nil {
-		return r.refuse(ctx, current, task, taken)(
+		return r.refuse(ctx, current, taken)(
 			fmt.Errorf(wrapSession, err),
 		)
 	}
@@ -261,20 +267,12 @@ func (r *Runner) enqueue(
 //
 // First it saves that the CALL was taken, so that no other core can still send
 // it. When another core took it before, the caller gets the answer from there.
-//
-// The change stays when the station has another connection than the one that
-// the caller saw: a core can have sent the CALL on that one.
 func (r *Runner) refuse(
 	ctx context.Context,
 	current ocppcore.Session,
-	task work,
 	taken ocppcore.MessageKey,
 ) func(reason error) error {
 	return func(reason error) error {
-		if current.ConnectionId != task.ConnectionID {
-			return reason
-		}
-
 		_, err := r.save(ctx, current, taken)
 		if errors.Is(err, ocppcore.ErrDuplicateMessageId) {
 			return nil
@@ -302,7 +300,10 @@ func (r *Runner) queue(
 		return r.notSaved(ctx, err, taken)
 	}
 
-	if err != nil {
+	// An error of only the answers leaves the CALL as it must be: it is saved,
+	// and keeps its turn or went out.
+	_, queued := errors.AsType[answersKeptError](err)
+	if err != nil && !queued {
 		// The caller gets the error, so the CALL must not go out later.
 		return errors.Join(err, r.unqueue(ctx, current.Identity, call.ID))
 	}
@@ -374,7 +375,8 @@ func (r *Runner) unqueue(
 
 // wake ends the CALLs that timed out, and sends the CALL that waits behind
 // them. It takes the CALL that task names out of the outbox, and tells its
-// caller whether it went out.
+// caller whether it went out. The caller hears ErrNotSent only after the save:
+// before it, another core can still send the CALL.
 //
 // A CALL on the wire stays until its answer or its deadline, also when its
 // caller has gone: only then may the next one go out (OCPP-J section 4.1.1).
@@ -401,14 +403,18 @@ func (r *Runner) wake(
 		unsent = nil
 	}
 
-	err = r.reply(ctx, task.Caller, failed(
-		fmt.Errorf(wrapStation, stationID, outcome),
-	))
-	if err != nil {
+	err = r.saveWithout(ctx, connectionOf(current), current, unsent)
+	if _, unsaved := errors.AsType[notSavedError](err); unsaved {
 		return err
 	}
 
-	err = r.saveWithout(ctx, connectionOf(current), current, unsent)
+	replyErr := r.reply(ctx, task.Caller, failed(
+		fmt.Errorf(wrapStation, stationID, outcome),
+	))
+	if replyErr != nil {
+		return errors.Join(err, replyErr)
+	}
+
 	if errors.Is(err, ErrOffline) {
 		// The connection closed, and its CALLs with it.
 		return nil
