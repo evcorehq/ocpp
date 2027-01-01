@@ -21,6 +21,9 @@ const removeTimeout = 30 * time.Second
 // errGivenUp reports work that failed and that nobody does again.
 var errGivenUp = errors.New("work given up")
 
+// errNobodyWaits reports a removal that came after its caller gave up.
+var errNobodyWaits = errors.New("link: nobody waits for the removal")
+
 // errRemove reports a removal that failed. The instance that did the work has
 // logged the reason.
 var errRemove = errors.New("link: the station was not removed")
@@ -37,6 +40,9 @@ type work struct {
 	Traceparent string `json:"traceparent,omitempty"`
 	// RemoveFor asks to remove the station. It is the address of the reply.
 	RemoveFor string `json:"removeFor,omitempty"`
+	// Until is when the caller of the removal stops waiting. Zero: an older
+	// version posted the work.
+	Until time.Time `json:"until,omitzero"`
 	// Session is for [Server.Work], when RemoveFor is empty.
 	Session []byte `json:"session,omitempty"`
 }
@@ -60,7 +66,7 @@ func (s *Server) Post(
 	return s.publishWork(ctx, work{
 		Operator: s.slug(), StationID: stationID,
 		Traceparent: traceparent.FromContext(ctx),
-		RemoveFor:   "", Session: session,
+		RemoveFor:   "", Until: time.Time{}, Session: session,
 	})
 }
 
@@ -70,22 +76,25 @@ func (s *Server) Post(
 // returns an error that wraps [registry.ErrUnknownStation] when there is no
 // such station, also when a fault of the queue made it do the removal a second
 // time. After an error that wraps [context.DeadlineExceeded], the station may
-// be gone.
+// be gone. A removal that did not start by then never starts, so a station that
+// the caller creates again stays. The clocks of the core instances must agree.
 func (s *Server) Remove(ctx context.Context, stationID string) error {
 	address, replies, stop := s.Replies.Expect()
 	defer stop()
 
+	ctx, cancel := context.WithTimeout(ctx, removeTimeout)
+	defer cancel()
+
+	until, _ := ctx.Deadline()
+
 	err := s.publishWork(ctx, work{
 		Operator: s.slug(), StationID: stationID,
 		Traceparent: traceparent.FromContext(ctx),
-		RemoveFor:   address, Session: nil,
+		RemoveFor:   address, Until: until, Session: nil,
 	})
 	if err != nil {
 		return err
 	}
-
-	ctx, cancel := context.WithTimeout(ctx, removeTimeout)
-	defer cancel()
 
 	select {
 	case <-ctx.Done():
@@ -143,6 +152,10 @@ func noAnswer(context.Context) error { return nil }
 func (s *Server) do(ctx context.Context, task work) (answer, error) {
 	if task.RemoveFor == "" {
 		return noAnswer, s.Work(ctx, task.StationID, task.Session)
+	}
+
+	if !task.Until.IsZero() && time.Now().After(task.Until) {
+		return noAnswer, fmt.Errorf(wrapKind, errGivenUp, errNobodyWaits)
 	}
 
 	err := s.removeNow(ctx, task.StationID)

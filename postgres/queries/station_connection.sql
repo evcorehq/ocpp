@@ -1,11 +1,15 @@
 -- name: GetConnection :one
-SELECT identity, connection_id, gateway_id, boot_id, subprotocol, open
+SELECT
+    identity, connection_id, gateway_id, boot_id, subprotocol,
+    pending_profile, open
 FROM station_connection
 WHERE operator_id = sqlc.arg(operator_id)
     AND identity_key = lower(sqlc.arg(identity)::text);
 
 -- name: ListOpenConnections :many
-SELECT identity, connection_id, gateway_id, boot_id, subprotocol
+SELECT
+    identity, connection_id, gateway_id, boot_id, subprotocol,
+    pending_profile
 FROM station_connection
 WHERE gateway_id = sqlc.arg(gateway_id)
     AND open
@@ -42,7 +46,7 @@ WHERE EXISTS (
 -- name: OpenConnection :exec
 INSERT INTO station_connection (
     operator_id, identity_key, identity, connection_id, gateway_id,
-    boot_id, subprotocol, open
+    boot_id, subprotocol, pending_profile, open
 )
 VALUES (
     sqlc.arg(operator_id),
@@ -52,6 +56,7 @@ VALUES (
     sqlc.arg(gateway_id),
     sqlc.arg(boot_id),
     sqlc.arg(subprotocol),
+    sqlc.arg(pending_profile),
     true
 )
 ON CONFLICT (operator_id, identity_key) DO UPDATE
@@ -60,6 +65,7 @@ SET identity = excluded.identity,
     gateway_id = excluded.gateway_id,
     boot_id = excluded.boot_id,
     subprotocol = excluded.subprotocol,
+    pending_profile = excluded.pending_profile,
     open = true;
 
 -- name: CloseConnection :execrows

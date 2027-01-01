@@ -461,11 +461,12 @@ func TestHandle_ConnectAcceptsKnownStation(t *testing.T) {
 	fix.wantMethods(t, opened+firstConn)
 
 	want := Conn{
-		StationID:    station,
-		ConnectionID: firstConn,
-		GatewayID:    gatewayA,
-		BootID:       bootID,
-		Subprotocol:  ocpp16,
+		StationID:      station,
+		ConnectionID:   firstConn,
+		GatewayID:      gatewayA,
+		BootID:         bootID,
+		Subprotocol:    ocpp16,
+		PendingProfile: noProfile,
 	}
 
 	route, err := fix.server.Route(context.Background(), station)

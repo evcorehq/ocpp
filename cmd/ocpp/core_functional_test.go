@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -269,8 +270,44 @@ func (fix fixture) dial(
 	authorization string,
 ) *gateway.ConnectResult {
 	t.Helper()
+	fix.ask(t, connID, authorization)
+
+	return fix.gateway.receive(t).GetConnectResult()
+}
+
+// redial is dial for a new connection of a station that still has one. The
+// core closes the old one when it accepts the new one.
+func (fix fixture) redial(
+	t *testing.T,
+	authorization string,
+) *gateway.ConnectResult {
+	t.Helper()
+	fix.ask(t, newConnID(), authorization)
+
+	for {
+		answer := fix.gateway.receive(t)
+		if answer.GetClose() == nil {
+			return answer.GetConnectResult()
+		}
+	}
+}
+
+// newConnID returns a connection ID that a gateway makes now: a UUID of
+// version 7.
+func newConnID() string {
+	const low = 1 << 16
+
+	now := time.Now().UnixMilli()
+
+	return fmt.Sprintf("%08x-%04x-7000-8000-000000000001", now/low, now%low)
+}
+
+// ask publishes the Connect of a connection.
+func (fix fixture) ask(t *testing.T, connectionID, authorization string) {
+	t.Helper()
 
 	msg := fix.envelope()
+	msg.ConnectionId = connectionID
 	msg.Subprotocol = ""
 	msg.Body = &gateway.GatewayMessage_Connect{
 		Connect: &gateway.Connect{ //nolint:exhaustruct_v5 // deprecated field
@@ -281,8 +318,6 @@ func (fix fixture) dial(
 		},
 	}
 	fix.gateway.publish(t, msg)
-
-	return fix.gateway.receive(t).GetConnectResult()
 }
 
 func (fix fixture) frame(t *testing.T, data string) {
@@ -608,10 +643,10 @@ func TestCore_ChangesPassword(t *testing.T) {
 	fix.changePassword(t, refusedKey, "Rejected")
 	fix.changePassword(t, newKey, "Accepted")
 
-	wantRefused(t, fix.dial(t, basic(t, oldKey)), http.StatusUnauthorized)
-	wantRefused(t, fix.dial(t, basic(t, refusedKey)), http.StatusUnauthorized)
+	wantRefused(t, fix.redial(t, basic(t, oldKey)), http.StatusUnauthorized)
+	wantRefused(t, fix.redial(t, basic(t, refusedKey)), http.StatusUnauthorized)
 
-	got := fix.dial(t, basic(t, newKey))
+	got := fix.redial(t, basic(t, newKey))
 	if got.GetAccepted() == nil {
 		t.Errorf("ConnectResult %v, want accepted with the new key", got)
 	}

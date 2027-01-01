@@ -171,7 +171,8 @@ func rest(ctx context.Context, pause time.Duration) {
 func noConn() Conn {
 	return Conn{
 		StationID: "", ConnectionID: "", GatewayID: "", BootID: "",
-		Subprotocol: "",
+		Subprotocol:    "",
+		PendingProfile: noProfile,
 	}
 }
 
@@ -534,11 +535,12 @@ func slugOf(msg *gateway.GatewayMessage) string {
 // connOf returns the connection that msg is about.
 func connOf(msg *gateway.GatewayMessage) Conn {
 	return Conn{
-		StationID:    msg.GetStationId(),
-		ConnectionID: msg.GetConnectionId(),
-		GatewayID:    msg.GetGatewayId(),
-		BootID:       msg.GetBootId(),
-		Subprotocol:  msg.GetSubprotocol(),
+		StationID:      msg.GetStationId(),
+		ConnectionID:   msg.GetConnectionId(),
+		GatewayID:      msg.GetGatewayId(),
+		BootID:         msg.GetBootId(),
+		Subprotocol:    msg.GetSubprotocol(),
+		PendingProfile: noProfile,
 	}
 }
 

@@ -151,11 +151,12 @@ func TestStations_RefusesBrokenRows(t *testing.T) {
 
 func conn(stationID, connectionID, gatewayID string) link.Conn {
 	return link.Conn{
-		StationID:    stationID,
-		ConnectionID: connectionID,
-		GatewayID:    gatewayID,
-		BootID:       "0190a5c8-0000-7000-8000-000000000000",
-		Subprotocol:  subprotocol,
+		StationID:      stationID,
+		ConnectionID:   connectionID,
+		GatewayID:      gatewayID,
+		BootID:         "0190a5c8-0000-7000-8000-000000000000",
+		Subprotocol:    subprotocol,
+		PendingProfile: ocppsecurity.ProfileBasic,
 	}
 }
 

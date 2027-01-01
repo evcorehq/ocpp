@@ -24,11 +24,12 @@ const openFailed = "Open: %v"
 
 func routeConnOf(connID string) Conn {
 	return Conn{
-		StationID:    routeStation,
-		ConnectionID: connID,
-		GatewayID:    routeGateway,
-		BootID:       otherConn,
-		Subprotocol:  routeProtocol,
+		StationID:      routeStation,
+		ConnectionID:   connID,
+		GatewayID:      routeGateway,
+		BootID:         otherConn,
+		Subprotocol:    routeProtocol,
+		PendingProfile: noProfile,
 	}
 }
 

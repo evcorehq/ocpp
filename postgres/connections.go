@@ -10,6 +10,7 @@ import (
 
 	"github.com/evcorehq/ocpp/link"
 	"github.com/evcorehq/ocpp/postgres/gen"
+	"github.com/evcorehq/ocppsecurity"
 )
 
 // noRows is the count of rows of a statement that changed nothing.
@@ -57,11 +58,12 @@ func (c *Connections) Link(
 
 	return link.Link{
 		Conn: link.Conn{
-			StationID:    row.Identity,
-			ConnectionID: row.ConnectionID,
-			GatewayID:    row.GatewayID,
-			BootID:       row.BootID,
-			Subprotocol:  row.Subprotocol,
+			StationID:      row.Identity,
+			ConnectionID:   row.ConnectionID,
+			GatewayID:      row.GatewayID,
+			BootID:         row.BootID,
+			Subprotocol:    row.Subprotocol,
+			PendingProfile: ocppsecurity.Profile(row.PendingProfile),
 		},
 		Open: row.Open,
 	}, nil
@@ -85,11 +87,12 @@ func (c *Connections) Node(
 	conns := make([]link.Conn, len(rows))
 	for index, row := range rows {
 		conns[index] = link.Conn{
-			StationID:    row.Identity,
-			ConnectionID: row.ConnectionID,
-			GatewayID:    row.GatewayID,
-			BootID:       row.BootID,
-			Subprotocol:  row.Subprotocol,
+			StationID:      row.Identity,
+			ConnectionID:   row.ConnectionID,
+			GatewayID:      row.GatewayID,
+			BootID:         row.BootID,
+			Subprotocol:    row.Subprotocol,
+			PendingProfile: ocppsecurity.Profile(row.PendingProfile),
 		}
 	}
 
@@ -124,13 +127,17 @@ func (c *Connections) Connected(
 
 // Open implements [link.Routes].
 func (c *Connections) Open(ctx context.Context, conn link.Conn) error {
+	//nolint:gosec // a valid profile is 0 to 3
+	pending := int32(conn.PendingProfile)
+
 	err := c.queries().OpenConnection(ctx, gen.OpenConnectionParams{
-		OperatorID:   c.operatorID,
-		Identity:     conn.StationID,
-		ConnectionID: conn.ConnectionID,
-		GatewayID:    conn.GatewayID,
-		BootID:       conn.BootID,
-		Subprotocol:  conn.Subprotocol,
+		OperatorID:     c.operatorID,
+		Identity:       conn.StationID,
+		ConnectionID:   conn.ConnectionID,
+		GatewayID:      conn.GatewayID,
+		BootID:         conn.BootID,
+		Subprotocol:    conn.Subprotocol,
+		PendingProfile: pending,
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: open connection: %w", err)

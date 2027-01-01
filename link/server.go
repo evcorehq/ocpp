@@ -15,6 +15,7 @@ import (
 	"github.com/evcorehq/ocppcore/registry"
 	"github.com/evcorehq/ocppgateway/traceparent"
 	"github.com/evcorehq/ocppqueue"
+	"github.com/evcorehq/ocppsecurity"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 )
@@ -232,7 +233,7 @@ func (s *Server) connect(
 		return err
 	}
 
-	status, err := s.admit(ctx, conn, request)
+	conn, status, err := s.admit(ctx, conn, request)
 	if err != nil {
 		return err
 	}
@@ -241,6 +242,11 @@ func (s *Server) connect(
 		trace.SpanFromContext(ctx).SetAttributes(
 			refusedKey.Int64(int64(status)),
 		)
+
+		err = s.endRefused(ctx, conn)
+		if err != nil {
+			return err
+		}
 
 		return s.publish(ctx, conn, refused(status))
 	}
@@ -253,6 +259,25 @@ func (s *Server) connect(
 	}
 
 	return s.accept(ctx, conn)
+}
+
+// endRefused ends conn when an earlier delivery of its Connect opened it: the
+// gateway sends no Closed after a refusal.
+func (s *Server) endRefused(ctx context.Context, conn Conn) error {
+	route, err := s.Route(ctx, conn.StationID)
+
+	switch {
+	case errors.Is(err, ErrOffline):
+		return nil
+	case err != nil:
+		return err
+	case !sameConnection(route, conn):
+		return nil
+	default:
+		return s.end(ctx, route, Closure{
+			Code: closePolicy, Reason: reasonRefused,
+		})
+	}
 }
 
 // accept makes conn the connection of its station, and tells the gateway.
@@ -478,7 +503,8 @@ func (s *Server) takeOver(
 // The newest connection is the one whose Connect came last in queue
 // order (docs/adr/0030 section 4, docs/adr/0013). So a Connect always
 // takes over, while a Frame takes over only when the server has no record of
-// the station at all.
+// the station at all. The first Frame of the open connection settles its
+// security profile.
 func (s *Server) makeRoom(
 	ctx context.Context,
 	conn Conn,
@@ -493,12 +519,28 @@ func (s *Server) makeRoom(
 		return s.makeRoomUnrecorded(ctx, conn)
 	case err != nil:
 		return superseded, fmt.Errorf(wrapLink, err)
-	case sameConnection(last.Conn, conn) && last.Open:
-		return alreadyOpen, nil
-	case sameConnection(last.Conn, conn) || !connect:
-		return superseded, nil
+	case connect:
+		return s.makeRoomFor(ctx, conn, last)
+	case last.Open && sameConnection(last.Conn, conn):
+		return alreadyOpen, s.settleProfile(ctx, last.Conn)
 	default:
+		return superseded, nil
+	}
+}
+
+// makeRoomFor is makeRoom for a Connect of a station with the record last.
+func (s *Server) makeRoomFor(
+	ctx context.Context,
+	conn Conn,
+	last Link,
+) (int, error) {
+	switch {
+	case !sameConnection(last.Conn, conn):
 		return tookOver, s.replace(ctx, last)
+	case last.Open:
+		return alreadyOpen, nil
+	default:
+		return superseded, nil
 	}
 }
 
@@ -590,12 +632,13 @@ func (s *Server) closeEngine(
 // admit checks the connection request of a station against the registry. It
 // returns noStatus when the station may connect, and else the HTTP status
 // that refuses it. It records what the connection shows: the subprotocol,
-// and the new password or profile that the station uses now.
+// and the new password or profile that the station uses now. The connection
+// that it returns has the profile that waits for a Frame.
 func (s *Server) admit(
 	ctx context.Context,
 	conn Conn,
 	connect *gateway.Connect,
-) (uint32, error) {
+) (Conn, uint32, error) {
 	request := registry.Request{
 		Identity:      conn.StationID,
 		Authorization: connect.GetAuthorization(),
@@ -605,20 +648,23 @@ func (s *Server) admit(
 
 	station, err := s.Registry.Station(ctx, conn.StationID)
 	if errors.Is(err, registry.ErrUnknownStation) || !s.allows(conn) {
-		return statusNotFound, nil
+		return conn, statusNotFound, nil
 	}
 
 	if err != nil {
-		return noStatus, fmt.Errorf(wrapLink, err)
+		return conn, noStatus, fmt.Errorf(wrapLink, err)
 	}
 
-	admitted, err := s.admitted(ctx, conn, station, request)
+	admitted, pending, err := s.admitted(ctx, conn, station, request)
 	if err != nil {
-		return statusUnauthorized, nil //nolint:nilerr // a refusal, no fault
+		//nolint:nilerr // a refusal, no fault
+		return conn, statusUnauthorized, nil
 	}
 
 	if admitted.Equal(station) {
-		return noStatus, nil
+		conn.PendingProfile = pending
+
+		return conn, noStatus, nil
 	}
 
 	return s.recordAdmission(ctx, conn, request)
@@ -628,24 +674,27 @@ func (s *Server) admit(
 var errProfile = errors.New("link: security profile not allowed")
 
 // admitted returns the station after the connection of request, or an error
-// when the registry or the OCPP version of conn refuses it.
+// when the registry or the OCPP version of conn refuses it. The profile is the
+// new one that waits for a Frame, or profile 0.
 func (s *Server) admitted(
 	ctx context.Context,
 	conn Conn,
 	station registry.Station,
 	request registry.Request,
-) (registry.Station, error) {
+) (registry.Station, ocppsecurity.Profile, error) {
 	admitted, err := station.Admit(request)
 	if err != nil {
-		return station, fmt.Errorf(wrapLink, err)
+		return station, noProfile, fmt.Errorf(wrapLink, err)
 	}
 
 	engine, served := s.Engines[conn.Subprotocol]
 	if served && !engine.AllowsProfile(ctx, conn, admitted.SecurityProfile) {
-		return station, errProfile
+		return station, noProfile, errProfile
 	}
 
-	return connectedWith(admitted, conn.Subprotocol), nil
+	admitted, pending := s.holdProfile(conn, station, admitted)
+
+	return connectedWith(admitted, conn.Subprotocol), pending, nil
 }
 
 // allows reports whether the version of conn allows its station identity. The
@@ -690,30 +739,32 @@ func (s *Server) recordAdmission(
 	ctx context.Context,
 	conn Conn,
 	request registry.Request,
-) (uint32, error) {
+) (Conn, uint32, error) {
 	status := uint32(noStatus)
 
 	err := s.Registry.Update(ctx, conn.StationID,
 		func(station registry.Station) registry.Station {
-			admitted, err := s.admitted(ctx, conn, station, request)
+			admitted, pending, err := s.admitted(ctx, conn, station, request)
 			if err != nil {
 				status = statusUnauthorized
 
 				return station
 			}
 
+			conn.PendingProfile = pending
+
 			return admitted
 		},
 	)
 	if errors.Is(err, registry.ErrUnknownStation) {
-		return statusNotFound, nil
+		return conn, statusNotFound, nil
 	}
 
 	if err != nil {
-		return noStatus, fmt.Errorf(wrapLink, err)
+		return conn, noStatus, fmt.Errorf(wrapLink, err)
 	}
 
-	return status, nil
+	return conn, status, nil
 }
 
 // connectedWith returns the station after a connection with subprotocol. An
