@@ -100,7 +100,8 @@ WHERE kept.position = changed.position::bigint;
 -- ListTransactionEvents lists the events of the transactions at a JSON list of
 -- positions, after one event. The LATERAL query reads the events of one
 -- transaction at a time by the primary key. A plain join can read the events of
--- every other station that lie between them.
+-- every other station that lie between them. The order is that of the list of
+-- positions, so PostgreSQL stops at a full page and leaves the rest unread.
 -- name: ListTransactionEvents :many
 SELECT listed.transaction_position, listed.seq_no, listed.request
 FROM (
@@ -120,7 +121,7 @@ CROSS JOIN LATERAL (
     ORDER BY kept.seq_no
     LIMIT sqlc.arg(max_count)
 ) AS listed
-ORDER BY listed.transaction_position, listed.seq_no
+ORDER BY wanted.position, listed.seq_no
 LIMIT sqlc.arg(max_count);
 
 -- name: SetTransactionEvents :exec
