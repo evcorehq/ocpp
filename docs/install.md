@@ -23,14 +23,15 @@ station --> (ocpp-proxy) --> gateway --> queue --> core --> PostgreSQL
 | CSMS | None | Connect yours to the APIs and the Decider |
 | Telemetry | Off | Give the URL of an OTLP collector |
 
-The Linux packages use the PostgreSQL and the Valkey or Redis server of the
-host. The other two installs bring their own:
+The Linux package `ocpp-server` installs the PostgreSQL and the Valkey of the
+distribution. The package `ocpp` alone uses servers that you already run. The
+other two installs bring their own:
 
 | Install | For | Start |
 | --- | --- | --- |
 | [Docker Compose](#docker-compose) | A laptop, a test bench, a small site | `docker compose up` |
 | [Helm chart](#helm-chart) | Kubernetes | `helm install` |
-| [Linux packages](../README.md#linux-packages) | A host with systemd | `dpkg -i` or `rpm -i`. ocpp-proxy is not in them |
+| [Linux packages](../README.md#linux-packages) | A host with systemd | `apt install` or `dnf install`. ocpp-proxy is not in them |
 
 ## Docker Compose
 

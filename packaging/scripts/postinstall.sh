@@ -38,8 +38,11 @@ if ! grep -q '^OCPP_QUEUE_URL=' "${settings}"; then
     "$(grep '^OCPP_QUEUE_URL=' /usr/share/ocpp/ocpp.env)" >>"${settings}"
 fi
 
-if [ -e "${installed}" ] && [ "${queue}" = known ]; then
-  if [ -d /run/systemd/system ]; then
+if [ -e "${installed}" ]; then
+  if [ "${queue}" = new ]; then
+    # Without a queue server, ocpp-setup says what to do next.
+    ocpp-setup || true
+  elif [ -d /run/systemd/system ]; then
     systemctl daemon-reload
     systemctl try-restart ocpp-queue.service ocpp.service ocpp-gateway.service
   fi
@@ -49,6 +52,14 @@ fi
 mkdir -p /var/lib/ocpp
 : >"${installed}"
 
-# A host without PostgreSQL or a queue server is not a failed install:
-# ocpp-setup says what to do next.
-ocpp-setup || true
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+fi
+
+# The package ocpp-server runs ocpp-setup after this script.
+cat <<TEXT
+The OCPP engine is installed, and needs a database and a queue to start:
+- On this host: install the package ocpp-server.
+- On other hosts: set OCPP_DATABASE_URL and OCPP_QUEUE_URL in
+  ${settings}. Then run: sudo ocpp-setup
+TEXT

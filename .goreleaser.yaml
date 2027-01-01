@@ -54,20 +54,22 @@ archives:
       - README.md
       - CHANGELOG.md
 
+# Two packages: ocpp has the programs, the settings and the services.
+# ocpp-server adds the servers that they need, for a host that runs it all.
 nfpms:
-  - id: packages
+  - id: ocpp
     package_name: ocpp
     formats: [deb, rpm]
-    vendor: Alexis Sánchez
-    maintainer: Alexis Sánchez <aasanchez@users.noreply.github.com>
-    homepage: https://github.com/evcorehq/ocpp
-    license: MIT
+    vendor: &vendor Alexis Sánchez
+    maintainer: &maintainer Alexis Sánchez <aasanchez@users.noreply.github.com>
+    homepage: &homepage https://github.com/evcorehq/ocpp
+    license: &license MIT
     section: net
     description: |-
       OCPP engine for the CSMS side
       The core and the gateway of the evcore OCPP engine, as two systemd
       services. They need a PostgreSQL 16 database or later, and a Valkey or
-      Redis server, which are not in this package.
+      Redis server. The package ocpp-server installs both on this host.
     contents:
       - src: packaging/systemd/ocpp.service
         dst: /usr/lib/systemd/system/ocpp.service
@@ -93,11 +95,39 @@ nfpms:
     overrides:
       deb:
         dependencies: [passwd]
-        recommends: ["valkey-server | redis-server"]
-        suggests: [postgresql (>= 16)]
+        suggests: [ocpp-server]
       rpm:
         dependencies: [shadow-utils, util-linux]
-        suggests: [postgresql-server >= 16, valkey]
+        suggests: [ocpp-server]
+
+  - id: ocpp-server
+    package_name: ocpp-server
+    # No files of its own, only dependencies and a script.
+    meta: true
+    formats: [deb, rpm]
+    vendor: *vendor
+    maintainer: *maintainer
+    homepage: *homepage
+    license: *license
+    section: net
+    description: |-
+      OCPP engine with its database and queue on one host
+      Installs the package ocpp, PostgreSQL and Valkey, creates the database and
+      starts the services. When the database and the queue are on other hosts,
+      install only ocpp.
+    scripts:
+      postinstall: packaging/scripts/server-postinstall.sh
+    overrides:
+      deb:
+        dependencies:
+          - ocpp
+          - postgresql (>= 16)
+          - valkey-server | redis-server
+      rpm:
+        dependencies:
+          - ocpp
+          - postgresql-server >= 16
+          - valkey
 
 dockers_v2:
   - id: ocpp

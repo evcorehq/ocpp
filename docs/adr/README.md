@@ -51,3 +51,4 @@ Each record holds one decision of the engine as a whole.
 | [0043](0043-queue-drivers.md)                         | The queue is a small port with drivers                          | Accepted | 2026-12-28 |
 | [0044](0044-one-api-for-every-version.md)            | One API for every OCPP version                                  | Accepted | 2026-12-29 |
 | [0045](0045-postgresql-16-or-later.md)               | PostgreSQL 16 or later                                          | Accepted | 2027-01-01 |
+| [0046](0046-two-linux-packages.md)                   | Two Linux packages: ocpp and ocpp-server                        | Accepted | 2027-01-01 |

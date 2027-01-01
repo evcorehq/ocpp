@@ -527,13 +527,20 @@ jobs:
           version: v2.20.7
           args: release --snapshot --clean --skip=sign
 
-      # The hosts are containers, so this runner tests them at the same time.
+      # Enterprise Linux has SELinux on, which a container cannot show.
+      - name: Install the tools for the virtual machine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+          sudo chmod 666 /dev/kvm
+
+      # Two containers and a virtual machine, all at the same time.
       - name: Test the packages on Debian 13, Ubuntu 24.04 and Rocky Linux 9
         run: |
           pids=()
-          packaging/test/test-package.sh dist/*_linux_amd64.deb debian:13 > debian.log 2>&1 & pids+=($!)
-          packaging/test/test-package.sh dist/*_linux_amd64.deb ubuntu:24.04 > ubuntu.log 2>&1 & pids+=($!)
-          packaging/test/test-package.sh dist/*_linux_amd64.rpm rockylinux/rockylinux:9 > rocky.log 2>&1 & pids+=($!)
+          packaging/test/test-package.sh dist/ocpp_*_linux_amd64.deb dist/ocpp-server_*.deb debian:13 > debian.log 2>&1 & pids+=($!)
+          packaging/test/test-package.sh dist/ocpp_*_linux_amd64.deb dist/ocpp-server_*.deb ubuntu:24.04 > ubuntu.log 2>&1 & pids+=($!)
+          packaging/test/test-package-vm.sh dist/ocpp_*_linux_amd64.rpm dist/ocpp-server_*.rpm > rocky.log 2>&1 & pids+=($!)
           failed=0
           for pid in "${pids[@]}"; do wait "${pid}" || failed=1; done
           for host in debian ubuntu rocky; do

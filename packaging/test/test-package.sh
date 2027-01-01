@@ -1,35 +1,34 @@
 #!/usr/bin/env bash
-# Tests a package on a clean host: a container with systemd, and the
-# PostgreSQL of the distribution. It needs Docker.
+# Tests the .deb files on a clean host: a container with systemd. PostgreSQL and
+# the queue server come from the distribution, as dependencies. It needs Docker.
+# test-package-vm.sh tests the .rpm files.
 #
-# usage: packaging/test/test-package.sh <package file> [base image]
+# usage: packaging/test/test-package.sh <ocpp file> <ocpp-server file> [base image]
 set -euo pipefail
 
-if [[ $# -lt 1 || $# -gt 2 ]]; then
-  echo "usage: packaging/test/test-package.sh <package file> [base image]" >&2
+if [[ $# -lt 2 || $# -gt 3 || "$1" != *.deb || "$2" != *.deb ]]; then
+  echo "usage: packaging/test/test-package.sh <ocpp file> <ocpp-server file> [base image]" >&2
   exit 2
 fi
 
 package="$1"
+server_package="$2"
 folder="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-case "${package}" in
-  *.deb) format=deb base="${2:-debian:13}" ;;
-  *.rpm) format=rpm base="${2:-rockylinux/rockylinux:9}" ;;
-  *) echo "not a .deb or .rpm file: ${package}" >&2; exit 2 ;;
-esac
+base="${3:-debian:13}"
 
 # One tag for each base, so tests of two bases can run at the same time.
 image="ocpp-package-test:${base//[^a-z0-9.]/-}"
 docker build --tag "${image}" --build-arg "BASE=${base}" \
-  --file "${folder}/${format}.Dockerfile" "${folder}"
+  --file "${folder}/deb.Dockerfile" "${folder}"
 
 # systemd needs a writable cgroup tree and its own /run.
 container="$(docker run --detach --privileged --tmpfs /run --tmpfs /tmp \
   "${image}")"
 trap 'docker rm --force "${container}" >/dev/null' EXIT
 
-docker cp "${package}" "${container}:/root/ocpp.${format}"
+docker cp "${package}" "${container}:/root/ocpp.deb"
+docker cp "${server_package}" "${container}:/root/ocpp-server.deb"
 docker cp "${folder}/check-install.sh" "${container}:/root/check-install.sh"
 
 for _ in $(seq 60); do
@@ -38,11 +37,5 @@ for _ in $(seq 60); do
   sleep 1
 done
 
-if [[ "${format}" == rpm ]]; then
-  # The PostgreSQL packages for Enterprise Linux create no database cluster.
-  docker exec "${container}" postgresql-setup --initdb
-  docker exec "${container}" systemctl start postgresql
-fi
-
 docker exec "${container}" \
-  bash /root/check-install.sh "/root/ocpp.${format}"
+  bash /root/check-install.sh "/root/ocpp.deb" "/root/ocpp-server.deb"

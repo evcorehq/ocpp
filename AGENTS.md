@@ -27,8 +27,8 @@ What belongs here:
   `grpc21`: the proto form of its events and of its read models, and the client
   of the Decider. They import no database.
 - The gateway contract server and the Administration API server.
-- The files of a release: `.goreleaser.yaml`, and the Linux package under
-  `packaging/` (ADR 0035). A new setting also goes in `packaging/ocpp.env`
+- The files of a release: `.goreleaser.yaml`, and the Linux packages under
+  `packaging/` (ADR 0035, ADR 0046). A new setting also goes in `packaging/ocpp.env`
   when an operator needs it.
 - The engine's design ([docs/design.md](docs/design.md)) and its
   architecture decision records ([docs/adr/](docs/adr/README.md)).
@@ -95,7 +95,7 @@ To build and test the Linux packages, you need
 
 ```sh
 goreleaser release --snapshot --clean --skip=sign
-packaging/test/test-package.sh dist/*_linux_amd64.deb
+packaging/test/test-package.sh dist/ocpp_*_linux_amd64.deb dist/ocpp-server_*.deb
 ```
 
 `make api-diff` and `make release-check` download their tools with `go run`.

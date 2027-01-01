@@ -86,28 +86,31 @@ to use the engine for a CSMS, a test bench or an energy management system.
 
 ## Linux packages
 
-Each [release](https://github.com/evcorehq/ocpp/releases) has a `.deb` and an
-`.rpm`, for amd64 and arm64. A package holds the core and the gateway, as two
-systemd services. Two servers are not in it, so install them first:
+Each [release](https://github.com/evcorehq/ocpp/releases) has two packages, as
+`.deb` and `.rpm` files:
 
-- PostgreSQL 16 or later: `postgresql` on Debian and Ubuntu, `postgresql-server`
-  on Red Hat. Enterprise Linux 9 needs `dnf module enable postgresql:16` first.
-  Red Hat systems neither create the database cluster nor start the server. For
-  a new server, run `sudo postgresql-setup --initdb`, then
-  `sudo systemctl enable --now postgresql`.
-- Valkey or Redis, from your distribution: `valkey-server` or `redis-server` on
-  Debian and Ubuntu, `valkey` or `redis` on Red Hat.
+| Package | Holds | For |
+| --- | --- | --- |
+| `ocpp` | The core and the gateway, their settings and their systemd services | A host that uses a database and a queue on other hosts |
+| `ocpp-server` | No files. It installs `ocpp`, PostgreSQL and Valkey, and sets them up | One host that runs it all |
+
+For one host, install both files. `apt` and `dnf` get PostgreSQL and Valkey from
+your distribution:
 
 ```sh
-sudo dpkg -i ocpp_*_linux_amd64.deb   # Debian, Ubuntu
-sudo rpm -i ocpp_*_linux_amd64.rpm    # Red Hat, Rocky, Alma
+# Debian 13, Ubuntu 24.04
+sudo apt install ./ocpp_*_linux_amd64.deb ./ocpp-server_*_linux_all.deb
+
+# Red Hat, Rocky, Alma. Version 9 has PostgreSQL 16 as a module:
+sudo dnf module enable postgresql:16
+sudo dnf install ./ocpp_*_linux_amd64.rpm ./ocpp-server_*_linux_all.rpm
 ```
 
-When both are on the same host, the install creates the database `ocpp`, makes a
-random API token and starts the services. The queue is a third service,
-`ocpp-queue`: a Valkey or Redis server for the engine only, on a Unix socket. It
-does not touch the server that your distribution runs. The engine is then
-ready. Create a station, and it can connect to `ws://<host>:9000/CP001`:
+The install creates the database `ocpp`, makes a random API token and starts the
+services. The queue is a third service, `ocpp-queue`: a Valkey or Redis server
+for the engine only, on a Unix socket. It does not touch the server that your
+distribution runs. The engine is then ready. Create a station, and it can connect
+to `ws://<host>:9000/CP001`:
 
 ```sh
 token="$(sudo sed -n 's/^OCPP_API_TOKEN="\(.*\)"/\1/p' /etc/ocpp/ocpp.env)"
@@ -115,9 +118,9 @@ curl -X POST localhost:8080/v1/stations \
     -H "Authorization: Bearer $token" -d '{"stationId":"CP001"}'
 ```
 
-When one is not there yet, or is on another host, the package installs and the
-services wait. Install the missing server, or set `OCPP_DATABASE_URL` or
-`OCPP_QUEUE_URL` in `/etc/ocpp/ocpp.env`. Then run `sudo ocpp-setup`.
+For a database and a queue on other hosts, install only `ocpp`. Set
+`OCPP_DATABASE_URL` and `OCPP_QUEUE_URL` in `/etc/ocpp/ocpp.env`, then run
+`sudo ocpp-setup`. It starts the services.
 
 | To | Do |
 | --- | --- |
@@ -125,7 +128,7 @@ services wait. Install the missing server, or set `OCPP_DATABASE_URL` or
 | Read the log | `journalctl -u ocpp -u ocpp-gateway -u ocpp-queue` |
 | Open the API to other hosts | Set `OCPP_API_LISTEN_ADDRESS` and the two `OCPP_API_TLS_` files. The API listens on `127.0.0.1:8080` until then |
 | Upgrade | Install the new package. It keeps the settings and the data, and restarts the queue, the core and the gateway, so the stations connect again |
-| Remove | `sudo dpkg -r ocpp` or `sudo rpm -e ocpp`. The settings stay; `sudo dpkg --purge ocpp` deletes them. The database always stays |
+| Remove | `sudo apt remove ocpp` or `sudo dnf remove ocpp`, which also removes `ocpp-server`. The settings stay; `sudo apt purge ocpp` deletes them. The database always stays |
 
 A release also has archives with both programs for Linux, macOS and Windows,
 and the images `ghcr.io/evcorehq/ocpp` and `ghcr.io/evcorehq/ocpp-gateway`.
@@ -137,7 +140,8 @@ cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-[ADR 0035](docs/adr/0035-linux-packages.md) explains the choices.
+[ADR 0035](docs/adr/0035-linux-packages.md) and
+[ADR 0046](docs/adr/0046-two-linux-packages.md) explain the choices.
 
 ## Usage
 
