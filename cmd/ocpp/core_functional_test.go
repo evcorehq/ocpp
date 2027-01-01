@@ -748,7 +748,7 @@ func TestServe_StopsAtOnce(t *testing.T) {
 
 		composed := newMemoryCore(memory.NewBroker().Open())
 
-		err := serve(ctx, composed, settings.Core{
+		err := serve(ctx, composed, gatewaysElsewhere, settings.Core{
 			DatabaseURL:       "",
 			QueueURL:          "",
 			APIListenAddress:  loopback,
@@ -779,8 +779,8 @@ func TestServe_TLSFileMissing(t *testing.T) {
 	config.APITLSKeyFile = missing
 
 	err := serve(
-		t.Context(), newMemoryCore(memory.NewBroker().Open()), *config,
-		slog.New(slog.DiscardHandler),
+		t.Context(), newMemoryCore(memory.NewBroker().Open()),
+		gatewaysElsewhere, *config, slog.New(slog.DiscardHandler),
 	)
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("serve: %v, want os.ErrNotExist", err)

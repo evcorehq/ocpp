@@ -1,15 +1,20 @@
 #!/bin/sh
-# ocpp-setup makes the OCPP engine ready for stations. It creates the
-# database on the PostgreSQL of this host, then starts the queue, the core and
-# the gateway. The install of the package ocpp-server runs it. Run it yourself
-# after you install PostgreSQL, Valkey or Redis, or change /etc/ocpp/ocpp.env:
-# it keeps what exists.
+# ocpp-setup applies /etc/ocpp/ocpp.env. It creates the database on the PostgreSQL
+# of this host, and starts the services that the settings ask for. It keeps the
+# data, so run it after each change of the settings.
+#
+# With --install, a package runs it. It then does something only after a new
+# install that is not set up yet, and it never fails.
 set -eu
 
 settings=/etc/ocpp/ocpp.env
 template=/usr/share/ocpp/ocpp.env
 socket=/var/run/postgresql
 minimum=160000
+# The install makes this file, and the first setup that works deletes it.
+pending=/var/lib/ocpp/setup-pending
+# A package that runs the engine with services of its own has this file.
+managed=/usr/share/ocpp/managed
 
 fail() {
   echo "ocpp-setup: $*" >&2
@@ -22,10 +27,34 @@ query() {
     psql -h "${socket}" -d postgres -XtAq -v ON_ERROR_STOP=1 -c "$1"
 }
 
+server_version() {
+  query 'SHOW server_version_num' 2>/dev/null
+}
+
+# start_postgresql does what Debian does and Red Hat leaves to the administrator:
+# it creates the PostgreSQL cluster and starts it. A cluster that exists keeps
+# its data.
+start_postgresql() {
+  [ -d /run/systemd/system ] && command -v postgresql-setup >/dev/null \
+    || return 0
+
+  if [ ! -e /var/lib/pgsql/data/PG_VERSION ]; then
+    postgresql-setup --initdb || true
+  fi
+
+  # rpm creates the folder of the socket only at the end of the whole install,
+  # and PostgreSQL does not start without it.
+  systemd-tmpfiles --create postgresql.conf || true
+  systemctl enable --now postgresql.service || true
+}
+
 create_database() {
-  version="$(query 'SHOW server_version_num' 2>/dev/null)" || fail \
-    "no PostgreSQL answers on this host. Install and start PostgreSQL 16" \
-    "or later, or set OCPP_DATABASE_URL in ${settings}. Then run: sudo ocpp-setup"
+  server_version >/dev/null || start_postgresql
+
+  version="$(server_version)" || fail \
+    "no PostgreSQL answers on this host. Install PostgreSQL 16 or later" \
+    "(Debian and Ubuntu: sudo apt install postgresql), or set" \
+    "OCPP_DATABASE_URL in ${settings}. Then run: sudo ocpp-setup"
 
   if [ "${version}" -lt "${minimum}" ]; then
     fail "the PostgreSQL of this host is too old: the engine needs version" \
@@ -71,24 +100,58 @@ core_serves() {
     /usr/bin/ocpp healthcheck >/dev/null 2>&1
 }
 
+# start_services restarts the core, and the gateway when it is apart.
 start_services() {
-  systemctl enable --quiet ocpp.service ocpp-gateway.service
-  systemctl restart ocpp.service ocpp-gateway.service
+  systemctl enable --quiet "$@"
+  systemctl restart "$@"
 
   tries=30
   until core_serves; do
     tries=$((tries - 1))
     if [ "${tries}" -eq 0 ]; then
-      fail "the core does not serve yet. See: journalctl -u ocpp"
+      fail "the engine does not serve yet. See: journalctl -u ocpp"
     fi
     sleep 1
   done
 
-  systemctl is-active --quiet ocpp-gateway.service || fail \
-    "the gateway does not run. See: journalctl -u ocpp-gateway"
+  # With two names, is-active is content when one of them runs.
+  for service in "$@"; do
+    systemctl is-active --quiet "${service}" || fail \
+      "${service} does not run. See: journalctl -u ${service}"
+  done
+}
+
+# start_engine starts the services for the size of the install (ADR 0049).
+start_engine() {
+  case "$(setting OCPP_QUEUE_URL "${settings}")" in
+    memory://)
+      # The core takes over the port of the gateway.
+      systemctl disable --quiet --now ocpp-gateway.service ocpp-queue.service
+      start_services ocpp.service
+      ;;
+    unix:///run/ocpp-queue/queue.sock)
+      start_queue
+      start_services ocpp.service ocpp-gateway.service
+      ;;
+    *)
+      systemctl disable --quiet --now ocpp-queue.service
+      start_services ocpp.service ocpp-gateway.service
+      ;;
+  esac
 }
 
 [ "$(id -u)" -eq 0 ] || fail "run it as root: sudo ocpp-setup"
+
+if [ "${1:-}" = --install ]; then
+  if [ -e "${pending}" ] && [ ! -e "${managed}" ]; then
+    "$0" || true
+  fi
+  exit 0
+fi
+
+if [ -e "${managed}" ]; then
+  fail "$(cat "${managed}")"
+fi
 
 # PostgreSQL's user cannot read every folder that root can.
 cd /
@@ -98,22 +161,16 @@ if is_default OCPP_DATABASE_URL; then
 fi
 
 if [ ! -d /run/systemd/system ]; then
-  fail "systemd does not run here, so start ocpp and ocpp-gateway yourself"
+  fail "systemd does not run here, so start ocpp yourself"
 fi
 
 systemctl daemon-reload
-
-if is_default OCPP_QUEUE_URL; then
-  start_queue
-else
-  systemctl disable --quiet --now ocpp-queue.service
-fi
-
-start_services
+start_engine
+rm -f "${pending}"
 
 cat <<TEXT
-The OCPP engine runs. Its settings are in ${settings}.
-Create a station with the API, and it can connect to
-ws://<this host>:9000/<station id>, the default address. See
-https://github.com/evcorehq/ocpp#linux-packages
+The OCPP engine runs, and stations can connect.
+- Settings: ${settings}. After a change, run: sudo ocpp-setup
+- Create a station with the API. It connects to ws://<this host>:9000/<station id>,
+  the default address. See https://github.com/evcorehq/ocpp#linux-packages
 TEXT

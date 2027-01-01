@@ -1,3 +1,4 @@
+# Only for a large install (ADR 0049) with its queue on this host.
 [Unit]
 Description=OCPP engine: queue between the core and the gateway
 Documentation=https://github.com/evcorehq/ocpp

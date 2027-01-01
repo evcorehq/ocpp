@@ -56,3 +56,5 @@ Each record holds one decision of the engine as a whole.
 | [0048](0048-a-slow-decider-loses-calls.md)           | A slow Decider loses calls                                      | Accepted | 2027-01-01 |
 | [0049](0049-small-install-in-one-program.md)         | A small install joins the gateway and the core in one program   | Accepted | 2027-01-01 |
 | [0050](0050-a-stop-needs-no-decider.md)              | A stop of OCPP 1.6 needs no Decider                             | Accepted | 2027-01-01 |
+| [0051](0051-second-station-address.md)               | A second address, so one gateway serves ws and wss              | Accepted | 2027-01-01 |
+| [0052](0052-one-install-runs-the-engine.md)          | The install of the package ocpp runs the engine                 | Accepted | 2027-01-01 |

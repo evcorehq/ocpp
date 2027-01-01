@@ -1,5 +1,5 @@
 [Unit]
-Description=OCPP engine: core
+Description=OCPP engine
 Documentation=https://github.com/evcorehq/ocpp
 Wants=network-online.target
 After=network-online.target postgresql.service ocpp-queue.service
@@ -16,8 +16,13 @@ EnvironmentFile=/etc/ocpp/ocpp.env
 ExecStart=/usr/bin/ocpp
 Restart=on-failure
 RestartSec=5
+# In a small install, this service has the connections of the stations too
+# (ADR 0049), so it needs as many files as ocpp-gateway.service.
+LimitNOFILE=1048576
 
-CapabilityBoundingSet=
+# Lets a small install listen for stations on port 80 or 443.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=true
 PrivateDevices=true
 PrivateTmp=true

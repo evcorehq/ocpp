@@ -10,9 +10,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
-- A new install of the package `ocpp` no longer creates the
-  database or starts the services. Install `ocpp-server` too, or run
-  `sudo ocpp-setup`. An upgrade changes nothing.
+- A new install of the package `ocpp` is a small install: the service `ocpp` has
+  the connections of the stations, and a restart makes them connect again. Set
+  `OCPP_QUEUE_URL` in `/etc/ocpp/ocpp.env` for the services `ocpp-gateway` and
+  `ocpp-queue`. An upgrade keeps the settings, and so the services (ADR 0049).
 - The generated package `postgres/gen` has other queries for the end of a
   station: `SetTransactionMeterValue` is gone, and the parameters of
   `ListTransactionEvents`, `SetTransactionEvents` and `SetTransactionMessages`
@@ -46,8 +47,17 @@ with the section names of Conventional Changelog. The project follows
 
 - PostgreSQL 16 or later works, not only 19. So the PostgreSQL of Debian 13,
   Ubuntu 24.04 and Enterprise Linux 9 is enough for the packages.
-- The Linux package `ocpp-server` installs the engine with PostgreSQL and Valkey
-  on one host, creates the database and starts the services (ADR 0046).
+- `OCPP_QUEUE_URL=memory://` runs the gateway and the core in the program `ocpp`.
+  A small install needs PostgreSQL and no Redis or Valkey (ADR 0049).
+- One install of the Linux package gives a running engine: `apt install
+  ./ocpp.deb` brings PostgreSQL, creates the database and starts the engine. On a
+  host with PostgreSQL, `dpkg -i ocpp.deb` does too (ADR 0052).
+- `sudo ocpp-setup` applies `/etc/ocpp/ocpp.env` after each change, and starts or
+  stops the services for the size of the install.
+- `OCPP_STATION_TLS_LISTEN_ADDRESS` is a second address of the gateway, for wss.
+  The stations without TLS keep the first one (ADR 0051).
+- The Linux package `ocpp-server` makes PostgreSQL a hard dependency of the engine
+  (ADR 0046).
 
 ### Bug Fixes
 

@@ -41,7 +41,15 @@ type program struct {
 func startProgram(t *testing.T) program {
 	t.Helper()
 
-	broker := memory.NewBroker()
+	return startProgramOn(t, memory.NewBroker(), gatewaysElsewhere)
+}
+
+// startProgramOn is startProgram with the given queue and stations.
+func startProgramOn(
+	t *testing.T, broker *memory.Broker, stations serveStations,
+) program {
+	t.Helper()
+
 	composed := newMemoryCore(broker.Open())
 
 	err := composed.setDefault(t.Context(), apiToken, "")
@@ -55,7 +63,10 @@ func startProgram(t *testing.T) program {
 	config := new(settings.Core)
 	config.APIListenAddress = loopback
 
-	go func() { ended <- serve(ctx, composed, *config, listening(ready)) }()
+	go func() {
+		ended <- serve(ctx, composed, stations, *config,
+			listening("api_listen_address", ready))
+	}()
 
 	address := <-ready
 
@@ -85,12 +96,12 @@ func startProgram(t *testing.T) program {
 	}
 }
 
-// listening returns a logger that gives ready the address of the API.
-func listening(ready chan<- string) *slog.Logger {
+// listening returns a logger that gives ready the address in the attribute key.
+func listening(key string, ready chan<- string) *slog.Logger {
 	return slog.New(slog.NewJSONHandler(discardWriter{}, &slog.HandlerOptions{
 		AddSource: false, Level: nil,
 		ReplaceAttr: func(_ []string, attr slog.Attr) slog.Attr {
-			if attr.Key == "api_listen_address" {
+			if attr.Key == key {
 				ready <- attr.Value.String()
 			}
 
@@ -219,6 +230,7 @@ func TestServe_ListenerFails(t *testing.T) {
 	}
 
 	err = serveOn(t.Context(), newMemoryCore(memory.NewBroker().Open()),
+		gatewaysElsewhere,
 		brokenListener{Listener: listener}, quiet())
 	if !errors.Is(err, errServer) {
 		t.Errorf("serveOn: %v, want errServer", err)

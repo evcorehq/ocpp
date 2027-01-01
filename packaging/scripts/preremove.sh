@@ -9,6 +9,6 @@ case "${1:-}" in
       systemctl disable --quiet --now ocpp-gateway.service ocpp.service \
         ocpp-queue.service
     fi
-    rm -f /var/lib/ocpp/installed
+    rm -f /var/lib/ocpp/installed /var/lib/ocpp/setup-pending
     ;;
 esac

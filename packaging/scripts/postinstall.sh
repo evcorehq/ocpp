@@ -5,6 +5,12 @@ set -eu
 # dpkg also calls this script to undo a failed removal or upgrade.
 case "${1:-}" in
   abort-*) exit 0 ;;
+  # The end of a run of dpkg that installed this package or PostgreSQL. By now,
+  # PostgreSQL runs, whatever the order of the two was.
+  triggered)
+    ocpp-setup --install
+    exit 0
+    ;;
 esac
 
 settings=/etc/ocpp/ocpp.env
@@ -30,18 +36,23 @@ if [ ! -e "${settings}" ]; then
   mv "${settings}.new" "${settings}"
 fi
 
-# Settings from a version without a queue server get the address of the queue.
+# Settings from a version without a queue become those of a small install.
 queue=known
 if ! grep -q '^OCPP_QUEUE_URL=' "${settings}"; then
   queue=new
-  printf '\n# The queue between the core and the gateway: Valkey or Redis.\n%s\n' \
+  printf '\n# memory:// is a small install, without a queue server.\n%s\n' \
     "$(grep '^OCPP_QUEUE_URL=' /usr/share/ocpp/ocpp.env)" >>"${settings}"
 fi
 
 if [ -e "${installed}" ]; then
   if [ "${queue}" = new ]; then
-    # Without a queue server, ocpp-setup says what to do next.
-    ocpp-setup || true
+    # One service replaces the core and the gateway. An engine that somebody
+    # stopped stays off.
+    if systemctl is-active --quiet ocpp.service; then
+      ocpp-setup || true
+    else
+      echo "ocpp does not run. To start it, run: sudo ocpp-setup"
+    fi
   elif [ -d /run/systemd/system ]; then
     systemctl daemon-reload
     systemctl try-restart ocpp-queue.service ocpp.service ocpp-gateway.service
@@ -51,15 +62,10 @@ fi
 
 mkdir -p /var/lib/ocpp
 : >"${installed}"
+: >/var/lib/ocpp/setup-pending
 
-if [ -d /run/systemd/system ]; then
-  systemctl daemon-reload
+# ocpp-setup runs at the end of the whole install, because PostgreSQL can be a
+# later part of it. On rpm, the script posttrans.sh runs it.
+if [ -n "${DPKG_MAINTSCRIPT_PACKAGE:-}" ]; then
+  dpkg-trigger --no-await ocpp-setup
 fi
-
-# The package ocpp-server runs ocpp-setup after this script.
-cat <<TEXT
-The OCPP engine is installed, and needs a database and a queue to start:
-- On this host: install the package ocpp-server.
-- On other hosts: set OCPP_DATABASE_URL and OCPP_QUEUE_URL in
-  ${settings}. Then run: sudo ocpp-setup
-TEXT
