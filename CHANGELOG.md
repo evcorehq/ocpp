@@ -25,21 +25,21 @@ with the section names of Conventional Changelog. The project follows
 
 - A CALLRESULTERROR of OCPP 2.1 goes out with the next delivery of the message
   when the queue fails at the first one (FR.06). Before, it got lost.
-  ([#111](https://github.com/evcorehq/ocpp/pull/111))
+  ([#112](https://github.com/evcorehq/ocpp/pull/112))
 - With several cores, a CALL can no longer go out twice after the station
   connects again. A command that waits for its turn while the station reconnects
   now gets Unavailable, and nothing is sent. Before, it went out on the new
   connection.
-  ([#111](https://github.com/evcorehq/ocpp/pull/111))
+  ([#112](https://github.com/evcorehq/ocpp/pull/112))
 - With several cores, the Command API no longer says that nothing was sent for a
   CALL that another core sends.
-  ([#111](https://github.com/evcorehq/ocpp/pull/111))
+  ([#112](https://github.com/evcorehq/ocpp/pull/112))
 - With several cores, a CALL that waits behind another one no longer gets lost
   when two cores save the connection at the same time.
-  ([#111](https://github.com/evcorehq/ocpp/pull/111))
+  ([#112](https://github.com/evcorehq/ocpp/pull/112))
 - `session.Runner.Call` with a context that ended no longer sends the CALL when
   the program has no `Exchange`.
-  ([#111](https://github.com/evcorehq/ocpp/pull/111))
+  ([#112](https://github.com/evcorehq/ocpp/pull/112))
 
 ### Build System
 
