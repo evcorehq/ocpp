@@ -62,6 +62,10 @@ with the section names of Conventional Changelog. The project follows
   ([#146](https://github.com/evcorehq/ocpp/pull/146))
 - The Command API names every rule that a refused request breaks, not only the
   first one. ([#146](https://github.com/evcorehq/ocpp/pull/146))
+- A station that loses its connection while the queue is away for more than 30
+  seconds is offline once the queue is back. Before, GetStation could show it as
+  connected until it connected again.
+  ([ocppgateway#53](https://github.com/evcorehq/ocppgateway/pull/53))
 - No error at the start shows a part of the password of the queue or of the
   database, also when a `/` or a `?` in it is not escaped.
   ([#146](https://github.com/evcorehq/ocpp/pull/146))
