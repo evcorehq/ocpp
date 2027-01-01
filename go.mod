@@ -6,15 +6,15 @@ toolchain go1.26.12
 
 require (
 	github.com/coder/websocket v1.8.17
-	github.com/evcorehq/ocpp16 v0.5.2-0.20270101223827-b37a357822b1
+	github.com/evcorehq/ocpp16 v0.5.2-0.20270101230549-7f7db94fe7ba
 	github.com/evcorehq/ocpp16j v1.2.4-0.20270101131858-fd598478912d
 	github.com/evcorehq/ocpp16messages v1.3.3
 	github.com/evcorehq/ocpp16types v1.2.3
-	github.com/evcorehq/ocpp201 v0.8.2-0.20270101223831-db7b55350647
+	github.com/evcorehq/ocpp201 v0.8.2-0.20270101230552-3fc605a2255c
 	github.com/evcorehq/ocpp201j v1.2.4-0.20270101131858-7b57aa7cda7c
 	github.com/evcorehq/ocpp201messages v1.1.3
 	github.com/evcorehq/ocpp201types v1.2.3
-	github.com/evcorehq/ocpp21 v0.8.2-0.20270101223835-7bc1aa1a3757
+	github.com/evcorehq/ocpp21 v0.8.2-0.20270101230728-378d4bcddee6
 	github.com/evcorehq/ocpp21j v1.2.3-0.20270101131858-2f556a933bdd
 	github.com/evcorehq/ocpp21messages v1.2.2
 	github.com/evcorehq/ocpp21types v1.2.1
