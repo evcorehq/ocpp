@@ -3,11 +3,11 @@
 # has SELinux on, and a container has no SELinux. It needs KVM, qemu-system-x86,
 # qemu-utils and cloud-image-utils.
 #
-# usage: packaging/test/test-package-vm.sh <ocpp file> <ocpp-server file>
+# usage: packaging/test/test-package-vm.sh <evcore-ocpp file> <evcore-ocpp-server file>
 set -euo pipefail
 
 if [[ $# -ne 2 || "$1" != *.rpm || "$2" != *.rpm ]]; then
-  echo "usage: packaging/test/test-package-vm.sh <ocpp file> <ocpp-server file>" >&2
+  echo "usage: packaging/test/test-package-vm.sh <evcore-ocpp file> <evcore-ocpp-server file>" >&2
   exit 2
 fi
 
@@ -71,10 +71,16 @@ copy "${folder}/check-install.sh" check-install.sh
 copy "${package}" ocpp.rpm
 copy "${server_package}" ocpp-server.rpm
 
+# The last release with the old name of the package (ADR 0053).
+curl --fail --silent --show-error --location --retry 3 --output "${work}/ocpp-old.rpm" \
+  https://github.com/evcorehq/ocpp/releases/download/v0.11.1/ocpp_0.11.1_linux_amd64.rpm
+copy "${work}/ocpp-old.rpm" ocpp-old.rpm
+
 # Enterprise Linux 9 has PostgreSQL 13, and 16 as a module.
 on_host dnf module enable -y postgresql:16
 status=0
-on_host bash /root/check-install.sh /root/ocpp.rpm /root/ocpp-server.rpm || status=$?
+on_host bash /root/check-install.sh /root/ocpp.rpm /root/ocpp-server.rpm \
+  /root/ocpp-old.rpm || status=$?
 
 echo "--- the services, with their SELinux domains"
 on_host "ps -eo label,args | grep -E 'ocpp|postgres|valkey' | grep -v grep" || true
@@ -90,7 +96,7 @@ denied
 # that hide a denial, the log has all of them.
 if [[ "${status}" != 0 ]]; then
   echo "--- what SELinux denies to the whole setup"
-  on_host "semodule -DB; setenforce 0; ocpp-setup" || true
+  on_host "semodule -DB; setenforce 0; ocpp-ctl reconfigure" || true
   denied
 fi
 [[ "${status}" == 0 ]]

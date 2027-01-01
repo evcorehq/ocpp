@@ -62,7 +62,18 @@ goes for a save of what the station reported: it counts only while the session
 is the one that the instance loaded. An instance that hangs before it loads the
 session finds none, or the one of a newer connection. So a frame never starts a
 session: only `Open` does, and the program calls it after it checked that the
-connection is open.
+connection is open. An instance marks a connection as ending before it ends the
+session, and closes the connection after it. The program reads the mark again
+after `Open`, also that of a new connection, and ends the session that came too
+late. When that fails, the driver delivers the message again. The program then
+finds the connection closed, and ends the session at that moment.
+
+Two cases have no record of the connection, so there is no mark to read. A frame
+of a connection that the store does not know opens the session first and records
+the connection after it. And when a station was removed, nothing is saved for it
+any more. If the end of a late session fails in the same moment, that session
+stays until a station with the same identity connects.
+
 Work outside the store, such as a frame to a station, can happen twice.
 
 The key of a station is its operator and its identity in lower case, as in

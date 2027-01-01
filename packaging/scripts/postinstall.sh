@@ -8,7 +8,7 @@ case "${1:-}" in
   # The end of a run of dpkg that installed this package or PostgreSQL. By now,
   # PostgreSQL runs, whatever the order of the two was.
   triggered)
-    ocpp-setup --install
+    ocpp-ctl reconfigure --install
     exit 0
     ;;
 esac
@@ -49,9 +49,9 @@ if [ -e "${installed}" ]; then
     # One service replaces the core and the gateway. An engine that somebody
     # stopped stays off.
     if systemctl is-active --quiet ocpp.service; then
-      ocpp-setup || true
+      ocpp-ctl reconfigure || true
     else
-      echo "ocpp does not run. To start it, run: sudo ocpp-setup"
+      echo "ocpp does not run. To start it, run: sudo ocpp-ctl reconfigure"
     fi
   elif [ -d /run/systemd/system ]; then
     systemctl daemon-reload
@@ -64,8 +64,8 @@ mkdir -p /var/lib/ocpp
 : >"${installed}"
 : >/var/lib/ocpp/setup-pending
 
-# ocpp-setup runs at the end of the whole install, because PostgreSQL can be a
+# ocpp-ctl runs at the end of the whole install, because PostgreSQL can be a
 # later part of it. On rpm, the script posttrans.sh runs it.
 if [ -n "${DPKG_MAINTSCRIPT_PACKAGE:-}" ]; then
-  dpkg-trigger --no-await ocpp-setup
+  dpkg-trigger --no-await ocpp-reconfigure
 fi

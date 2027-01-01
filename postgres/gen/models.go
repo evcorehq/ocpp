@@ -86,6 +86,7 @@ type StationConnection struct {
 	OperatorID     string
 	BootID         string
 	PendingProfile int32
+	Ending         bool
 }
 
 type StationMessageID struct {

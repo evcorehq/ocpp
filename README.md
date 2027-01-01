@@ -8,6 +8,10 @@
 `ocpp` composes the evcore OCPP engine: the core program, its settings,
 the station registry and the database migrations.
 
+OCPP is a protocol of the [Open Charge Alliance](https://openchargealliance.org/)
+(OCA). EVcore is an independent project: the OCA does not make, sponsor or certify
+it.
+
 > **Status:** in development, before v1.0.0. The API can change in any
 > commit. Other repositories pin this module by commit until v1.0.0. To run
 > the engine, use a [release](https://github.com/evcorehq/ocpp/releases).
@@ -88,23 +92,23 @@ to use the engine for a CSMS, a test bench or an energy management system.
 
 ## Linux packages
 
-Each [release](https://github.com/evcorehq/ocpp/releases) has the package `ocpp`,
-as `.deb` and `.rpm` files. One install gives a running engine:
+Each [release](https://github.com/evcorehq/ocpp/releases) has the package
+`evcore-ocpp`, as `.deb` and `.rpm` files. One install gives a running engine:
 
 ```sh
 # Debian 13, Ubuntu 24.04
-sudo apt install ./ocpp_*_linux_amd64.deb
+sudo apt install ./evcore-ocpp_*_linux_amd64.deb
 
 # Red Hat, Rocky, Alma. Version 9 has PostgreSQL 16 as a module:
 sudo dnf module enable postgresql:16
-sudo dnf install ./ocpp_*_linux_amd64.rpm
+sudo dnf install ./evcore-ocpp_*_linux_amd64.rpm
 ```
 
 `apt` and `dnf` also install PostgreSQL from your distribution. On a host that
-has PostgreSQL 16 or later, `sudo dpkg -i ocpp_*_linux_amd64.deb` is enough too.
-The install creates the database `ocpp`, makes a random API token and starts the
-service `ocpp`, which is the core and the gateway. Create a station, and it can
-connect to `ws://<host>:9000/CP001`:
+has PostgreSQL 16 or later, `sudo dpkg -i evcore-ocpp_*_linux_amd64.deb` is enough
+too. The install creates the database `ocpp`, makes a random API token and starts
+the service `ocpp`, which is the core and the gateway. Create a station, and it
+can connect to `ws://<host>:9000/CP001`:
 
 ```sh
 token="$(sudo sed -n 's/^OCPP_API_TOKEN="\(.*\)"/\1/p' /etc/ocpp/ocpp.env)"
@@ -113,21 +117,27 @@ curl -X POST localhost:8080/v1/stations \
 ```
 
 Every setting is in `/etc/ocpp/ocpp.env`, with a comment. After a change, run
-`sudo ocpp-setup`: it applies the settings and keeps the data. An upgrade
+`sudo ocpp-ctl reconfigure`: it applies the settings and keeps the data. An upgrade
 keeps this file. It only adds `OCPP_QUEUE_URL` to settings that do not have it.
 
 | To | Do |
 | --- | --- |
-| Change a setting | Edit `/etc/ocpp/ocpp.env`, then `sudo ocpp-setup` |
-| Use a database on another host | Set `OCPP_DATABASE_URL`, then `sudo ocpp-setup`. To install without PostgreSQL, add `--no-install-recommends` to `apt`, or `--setopt=install_weak_deps=False` to `dnf` |
-| Keep the stations connected while the core restarts | Install Valkey and set `OCPP_QUEUE_URL`, then `sudo ocpp-setup`. It starts the services `ocpp-gateway` and `ocpp-queue` too. See [Small and large](docs/install.md#small-and-large) |
-| Read the log | `journalctl -u ocpp -u ocpp-gateway -u ocpp-queue` |
+| Change a setting | Edit `/etc/ocpp/ocpp.env`, then `sudo ocpp-ctl reconfigure` |
+| Use a database on another host | Set `OCPP_DATABASE_URL`, then `sudo ocpp-ctl reconfigure`. To install without PostgreSQL, add `--no-install-recommends` to `apt`, or `--setopt=install_weak_deps=False` to `dnf` |
+| Keep the stations connected while the core restarts | Install Valkey and set `OCPP_QUEUE_URL`, then `sudo ocpp-ctl reconfigure`. It starts the services `ocpp-gateway` and `ocpp-queue` too. See [Small and large](docs/install.md#small-and-large) |
+| See if the engine runs | `sudo ocpp-ctl status` |
+| Stop, start or restart it | `sudo ocpp-ctl stop`, `start` or `restart` |
+| Follow the log | `sudo ocpp-ctl tail` |
 | Open the API to other hosts | Set `OCPP_API_LISTEN_ADDRESS` and the two `OCPP_API_TLS_` files. The API listens on `127.0.0.1:8080` until then |
 | Upgrade | Install the new package. It keeps the settings and the data, and restarts the services that run, so the stations connect again |
-| Remove | `sudo apt remove ocpp` or `sudo dnf remove ocpp`. The settings stay; `sudo apt purge ocpp` deletes them. The database always stays |
+| Remove | `sudo apt remove evcore-ocpp` or `sudo dnf remove evcore-ocpp`. The settings stay; `sudo apt purge evcore-ocpp` deletes them. The database always stays |
 
-The package `ocpp-server` has no files. It makes PostgreSQL a hard dependency, for
-a host that must have its own.
+The package `evcore-ocpp-server` has no files. It makes PostgreSQL a hard
+dependency, for a host that must have its own.
+
+`evcore-ocpp` takes the place of the package `ocpp` of v0.11.1 and earlier, with
+its settings and data. Do not purge the old package after that: its purge deletes
+`/etc/ocpp`.
 
 A release also has archives with both programs for Linux, macOS and Windows,
 and the images `ghcr.io/evcorehq/ocpp` and `ghcr.io/evcorehq/ocpp-gateway`.

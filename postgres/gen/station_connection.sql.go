@@ -40,10 +40,38 @@ func (q *Queries) CloseConnection(ctx context.Context, arg CloseConnectionParams
 	return result.RowsAffected()
 }
 
+const endConnection = `-- name: EndConnection :exec
+UPDATE station_connection
+SET ending = true
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+    AND connection_id = $3
+    AND gateway_id = $4
+    AND open
+`
+
+type EndConnectionParams struct {
+	OperatorID   string
+	Identity     string
+	ConnectionID string
+	GatewayID    string
+}
+
+// EndConnection notes that a core ends an open connection.
+func (q *Queries) EndConnection(ctx context.Context, arg EndConnectionParams) error {
+	_, err := q.db.ExecContext(ctx, endConnection,
+		arg.OperatorID,
+		arg.Identity,
+		arg.ConnectionID,
+		arg.GatewayID,
+	)
+	return err
+}
+
 const getConnection = `-- name: GetConnection :one
 SELECT
     identity, connection_id, gateway_id, boot_id, subprotocol,
-    pending_profile, open
+    pending_profile, open, ending
 FROM station_connection
 WHERE operator_id = $1
     AND identity_key = lower($2::text)
@@ -62,6 +90,7 @@ type GetConnectionRow struct {
 	Subprotocol    string
 	PendingProfile int32
 	Open           bool
+	Ending         bool
 }
 
 func (q *Queries) GetConnection(ctx context.Context, arg GetConnectionParams) (GetConnectionRow, error) {
@@ -75,6 +104,7 @@ func (q *Queries) GetConnection(ctx context.Context, arg GetConnectionParams) (G
 		&i.Subprotocol,
 		&i.PendingProfile,
 		&i.Open,
+		&i.Ending,
 	)
 	return i, err
 }
@@ -237,7 +267,8 @@ SET identity = excluded.identity,
     boot_id = excluded.boot_id,
     subprotocol = excluded.subprotocol,
     pending_profile = excluded.pending_profile,
-    open = true
+    open = true,
+    ending = false
 `
 
 type OpenConnectionParams struct {

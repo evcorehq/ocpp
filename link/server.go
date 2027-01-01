@@ -57,6 +57,10 @@ const noStatus = 0
 // removed.
 const reasonRemoved = "station removed"
 
+// reasonLate is the reason of a session that a late core started while another
+// core ended the connection.
+const reasonLate = "connection ended"
+
 // reasonRefused is the close reason of a connection that its engine refused.
 const reasonRefused = "refused by the CSMS"
 
@@ -290,13 +294,13 @@ func (s *Server) accept(ctx context.Context, conn Conn) error {
 
 	if taken == superseded {
 		// A Connect of a connection that already closed: keep it closed.
-		return s.publish(ctx, conn, closeBody(closeNormal, reasonReplaced))
+		return s.refuseReplaced(ctx, conn)
 	}
 
 	// Open comes before the ConnectResult, and again for a repeated Connect, so
 	// a failed Open is retried when the queue delivers the Connect again.
-	err = s.open(ctx, conn)
-	if err != nil {
+	opened, err := s.openCurrent(ctx, conn)
+	if err != nil || !opened {
 		return err
 	}
 
@@ -417,7 +421,7 @@ func (s *Server) deliver(
 	// heartbeats of its node came too late, so the core closes it.
 	switch taken {
 	case superseded:
-		return s.publish(ctx, conn, closeBody(closeNormal, reasonReplaced))
+		return s.refuseReplaced(ctx, conn)
 	case stationRemoved:
 		return s.publish(ctx, conn, closeBody(closeNormal, reasonRemoved))
 	default:
@@ -432,18 +436,77 @@ func (s *Server) deliver(
 }
 
 // openAndFrame starts the session of conn in its engine, and gives it frame.
+// It does nothing for a connection that another core ends at the same moment
+// (docs/adr/0043 section 1).
 func (s *Server) openAndFrame(
 	ctx context.Context,
 	conn Conn,
 	frame Frame,
 ) error {
-	err := s.open(ctx, conn)
-	if err != nil {
+	ended, err := s.ended(ctx, conn)
+	if err != nil || ended {
+		return err
+	}
+
+	opened, err := s.openCurrent(ctx, conn)
+	if err != nil || !opened {
 		return err
 	}
 
 	//nolint:wrapcheck // deliver wraps it.
 	return s.Engines[conn.Subprotocol].Frame(ctx, conn, frame)
+}
+
+// openCurrent starts the session of conn, and reports whether conn is still the
+// open connection of its station. Another core can end conn before this one
+// starts the session, so a session that comes too late ends again
+// (docs/adr/0043 section 1).
+func (s *Server) openCurrent(ctx context.Context, conn Conn) (bool, error) {
+	err := s.open(ctx, conn)
+	if err != nil {
+		return false, err
+	}
+
+	ended, err := s.ended(ctx, conn)
+	if err != nil || !ended {
+		return !ended, err
+	}
+
+	return false, s.closeLate(ctx, conn)
+}
+
+// refuseReplaced tells the gateway to close conn, which is no longer the
+// connection of its station. It ends the session of conn first: one that came
+// too late is still there when openCurrent failed after it started it.
+func (s *Server) refuseReplaced(ctx context.Context, conn Conn) error {
+	err := s.closeLate(ctx, conn)
+	if err != nil {
+		return err
+	}
+
+	return s.publish(ctx, conn, closeBody(closeNormal, reasonReplaced))
+}
+
+// closeLate ends the session of conn, if it has one, after conn closed.
+func (s *Server) closeLate(ctx context.Context, conn Conn) error {
+	return s.closeEngine(
+		ctx, conn, Closure{Code: closeAbnormal, Reason: reasonLate},
+	)
+}
+
+// ended reports whether conn is no longer the open connection of its station,
+// or a core ends it now.
+func (s *Server) ended(ctx context.Context, conn Conn) (bool, error) {
+	last, err := s.Routes.Link(ctx, conn.StationID)
+	if errors.Is(err, ErrOffline) {
+		return true, nil
+	}
+
+	if err != nil {
+		return false, fmt.Errorf(wrapLink, err)
+	}
+
+	return !last.Open || last.Ending || !sameConnection(last.Conn, conn), nil
 }
 
 // closeCode returns the close code of a Closed message. A number that is no
@@ -626,9 +689,15 @@ func (s *Server) shut(ctx context.Context, conn Conn, closure Closure) error {
 
 // end ends the session of conn in the engine and marks conn closed. The
 // engine comes first: when it fails, conn is still open, so the message that
-// comes again ends it.
+// comes again ends it. The mark of End keeps a late core from starting the
+// session again in between.
 func (s *Server) end(ctx context.Context, conn Conn, closure Closure) error {
-	err := s.closeEngine(ctx, conn, closure)
+	err := s.Routes.End(ctx, conn)
+	if err != nil {
+		return fmt.Errorf(wrapLink, err)
+	}
+
+	err = s.closeEngine(ctx, conn, closure)
 	if err != nil {
 		return err
 	}

@@ -10,7 +10,12 @@ with the section names of Conventional Changelog. The project follows
 
 ### ⚠ BREAKING CHANGES
 
-- A new install of the package `ocpp` is a small install: the service `ocpp` has
+- The Linux package `ocpp` is now `evcore-ocpp`. It takes the place of `ocpp`, and
+  keeps the settings, the data and the names of the services. It starts the
+  engine, also one that was stopped. Do not purge the old package after that: its
+  purge deletes `/etc/ocpp` (ADR 0053).
+- `sudo ocpp-ctl reconfigure` takes the place of `sudo ocpp-setup` (ADR 0053).
+- A new install of the package is a small install: the service `ocpp` has
   the connections of the stations, and a restart makes them connect again. Set
   `OCPP_QUEUE_URL` in `/etc/ocpp/ocpp.env` for the services `ocpp-gateway` and
   `ocpp-queue`. An upgrade keeps the settings, and so the services (ADR 0049).
@@ -28,6 +33,9 @@ with the section names of Conventional Changelog. The project follows
   `link.Routes` must keep it, and has the new method `Settle`. A migration adds
   it to the table `station_connection`.
   ([#126](https://github.com/evcorehq/ocpp/issues/126))
+- `link.Link` has the new field `Ending`, and `link.Routes` has the new method
+  `End`, which sets it. A migration adds it to the table `station_connection`.
+  ([#154](https://github.com/evcorehq/ocpp/issues/154))
 - `session.Runner.Frame` no longer starts a session. Without one of its
   connection, a valid message changes nothing, and `Frame` returns
   `ocppcore.ErrNoSession`. So call `Open` before the first `Frame`.
@@ -47,14 +55,15 @@ with the section names of Conventional Changelog. The project follows
 - `OCPP_QUEUE_URL=memory://` runs the gateway and the core in the program `ocpp`.
   A small install needs PostgreSQL and no Redis or Valkey (ADR 0049).
 - One install of the Linux package gives a running engine: `apt install
-  ./ocpp.deb` brings PostgreSQL, creates the database and starts the engine. On a
-  host with PostgreSQL, `dpkg -i ocpp.deb` does too (ADR 0052).
-- `sudo ocpp-setup` applies `/etc/ocpp/ocpp.env` after each change, and starts or
-  stops the services for the size of the install.
+  ./evcore-ocpp.deb` brings PostgreSQL, creates the database and starts the
+  engine. On a host with PostgreSQL, `dpkg -i evcore-ocpp.deb` does too (ADR 0052).
+- `sudo ocpp-ctl reconfigure` applies `/etc/ocpp/ocpp.env` after each change, and
+  starts or stops the services for the size of the install. `ocpp-ctl` also has
+  `status`, `start`, `stop`, `restart` and `tail` (ADR 0053).
 - `OCPP_STATION_TLS_LISTEN_ADDRESS` is a second address of the gateway, for wss.
   The stations without TLS keep the first one (ADR 0051).
-- The Linux package `ocpp-server` makes PostgreSQL a hard dependency of the engine
-  (ADR 0046).
+- The Linux package `evcore-ocpp-server` makes PostgreSQL a hard dependency of
+  the engine (ADR 0046).
 
 ### Bug Fixes
 
@@ -64,6 +73,10 @@ with the section names of Conventional Changelog. The project follows
   ([ocpp16#71](https://github.com/evcorehq/ocpp16/issues/71),
   [ocpp201#63](https://github.com/evcorehq/ocpp201/issues/63),
   [ocpp21#60](https://github.com/evcorehq/ocpp21/issues/60))
+- No session is left when a core hangs while another one ends the connection. A
+  session that the first core starts too late ends at once. Before, it stayed
+  until the station connected again (ADR 0043).
+  ([#154](https://github.com/evcorehq/ocpp/issues/154))
 - The Command API refuses a SetVariables that sets one variable twice, also when
   only one of the entries has an empty instance (OCPP 2.0.1 and 2.1, B05.FR.13).
   ([ocpp201#60](https://github.com/evcorehq/ocpp201/issues/60),

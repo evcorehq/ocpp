@@ -538,9 +538,9 @@ jobs:
       - name: Test the packages on Debian 13, Ubuntu 24.04 and Rocky Linux 9
         run: |
           pids=()
-          packaging/test/test-package.sh dist/ocpp_*_linux_amd64.deb dist/ocpp-server_*.deb debian:13 > debian.log 2>&1 & pids+=($!)
-          packaging/test/test-package.sh dist/ocpp_*_linux_amd64.deb dist/ocpp-server_*.deb ubuntu:24.04 > ubuntu.log 2>&1 & pids+=($!)
-          packaging/test/test-package-vm.sh dist/ocpp_*_linux_amd64.rpm dist/ocpp-server_*.rpm > rocky.log 2>&1 & pids+=($!)
+          packaging/test/test-package.sh dist/evcore-ocpp_*_linux_amd64.deb dist/evcore-ocpp-server_*.deb debian:13 > debian.log 2>&1 & pids+=($!)
+          packaging/test/test-package.sh dist/evcore-ocpp_*_linux_amd64.deb dist/evcore-ocpp-server_*.deb ubuntu:24.04 > ubuntu.log 2>&1 & pids+=($!)
+          packaging/test/test-package-vm.sh dist/evcore-ocpp_*_linux_amd64.rpm dist/evcore-ocpp-server_*.rpm > rocky.log 2>&1 & pids+=($!)
           failed=0
           for pid in "${pids[@]}"; do wait "${pid}" || failed=1; done
           for host in debian ubuntu rocky; do
