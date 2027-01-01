@@ -112,7 +112,10 @@ func TestHandle_profileAgeOfConnect(t *testing.T) {
 		changes int
 	}{
 		"in time": {
-			gatewayWait - time.Millisecond, ocppsecurity.ProfileBasic, settled,
+			settleAge - time.Millisecond, ocppsecurity.ProfileBasic, settled,
+		},
+		"clock of the core behind": {
+			settleAge, ocppsecurity.ProfileNone, oneChange,
 		},
 		"gateway gone": {gatewayWait, ocppsecurity.ProfileNone, oneChange},
 	}

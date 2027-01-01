@@ -18,6 +18,12 @@ const noProfile = ocppsecurity.ProfileNone
 // refuses the upgrade with HTTP 503 (docs/adr/0030 section 3).
 const gatewayWait = 10 * time.Second
 
+// settleAge is the age at which the gateway can have given up a Connect, as
+// far as the core can tell. It is less than gatewayWait, because the clock of
+// the core can be behind the one of the gateway, and then a Connect looks
+// younger than it is.
+const settleAge = gatewayWait / 2
+
 // holdProfile keeps the old security profile of station in admitted, and
 // returns the new one, which waits. The change of the profile stays open until
 // the station has the connection, so the station can still go back: "If the
@@ -41,8 +47,8 @@ func holdProfile(
 }
 
 // settleAccepted settles the profile of conn, which the core has accepted. When
-// the answer is older than the gateway waits, the gateway has refused the
-// upgrade, unless the clocks differ. Then only a Frame on conn settles it.
+// the Connect is not clearly young, the gateway can have refused the upgrade.
+// Then only a Frame on conn settles it.
 func (s *Server) settleAccepted(ctx context.Context, conn Conn) error {
 	if s.gaveUp(conn) {
 		return nil
@@ -51,11 +57,12 @@ func (s *Server) settleAccepted(ctx context.Context, conn Conn) error {
 	return s.settleProfile(ctx, conn)
 }
 
-// gaveUp reports whether the gateway has refused the upgrade of conn by now.
+// gaveUp reports whether the gateway can have refused the upgrade of conn by
+// now.
 func (s *Server) gaveUp(conn Conn) bool {
 	made, ok := timeOf(conn.ConnectionID)
 
-	return ok && now(s.Now).Sub(made) >= gatewayWait
+	return ok && now(s.Now).Sub(made) >= settleAge
 }
 
 // settleProfile makes the pending profile of conn the one that its station must
