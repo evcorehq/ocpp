@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/evcorehq/ocpp/apiserver"
@@ -35,6 +36,8 @@ func (o *overtaken) ByToken(
 
 const overtakenID = "0190a5c8-0000-7000-8000-00000000000b"
 
+const overtakenSlug = "acme"
+
 // newOvertaken returns the cores of an engine with the operator acme, and the
 // store that a change can overtake.
 func newOvertaken(
@@ -49,7 +52,7 @@ func newOvertaken(
 	operators.config.Operators = store
 
 	err := store.Create(t.Context(), operator.Operator{
-		ID: overtakenID, Name: "Acme", Slug: "acme", DeciderAddress: decider,
+		ID: overtakenID, Name: "Acme", Slug: overtakenSlug, DeciderAddress: decider,
 	}, operator.HashToken(apiToken))
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +102,7 @@ func TestOperatorCores_deciderChangedDuringRequest(t *testing.T) {
 
 		// The next message of a station finds its server, and asks the
 		// Decider later.
-		_, err = operators.Server(t.Context(), "acme")
+		_, err = operators.Server(t.Context(), overtakenSlug)
 		if err != nil {
 			t.Error(err)
 		}
@@ -113,5 +116,66 @@ func TestOperatorCores_deciderChangedDuringRequest(t *testing.T) {
 	got := operators.cores[overtakenID].csms.Load().address
 	if got != now {
 		t.Errorf("the message of the station goes to %s, want %s", got, now)
+	}
+}
+
+// Requests, messages of stations and changes of the same operator run at once.
+// The core that is left asks the Decider of the last change.
+func TestOperatorCores_changesAtOnce(t *testing.T) {
+	t.Parallel()
+
+	const now = "now:9090"
+
+	operators, store := newOvertaken(t, "before:9090")
+
+	var running sync.WaitGroup
+
+	again := func(work func() error) {
+		running.Go(func() { repeat(t, work) })
+	}
+	again(func() error {
+		_, err := operators.Services(t.Context(), apiToken)
+
+		return err
+	})
+	again(func() error {
+		_, err := operators.Server(t.Context(), overtakenSlug)
+
+		return err
+	})
+	again(func() error {
+		_, err := store.SetDecider(t.Context(), overtakenID, now)
+
+		return err //nolint:wrapcheck // The test only reports it.
+	})
+	again(func() error {
+		operators.forget(overtakenID)
+
+		return nil
+	})
+	running.Wait()
+
+	_, err := operators.Services(t.Context(), apiToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := operators.cores[overtakenID].csms.Load().address
+	if got != now {
+		t.Errorf("the core asks %s, want %s", got, now)
+	}
+}
+
+// repeat does the work again and again, and reports its errors.
+func repeat(t *testing.T, work func() error) {
+	t.Helper()
+
+	const rounds = 50
+
+	for range rounds {
+		err := work()
+		if err != nil {
+			t.Error(err)
+		}
 	}
 }
