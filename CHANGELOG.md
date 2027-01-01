@@ -79,10 +79,10 @@ with the section names of Conventional Changelog. The project follows
 - A report without characteristics of a variable keeps those that the core has
   (OCPP 2.0.1 and 2.1, B07.FR.09). Before, a SummaryInventory deleted them.
   ([ocpp201#53](https://github.com/evcorehq/ocpp201/issues/53))
-- Meter values that a station of OCPP 1.6 sends again after a lost answer are
-  stored once. ([ocpp16#64](https://github.com/evcorehq/ocpp16/issues/64))
-- GetStation shows the last meter values that arrived, also when the clock of
-  the station went back.
+- Meter values of a transaction that a station of OCPP 1.6 sends again after a
+  lost answer are stored once. ([ocpp16#64](https://github.com/evcorehq/ocpp16/issues/64))
+- GetState of the Data API shows the last meter values that arrived, also when
+  the clock of the station went back.
   ([ocpp16#65](https://github.com/evcorehq/ocpp16/issues/65))
 - A Decider that hangs delays the stations of other operators for 5 seconds at
   most. It could be 10 seconds (ADR 0017).
