@@ -166,12 +166,13 @@ lives in the session store: PostgreSQL in the engine
 - **A new security profile counts once the station has the connection.** Until
   then the station can go back to its old profile (Security Whitepaper,
   A05.FR.08). So the core first stores the new profile with the connection. It
-  settles the profile as the last step of the Connect, after its answer is on the
-  queue. From then on the core refuses the old profile (A05.FR.09). A Connect
-  that fails halfway settles nothing. Neither does one of 5 seconds or older:
-  after 10 seconds its gateway has refused it with 503, and the clock of the core
-  can be behind. There, the first frame settles the profile. A Connect without a subprotocol that the core serves never
-  does, because its socket closes at once.
+  settles the profile as the last step of the Connect, after its answer is on
+  the queue. From then on the core refuses the old profile (A05.FR.09). A
+  Connect that fails halfway settles nothing. Neither does one of 5 seconds or
+  older: after 10 seconds its gateway has refused it with 503, and the clock of
+  the core can be behind. There, the first frame settles the profile. A Connect
+  without a subprotocol that the core serves never does, because its socket
+  closes at once.
 - **A refused Connect leaves no open connection.** The gateway sends no Closed
   after a refusal. So the core ends the connection when an earlier delivery of
   the same Connect opened it.
