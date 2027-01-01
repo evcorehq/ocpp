@@ -34,7 +34,9 @@ func (p postedWork) Post(_ context.Context, _ string, body []byte) error {
 }
 
 func (p postedWork) Expect() (string, <-chan []byte, func()) {
-	return fmt.Sprintf("caller-%d", p.callers.Add(nextCaller)), make(chan []byte), func() {}
+	caller := fmt.Sprintf("caller-%d", p.callers.Add(nextCaller))
+
+	return caller, make(chan []byte), func() {}
 }
 
 func (p postedWork) Reply(
