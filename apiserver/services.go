@@ -111,6 +111,7 @@ func (a authenticator) method(
 	offered service,
 	method grpc.MethodDesc,
 ) grpc.MethodDesc {
+	name := offered.description.ServiceName + "/" + method.MethodName
 	handler := method.Handler
 	method.Handler = func(
 		_ any,
@@ -119,6 +120,11 @@ func (a authenticator) method(
 		interceptor grpc.UnaryServerInterceptor,
 	) (any, error) {
 		ctx = a.identify(ctx)
+		if check(ctx, name) != nil {
+			// checkUnary refuses the call, but the handler reads the message
+			// before. A client could send none, and keep the call open.
+			decode = unread
+		}
 
 		return handler(
 			callerOf(ctx).implementation(offered), ctx, decode, interceptor,
@@ -126,6 +132,11 @@ func (a authenticator) method(
 	}
 
 	return method
+}
+
+// unread leaves the message of a call unread.
+func unread(any) error {
+	return nil
 }
 
 // offeredStream returns stream with the implementation of the client, which

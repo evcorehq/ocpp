@@ -222,6 +222,9 @@ func (c *operatorCore) rules() *engine.Engine {
 	return c.csms.Load().rules
 }
 
+// noChange is the number before the first change of a core.
+const noChange = 0
+
 // operatorCores makes the core of each operator when it is first needed, and
 // keeps it: the sessions hold the commands that wait for an answer.
 //
@@ -229,10 +232,15 @@ func (c *operatorCore) rules() *engine.Engine {
 // deleted operator counts at once, also when another instance changed it.
 type operatorCores struct {
 	// cores has the core of each operator by its id.
-	cores   map[string]*operatorCore
+	cores map[string]*operatorCore
+	// changed has the number of the last change of each core by the id of its
+	// operator, also of a deleted one. See find.
+	changed map[string]uint64
 	replies *link.Replies
 	endings endings
 	config  coreConfig
+	// changes is the number of changes of all cores.
+	changes uint64
 	mu      sync.Mutex
 }
 
@@ -266,12 +274,9 @@ func (o *operatorCores) Server(
 	ctx context.Context,
 	slug string,
 ) (*link.Server, error) {
-	found, err := o.config.Operators.BySlug(ctx, operator.Slug(slug))
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the store names its faults.
-	}
-
-	composed, err := o.core(found)
+	composed, err := o.find(func() (operator.Operator, error) {
+		return o.config.Operators.BySlug(ctx, operator.Slug(slug))
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -292,16 +297,13 @@ func (o *operatorCores) Services(
 	ctx context.Context,
 	token string,
 ) (*apiserver.Services, error) {
-	found, err := o.config.Operators.ByToken(ctx, operator.HashToken(token))
+	composed, err := o.find(func() (operator.Operator, error) {
+		return o.config.Operators.ByToken(ctx, operator.HashToken(token))
+	})
 	if errors.Is(err, operator.ErrUnknown) {
 		return nil, apiserver.ErrUnknownToken
 	}
 
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the store names its faults.
-	}
-
-	composed, err := o.core(found)
 	if err != nil {
 		return nil, err
 	}
@@ -309,13 +311,69 @@ func (o *operatorCores) Services(
 	return composed.services, nil
 }
 
-// core returns the core of owner, connected to the Decider that owner has now.
-func (o *operatorCores) core(owner operator.Operator) (*operatorCore, error) {
+// errOvertaken is the error of core when its operator can be out of date.
+var errOvertaken = errors.New("the core changed since the operator was read")
+
+// find returns the core of the operator that read gives, connected to the
+// Decider that the operator has now.
+//
+// The operator can change or go after read gave it, and another request can use
+// the new one first. This request must not undo that, so it reads again.
+func (o *operatorCores) find(
+	read func() (operator.Operator, error),
+) (*operatorCore, error) {
+	for {
+		before := o.lastChange()
+
+		owner, err := read()
+		if err != nil {
+			return nil, err
+		}
+
+		composed, err := o.core(owner, before)
+		if !errors.Is(err, errOvertaken) {
+			return composed, err
+		}
+	}
+}
+
+// lastChange returns the number of the last change of a core.
+func (o *operatorCores) lastChange() uint64 {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
-	composed, ok := o.cores[owner.ID]
-	if !ok {
+	return o.changes
+}
+
+// change notes that the core of the operator with the id changes. The caller
+// holds the lock.
+func (o *operatorCores) change(operatorID string) {
+	o.changes++
+	o.changed[operatorID] = o.changes
+}
+
+// core returns the core of owner, connected to its Decider. The change before
+// was the last one when the read of owner began. When the core changed since,
+// and is not as owner says, core returns errOvertaken.
+func (o *operatorCores) core(
+	owner operator.Operator,
+	before uint64,
+) (*operatorCore, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+
+	composed, found := o.cores[owner.ID]
+	if found && composed.asks(owner.DeciderAddress) {
+		return composed, nil
+	}
+
+	if o.changed[owner.ID] > before {
+		return nil, errOvertaken
+	}
+
+	o.change(owner.ID)
+
+	if !found {
 		composed = newOperatorCore(o.config, owner, o.replies, o.endings)
 
 		if owner.IsDefault() {
@@ -344,6 +402,8 @@ func (o *operatorCores) forget(operatorID string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
+	o.change(operatorID)
+
 	composed, ok := o.cores[operatorID]
 	if !ok {
 		return
@@ -353,13 +413,17 @@ func (o *operatorCores) forget(operatorID string) {
 	composed.csms.Load().hangUpLater()
 }
 
+// asks reports whether the Decider of the operator is the one at address.
+func (c *operatorCore) asks(address string) bool {
+	current := c.csms.Load()
+
+	return current.hangUp != nil && current.address == address
+}
+
 // connect makes the Decider at address the one of the operator. The calls to
 // an old one can end first.
 func (c *operatorCore) connect(address string, dial dialFunc) error {
 	old := c.csms.Load()
-	if old.hangUp != nil && old.address == address {
-		return nil
-	}
 
 	found, hangUp, err := dial(address)
 	if err != nil {
