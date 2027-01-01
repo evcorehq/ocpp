@@ -46,6 +46,10 @@ spec:
             - name: OCPP_TELEMETRY_PAYLOADS
               value: "true"
             {{- end }}
+            {{- if .Values.core.allowSecurityProfile0 }}
+            - name: OCPP_ALLOW_SECURITY_PROFILE_0
+              value: "true"
+            {{- end }}
             {{- if .Values.core.tlsSecret }}
             - name: OCPP_API_TLS_CERT_FILE
               value: /tls/tls.crt
