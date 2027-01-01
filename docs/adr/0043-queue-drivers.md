@@ -62,7 +62,11 @@ goes for a save of what the station reported: it counts only while the session
 is the one that the instance loaded. An instance that hangs before it loads the
 session finds none, or the one of a newer connection. So a frame never starts a
 session: only `Open` does, and the program calls it after it checked that the
-connection is open.
+connection is open. An instance marks a connection as ending before it ends the
+session, and closes the connection after it. The program reads the mark again
+after `Open`, and ends the session that came too late. So no session is left,
+whatever the moment at which an instance wakes up.
+
 Work outside the store, such as a frame to a station, can happen twice.
 
 The key of a station is its operator and its identity in lower case, as in

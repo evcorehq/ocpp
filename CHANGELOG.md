@@ -27,6 +27,9 @@ with the section names of Conventional Changelog. The project follows
   `link.Routes` must keep it, and has the new method `Settle`. A migration adds
   it to the table `station_connection`.
   ([#126](https://github.com/evcorehq/ocpp/issues/126))
+- `link.Link` has the new field `Ending`, and `link.Routes` has the new method
+  `End`, which sets it. A migration adds it to the table `station_connection`.
+  ([#154](https://github.com/evcorehq/ocpp/issues/154))
 - `session.Runner.Frame` no longer starts a session. Without one of its
   connection, a valid message changes nothing, and `Frame` returns
   `ocppcore.ErrNoSession`. So call `Open` before the first `Frame`.
@@ -48,6 +51,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- A core that hangs while another one ends a connection no longer starts the
+  session of that connection again. Before, this was possible in the moment
+  between the end of the session and the close of the connection (ADR 0043).
+  ([#154](https://github.com/evcorehq/ocpp/issues/154))
 - A list of the PostgreSQL stores takes a limit above the largest int32 as the
   largest int32. Before, some lists wrapped it to another number.
   ([#156](https://github.com/evcorehq/ocpp/pull/156))

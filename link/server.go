@@ -57,6 +57,10 @@ const noStatus = 0
 // removed.
 const reasonRemoved = "station removed"
 
+// reasonLate is the reason of a session that a late core started while another
+// core ended the connection.
+const reasonLate = "connection ended"
+
 // reasonRefused is the close reason of a connection that its engine refused.
 const reasonRefused = "refused by the CSMS"
 
@@ -432,18 +436,52 @@ func (s *Server) deliver(
 }
 
 // openAndFrame starts the session of conn in its engine, and gives it frame.
+// It does nothing for a connection that another core ends at the same moment
+// (docs/adr/0043 section 1). That core can start after the first check, so the
+// session that is then too late ends again.
 func (s *Server) openAndFrame(
 	ctx context.Context,
 	conn Conn,
 	frame Frame,
 ) error {
-	err := s.open(ctx, conn)
+	ended, err := s.ended(ctx, conn)
+	if err != nil || ended {
+		return err
+	}
+
+	err = s.open(ctx, conn)
 	if err != nil {
 		return err
 	}
 
+	ended, err = s.ended(ctx, conn)
+	if err != nil {
+		return err
+	}
+
+	if ended {
+		return s.closeEngine(
+			ctx, conn, Closure{Code: closeAbnormal, Reason: reasonLate},
+		)
+	}
+
 	//nolint:wrapcheck // deliver wraps it.
 	return s.Engines[conn.Subprotocol].Frame(ctx, conn, frame)
+}
+
+// ended reports whether conn is no longer the open connection of its station,
+// or a core ends it now.
+func (s *Server) ended(ctx context.Context, conn Conn) (bool, error) {
+	last, err := s.Routes.Link(ctx, conn.StationID)
+	if errors.Is(err, ErrOffline) {
+		return true, nil
+	}
+
+	if err != nil {
+		return false, fmt.Errorf(wrapLink, err)
+	}
+
+	return !last.Open || last.Ending || !sameConnection(last.Conn, conn), nil
 }
 
 // closeCode returns the close code of a Closed message. A number that is no
@@ -626,9 +664,15 @@ func (s *Server) shut(ctx context.Context, conn Conn, closure Closure) error {
 
 // end ends the session of conn in the engine and marks conn closed. The
 // engine comes first: when it fails, conn is still open, so the message that
-// comes again ends it.
+// comes again ends it. The mark of End keeps a late core from starting the
+// session again in between.
 func (s *Server) end(ctx context.Context, conn Conn, closure Closure) error {
-	err := s.closeEngine(ctx, conn, closure)
+	err := s.Routes.End(ctx, conn)
+	if err != nil {
+		return fmt.Errorf(wrapLink, err)
+	}
+
+	err = s.closeEngine(ctx, conn, closure)
 	if err != nil {
 		return err
 	}

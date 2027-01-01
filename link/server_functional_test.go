@@ -1201,6 +1201,98 @@ func TestHandle_LateFrame(t *testing.T) {
 	fix.wantMethods(t, opened+firstConn, framed+firstConn)
 }
 
+// The same, but the first core wakes up before the other one closes the route,
+// or after it read the route. No session is left.
+func TestHandle_LateFrameWhileEnding(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		// reads is how many times the late core reads the route before the
+		// other core starts to end the connection.
+		reads int
+		want  []string
+	}{
+		"before the first read": {reads: oneRead, want: nil},
+		"before the session starts": {
+			reads: threeReads,
+			want:  []string{opened + firstConn, closed + firstConn},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fix := newFixture(t)
+			fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+			fix.engine.lost = true
+			fix.server.Routes = &endingRoutes{
+				Routes: fix.server.Routes, left: test.reads,
+			}
+			fix.handle(t, frameMsg(station, firstConn, gatewayA))
+
+			fix.wantMethods(t, append(
+				[]string{opened + firstConn, framed + firstConn}, test.want...,
+			)...)
+		})
+	}
+}
+
+// endingRoutes is a store in which another core starts to end the connection
+// after left reads.
+type endingRoutes struct {
+	Routes
+
+	left int
+}
+
+func (r *endingRoutes) Link(
+	ctx context.Context, stationID string,
+) (Link, error) {
+	link, err := r.Routes.Link(ctx, stationID)
+	r.left--
+
+	if r.left == noReads {
+		err = errors.Join(err, r.End(ctx, link.Conn))
+	}
+
+	return link, err
+}
+
+// How many reads of the route are left. The late core reads it once for the
+// first try of the frame, once for the second, and then before and after it
+// starts the session.
+const (
+	noReads    = 0
+	oneRead    = 1
+	threeReads = 3
+)
+
+// An end that fails in the engine leaves the connection open, so that the
+// message that comes again ends it.
+func TestHandle_ClosedAgainAfterFault(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture(t)
+	fix.handle(t, connectMsg(station, firstConn, gatewayA, ocpp16))
+
+	fix.engine.err = errBroken
+
+	err := fix.hub.Handle(t.Context(), closedMsg(firstConn, gatewayA))
+	if !errors.Is(err, errBroken) {
+		t.Fatalf("Handle: %v, want the fault of the engine", err)
+	}
+
+	fix.engine.err = nil
+	fix.handle(t, closedMsg(firstConn, gatewayA))
+	fix.wantMethods(t,
+		opened+firstConn, closed+firstConn, closed+firstConn)
+
+	last, err := fix.server.Routes.Link(t.Context(), station)
+	if err != nil || last.Open {
+		t.Errorf("Link: %+v, %v; want a closed connection", last, err)
+	}
+}
+
 func TestHandle_Closed(t *testing.T) {
 	t.Parallel()
 

@@ -31,6 +31,7 @@ func TestFiles_AreTheReleasedOnes(t *testing.T) {
 		"0014_network_key.up.sql",
 		"0015_instruction.up.sql",
 		"0016_pending_profile.up.sql",
+		"0017_connection_ending.up.sql",
 	}
 
 	got, err := fs.Glob(files, "*")
