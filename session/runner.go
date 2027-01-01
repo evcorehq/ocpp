@@ -191,8 +191,8 @@ func (r *Runner) Closed(ctx context.Context, conn Connection) error {
 // caller gets [ErrInvalidAnswer].
 //
 // Frame ignores a frame with an unknown message type (OCPP-J section 4.1.3).
-// For such a frame, and for one that is no valid message, Frame does not ask
-// for the session, so the result is never ErrNoSession.
+// For such a frame, and for one that is no valid message, the result is never
+// ErrNoSession.
 //
 // An error that wraps [ErrHandled] tells of a fault in a frame that needs no
 // more work. After any other error, handle the same frame again.
