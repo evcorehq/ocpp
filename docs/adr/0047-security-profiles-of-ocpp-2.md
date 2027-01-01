@@ -32,11 +32,21 @@ requirement obliges the CSMS to offer it.
 
 ## Consequences
 
-- This breaks an install with stations of OCPP 2.x on profile 0. Give each one a
-  password with `SetAuthorizationKey`, then a profile with `SetSecurityProfile`,
-  or turn the setting on. Connections that are open stay open until they close.
+- This breaks an install with stations of OCPP 2.x on profile 0. Connections that
+  are open stay open until they close. Before the update, move each station to a
+  higher profile:
+  1. Set a password on the station itself, and the same one in the core with
+     `SetAuthorizationKey`.
+  2. Set the profile. With commands of the CSMS, the core takes the new profile
+     when the station connects with it.
+     [Certificates from your own CA](../certificates.md) has the steps for
+     profile 2. When you set the profile on the station itself, also set it in
+     the core, with `SetSecurityProfile`.
+- For a station that can't move, turn the setting on.
 - It is the first setting that changes what the engine allows, not only its
   infrastructure. [ADR 0022](0022-closed-settings-list.md) names it as the one
   exception.
-- An operator that must move a station from profile 3 to 2 does it on the station
-  itself, and then with `SetSecurityProfile` of the Administration API.
+- An operator that must move a station from profile 3 to 2 first sets the same
+  password on the station and in the core, because a station on profile 3 can have
+  none. Then the operator changes the profile on the station itself, and in the
+  core with `SetSecurityProfile` of the Administration API.

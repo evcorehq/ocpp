@@ -413,8 +413,10 @@ stays, under a random pseudonym and without its personal data.
 
 Convention over configuration needs a closed list. These are all the settings
 ([ADR 0022](adr/0022-closed-settings-list.md)). Each one changes infrastructure,
-never protocol behaviour. This table is the single source for the names: every
-program reads its settings from these environment variables.
+never protocol behaviour, except `OCPP_ALLOW_SECURITY_PROFILE_0` ([ADR
+0047](adr/0047-security-profiles-of-ocpp-2.md)). This table is the single source
+for the names: every program reads its settings from these environment
+variables.
 
 | Setting                              | Environment variable          | Program | Required | Purpose                                                                                                                     |
 | ------------------------------------ | ----------------------------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
