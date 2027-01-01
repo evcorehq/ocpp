@@ -21,6 +21,14 @@ with the section names of Conventional Changelog. The project follows
 - The Linux package `ocpp-server` installs the engine with PostgreSQL and Valkey
   on one host, creates the database and starts the services (ADR 0046).
 
+### Bug Fixes
+
+- Two or more Deciders that hang at the same time stop the stations of the other
+  operators for 5 seconds at most, not until the deadline of each call. A
+  Decider that hangs gets one call at a time until it answers, and the calls to
+  all Deciders together leave 16 of the 64 receivers free (ADR 0017,
+  [#116](https://github.com/evcorehq/ocpp/pull/116)).
+
 ### Build System
 
 - The integration tests run on PostgreSQL 16, the oldest version that EVCore
