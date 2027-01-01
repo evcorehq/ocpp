@@ -17,6 +17,9 @@ import (
 // for any more.
 const cancelTimeout = 5 * time.Second
 
+// wakeRetry is the pause before the next try to wake a session, after a fault.
+const wakeRetry = 5 * time.Second
+
 // unset is the zero timeout: use the default.
 const unset time.Duration = 0
 

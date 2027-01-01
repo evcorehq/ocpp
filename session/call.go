@@ -447,30 +447,43 @@ func (r *Runner) wakeLater(ctx context.Context, current ocppcore.Session) {
 		return
 	}
 
-	station := key(current.Identity)
+	r.wakeIn(
+		ctx, current.Identity,
+		current.ToStation.Deadline.Sub(r.config.Now()),
+	)
+}
+
+// wakeIn wakes the session of the station after the wait, unless the station
+// has a timer already. After a fault of the queue or the database it tries
+// again, because nothing else may send the CALL that waits.
+func (r *Runner) wakeIn(
+	ctx context.Context,
+	stationID string,
+	wait time.Duration,
+) {
+	station := key(stationID)
 
 	_, armed := r.waking.LoadOrStore(station, struct{}{})
 	if armed {
 		return
 	}
 
-	time.AfterFunc(
-		current.ToStation.Deadline.Sub(r.config.Now()),
-		func() {
-			r.waking.Delete(station)
+	time.AfterFunc(wait, func() {
+		r.waking.Delete(station)
 
-			ctx, stop := context.WithTimeout(
-				context.WithoutCancel(ctx), cancelTimeout,
-			)
-			defer stop()
+		waking, stop := context.WithTimeout(
+			context.WithoutCancel(ctx), cancelTimeout,
+		)
+		defer stop()
 
-			// After an error, the next event of the station does the work.
-			_ = r.post(ctx, current.Identity, work{
-				ConnectionID: "", Until: time.Time{}, Subprotocol: "",
-				Caller: nobody, Cancel: "", Frame: nil,
-			})
-		},
-	)
+		err := r.post(waking, stationID, work{
+			ConnectionID: "", Until: time.Time{}, Subprotocol: "",
+			Caller: nobody, Cancel: "", Frame: nil,
+		})
+		if err != nil && !errors.Is(err, ErrOffline) {
+			r.wakeIn(ctx, stationID, wakeRetry)
+		}
+	})
 }
 
 // load returns the session of the station, or ErrOffline.

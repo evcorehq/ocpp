@@ -5,6 +5,7 @@ package session_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -22,12 +23,19 @@ const pause = 10 * time.Second
 // answerTime is the default time for an answer.
 const answerTime = 30 * time.Second
 
+// half divides a time in two.
+const half = 2
+
+// errQueueAway is the fault of a queue that is away.
+var errQueueAway = errors.New("the queue is away")
+
 // countedWakes does the work at once, as one core does, and counts the work
 // that only wakes a session. Without a runner, it loses that work, as a core
-// that stopped.
+// that stopped. The queue is away between from and until.
 type countedWakes struct {
 	*replies
 
+	from, until   time.Time
 	runner, waker *session.Runner
 	wakes         int
 	counting      sync.Mutex
@@ -43,6 +51,11 @@ func newCountedWakes() *countedWakes {
 func (c *countedWakes) Post(
 	ctx context.Context, stationID string, body []byte,
 ) error {
+	now := time.Now()
+	if now.After(c.from) && now.Before(c.until) {
+		return errQueueAway
+	}
+
 	if bytes.Contains(body, []byte(`"frame"`)) ||
 		bytes.Contains(body, []byte(`"cancel"`)) {
 		//nolint:wrapcheck // The test compares the error.
@@ -104,6 +117,36 @@ func TestCall_OneTimerForEachStation(t *testing.T) {
 		if later := counted.count(); later != got {
 			t.Errorf("%d wakes without a CALL", later-got)
 		}
+	})
+}
+
+// The queue is away when the timer ends. The CALL that waits goes out once the
+// queue is back, without a message of the station or a new command.
+func TestCall_TimerDuringFault(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		counted := newCountedWakes()
+		config := noConfig()
+		config.Exchange = counted
+		fix := newFixture(t, engine.OCPP16, config)
+		counted.runner, counted.waker = fix.runner, fix.runner
+		counted.from = time.Now().Add(pause)
+		counted.until = counted.from.Add(answerTime - pause/half)
+
+		fix.callAsync(t.Context(), t, clearCall)
+		time.Sleep(pause)
+		fix.callAsync(t.Context(), t, unlockCall)
+		synctest.Wait()
+
+		time.Sleep(answerTime - pause/half - time.Second)
+		synctest.Wait()
+		fix.sent.want(t, clearCall)
+
+		time.Sleep(pause / half)
+		synctest.Wait()
+		fix.sent.want(t, clearCall, unlockCall)
+		time.Sleep(time.Hour)
 	})
 }
 
