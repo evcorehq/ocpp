@@ -157,7 +157,7 @@ func (s *Store201) Transactions(
 			Identity:    station.Value(),
 			Subprotocol: engine.OCPP201,
 			Before:      bound,
-			MaxCount:    int32(limit), //nolint:gosec // a page size
+			MaxCount:    pageSize(limit),
 		},
 	)
 	if err != nil {

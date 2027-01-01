@@ -57,6 +57,9 @@ with the section names of Conventional Changelog. The project follows
   L01.FR.11). One with neither is use case L02, and is still allowed.
   ([ocpp201#61](https://github.com/evcorehq/ocpp201/issues/61),
   [ocpp21#58](https://github.com/evcorehq/ocpp21/issues/58))
+- A list of the PostgreSQL stores takes a limit above the largest int32 as the
+  largest int32. Before, some lists wrapped it to another number.
+  ([#156](https://github.com/evcorehq/ocpp/pull/156))
 - After `SetOperatorDecider`, a request that began before can no longer connect
   the old Decider again. After `DeleteOperator`, it can no longer bring the
   operator back in memory.

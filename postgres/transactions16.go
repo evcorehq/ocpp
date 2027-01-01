@@ -120,7 +120,7 @@ func (s *Store16) Transactions(
 			Identity:    string(chargePoint),
 			Subprotocol: engine.OCPP16,
 			Before:      bound,
-			MaxCount:    int32(limit), //nolint:gosec // a page size
+			MaxCount:    pageSize(limit),
 		},
 	)
 	if err != nil {
@@ -369,7 +369,7 @@ func joined(
 	running transaction.Transaction,
 	requests []metervalues.Req,
 ) (metervalues.Req, error) {
-	values := make([]types.MeterValue, noRows, len(requests))
+	values := make([]types.MeterValue, empty, len(requests))
 
 	for _, request := range requests {
 		// This checks the transactionId, which the joined request no longer

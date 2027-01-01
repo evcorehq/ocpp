@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/evcorehq/ocpp/link"
@@ -18,6 +19,11 @@ const noRows = 0
 
 // empty is the length of a list without elements.
 const empty = 0
+
+// pageSize returns the limit of a list as PostgreSQL takes it.
+func pageSize(limit int) int32 {
+	return int32(min(limit, math.MaxInt32)) //nolint:gosec // min limits it.
+}
 
 // Connections is the [link.Routes] store on the table station_connection.
 // Build it with [NewConnections]. It is safe for concurrent use.

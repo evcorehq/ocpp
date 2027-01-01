@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 
 	"github.com/evcorehq/ocpp/operator"
@@ -66,9 +65,8 @@ func (o *Operators) Operators(
 	limit int,
 ) ([]operator.Operator, error) {
 	rows, err := o.queries.ListOperators(ctx, gen.ListOperatorsParams{
-		After: string(after),
-		//nolint:gosec // min keeps it in range
-		MaxOperators: int32(min(limit, math.MaxInt32)),
+		After:        string(after),
+		MaxOperators: pageSize(limit),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list operators: %w", err)
