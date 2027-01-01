@@ -220,6 +220,8 @@ fi
 case "${command}" in
   reconfigure) reconfigure ;;
   status) systemctl status --no-pager $(services) ;;
+  # The settings can already name another size than the services that run.
+  stop) systemctl stop ocpp-gateway.service ocpp.service ocpp-queue.service ;;
   tail) exec journalctl --follow --lines 50 $(services | sed 's/[^ ]*/-u &/g') ;;
   *) systemctl "${command}" $(services) ;;
 esac

@@ -225,6 +225,10 @@ systemctl is-enabled --quiet ocpp-queue.service ocpp.service ocpp-gateway.servic
 
 step "change back to a small install"
 set_queue memory://
+ocpp-ctl stop
+for name in ocpp-gateway ocpp ocpp-queue; do
+  ! is_active "${name}" || fail "ocpp-ctl stop leaves ${name} on"
+done
 ocpp-ctl reconfigure
 small_runs
 equal "a known station" "$(station CP001)" 101
