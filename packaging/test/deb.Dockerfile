@@ -1,5 +1,5 @@
 # A Debian or Ubuntu host with systemd, to test the .deb files. It keeps the
-# package lists: the test installs the dependencies of ocpp-server. The images
+# package lists: the test installs PostgreSQL and the queue server. The images
 # have a policy-rc.d that starts no service, which a real host does not have.
 ARG BASE=debian:13
 FROM ${BASE}

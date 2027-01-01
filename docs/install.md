@@ -17,21 +17,37 @@ station --> (ocpp-proxy) --> gateway --> queue --> core --> PostgreSQL
 | --- | --- | --- |
 | Core | On | Always there |
 | [Gateway](https://github.com/evcorehq/ocppgateway) | On | Run it elsewhere, on the same queue |
-| Queue, Valkey | On | Give the URL of your Redis or Valkey |
+| Queue, Valkey | On | Give the URL of your Redis or Valkey, or `memory://` for a [small install](#small-and-large) |
 | PostgreSQL | On | Give the URL of your database, PostgreSQL 16 or later |
 | [ocpp-proxy](https://github.com/evcorehq/ocpp-proxy) | Off | Turn it on to share the stations with other systems |
 | CSMS | None | Connect yours to the APIs and the Decider |
 | Telemetry | Off | Give the URL of an OTLP collector |
 
-The Linux package `ocpp-server` installs the PostgreSQL and the Valkey of the
-distribution. The package `ocpp` alone uses servers that you already run. The
-other two installs bring their own:
+The Linux package is a small install, and uses the PostgreSQL of the
+distribution. The other two installs are large, and bring their own PostgreSQL
+and Valkey:
 
 | Install | For | Start |
 | --- | --- | --- |
 | [Docker Compose](#docker-compose) | A laptop, a test bench, a small site | `docker compose up` |
 | [Helm chart](#helm-chart) | Kubernetes | `helm install` |
 | [Linux packages](../README.md#linux-packages) | A host with systemd | `apt install` or `dnf install`. ocpp-proxy is not in them |
+
+## Small and large
+
+The queue URL, `OCPP_QUEUE_URL`, sets the size of an install
+([ADR 0049](adr/0049-small-install-in-one-program.md)):
+
+| | Small | Large |
+| --- | --- | --- |
+| `OCPP_QUEUE_URL` | `memory://` | The address of a Redis or Valkey server |
+| Programs | `ocpp` only. It is the gateway too | `ocpp` and `ocpp-gateway`, one or more of each |
+| Needs | PostgreSQL | PostgreSQL, and Redis or Valkey |
+| A restart of `ocpp` | Makes every station connect again | Disconnects no station |
+
+Run exactly one `ocpp` with `memory://`: a second one does not see the stations of
+the first. To grow, change the queue URL and start the gateways. The database
+stays as it is. With the Linux package, `sudo ocpp-setup` does that.
 
 ## Docker Compose
 

@@ -60,7 +60,7 @@ with one job named in the spec's words.
 | OCPP 1.6 engine       | [evcorehq/ocpp16](https://github.com/evcorehq/ocpp16)                     | The CSMS side of OCPP 1.6 as an embeddable library                                                                                                    | ocpp16types, ocpp16messages, ocpp16j               |
 | OCPP 2.0.1 engine     | [evcorehq/ocpp201](https://github.com/evcorehq/ocpp201)                   | The same for OCPP 2.0.1                                                                                                                               | ocpp201types, ocpp201messages, ocpp201j            |
 | OCPP 2.1 engine       | [evcorehq/ocpp21](https://github.com/evcorehq/ocpp21)                     | The same for OCPP 2.1                                                                                                                                 | ocpp21types, ocpp21messages, ocpp21j               |
-| The core              | [evcorehq/ocpp](https://github.com/evcorehq/ocpp) (this repository)       | The binary, the settings, the sessions of the connections, the PostgreSQL stores, the gateway contract server, the Administration API server and the migrations | Every piece above, except ocppws and the gateway |
+| The core              | [evcorehq/ocpp](https://github.com/evcorehq/ocpp) (this repository)       | The binary, the settings, the sessions of the connections, the PostgreSQL stores, the gateway contract server, the Administration API server and the migrations | Every piece above, except ocppws       |
 | tcsms                 | [evcorehq/tcsms](https://github.com/evcorehq/tcsms)                       | A small CSMS on top of the engine: Decider with a token table, token API, operator commands                                                           | ocppapi only                                       |
 | Conformance kit       | [evcorehq/ocpp-conformance](https://github.com/evcorehq/ocpp-conformance) | The test rig, control adapters, recorded CitrineOS results, certification map, discrepancy log, draft PICS                                            | Octane, CitrineOS-Server                           |
 
@@ -71,7 +71,8 @@ repository and the device model in ocpp201 are examples.
 ### Imports run one way
 
 Imports run from the low pieces up to the two programs. No piece imports the
-gateway or this repository.
+gateway or this repository. The program `ocpp` alone imports the gateway, for a
+small install.
 
 ```mermaid
 flowchart BT
@@ -85,6 +86,7 @@ flowchart BT
   ocppcore --> core
   ocppjws["ocppws"] --> gateway["ocpp-gateway"]
   ocppapi --> gateway
+  gateway -- "small install" --> core
   ocppapi --> csms["tcsms"]
 ```
 
@@ -105,11 +107,18 @@ commit.
 ## Two programs, joined by a queue
 
 The gateway and the core are two programs
-([ADR 0009](adr/0009-gateway-apart-from-core.md)). A small install will join them
-in one program with an in-memory queue, over the same contract
-([ADR 0049](adr/0049-small-install-in-one-program.md)). That is decided, not
-built. This document describes two programs. In one program, a restart of the
-core also closes every station connection and loses the messages in the queue.
+([ADR 0009](adr/0009-gateway-apart-from-core.md)). The Queue URL sets how they
+run ([ADR 0049](adr/0049-small-install-in-one-program.md)):
+
+| Install | Queue URL            | Programs                                     | For                     |
+| ------- | -------------------- | -------------------------------------------- | ----------------------- |
+| Small   | `memory://`          | One: `ocpp` runs the gateway too             | One host                |
+| Large   | A Redis or Valkey    | One or more cores, and one or more gateways  | Clusters, no disconnect |
+
+Both use the same contract over the same queue port, and no other part of the
+code knows the size. In a small install, a restart of the program also closes
+every station connection and loses the messages in the queue. The rest of this
+section describes a large install.
 
 |                  | Gateway                               | Core                                                           |
 | ---------------- | ------------------------------------- | -------------------------------------------------------------- |
@@ -150,9 +159,10 @@ The protos live in ocppapi.
 
 The contract travels over a queue port, in the repository
 [ocppqueue](https://github.com/evcorehq/ocppqueue), with one driver for each
-queue server ([ADR 0043](adr/0043-queue-drivers.md)). The first driver is for
-Redis and Valkey. NATS and RabbitMQ can follow. The Queue URL setting selects
-the server, and the gateway needs no database.
+queue server ([ADR 0043](adr/0043-queue-drivers.md)). One driver is for
+Redis and Valkey. Another keeps the queue in memory, for a small install. NATS
+and RabbitMQ can follow. The Queue URL setting selects the driver, and the
+gateway needs no database.
 
 A driver has four operations: publish, receive, ack and release. It keeps the
 messages of a station in order, hands out one of them at a time, and delivers at
@@ -428,7 +438,7 @@ variables.
 | Setting                              | Environment variable          | Program | Required | Purpose                                                                                                                     |
 | ------------------------------------ | ----------------------------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Database URL                         | `OCPP_DATABASE_URL`           | Core    | Yes      | PostgreSQL 16 or later. Migrations run on start.                                                                            |
-| Queue URL                            | `OCPP_QUEUE_URL`              | Both    | Yes      | Redis or Valkey: `redis://`, `rediss://` (TLS) or `unix://` (a Unix socket). Both programs use the same server.             |
+| Queue URL                            | `OCPP_QUEUE_URL`              | Both    | Yes      | Redis or Valkey: `redis://`, `rediss://` (TLS) or `unix://` (a Unix socket). Both programs use the same server. Or `memory://`: `ocpp` runs the gateway too, and reads the gateway settings. |
 | API listener address                 | `OCPP_API_LISTEN_ADDRESS`     | Core    | No       | gRPC, REST and MCP for the CSMS. Default: `:8080`.                                                                          |
 | API token                            | `OCPP_API_TOKEN`              | Core    | Yes      | The secret that the CSMS sends with each request to the API. At least 32 visible ASCII characters.                          |
 | API certificate                      | `OCPP_API_TLS_CERT_FILE`      | Core    | No       | With the key, turns on TLS for the API. Empty: no TLS, and a warning in the log.                                            |
@@ -436,6 +446,7 @@ variables.
 | Decider address                      | `OCPP_DECIDER_ADDRESS`        | Core    | No       | The Decider service of the CSMS. Empty: the engine sends the spec fallback.                                                 |
 | Security profile 0                   | `OCPP_ALLOW_SECURITY_PROFILE_0` | Core  | No       | Only for labs: `true` lets stations of OCPP 2.0.1 and 2.1 connect without security. Default: `false`.                       |
 | Station listener address             | `OCPP_STATION_LISTEN_ADDRESS` | Gateway | No       | Where stations connect. Default: `:9000`.                                                                                   |
+| Station listener address for wss     | `OCPP_STATION_TLS_LISTEN_ADDRESS` | Gateway | No   | A second address, only for wss; the other one is then ws. It needs the TLS certificate. Empty: one address.                 |
 | TLS certificate                      | `OCPP_TLS_CERT_FILE`          | Gateway | No       | With the key, turns on wss, for security profiles 2 and 3.                                                                  |
 | TLS key                              | `OCPP_TLS_KEY_FILE`           | Gateway | No       | The key of the TLS certificate.                                                                                             |
 | TLS certificates by host name        | `OCPP_TLS_CERT_DIR`           | Gateway | No       | Folder with `<host name>.crt` and `<host name>.key` for each further host name. It needs the TLS certificate.               |
@@ -454,7 +465,8 @@ certificate and the API key. [ADR 0038](adr/0038-payloads-in-traces.md) adds the
 switch for payloads in the traces. [ADR 0040](adr/0040-operators.md) adds the
 station domain and the certificates by host name.
 [ADR 0047](adr/0047-security-profiles-of-ocpp-2.md) adds the switch for security
-profile 0.
+profile 0. [ADR 0051](adr/0051-second-station-address.md) adds the second address
+of the gateway.
 
 Values that the spec leaves to the CSMS are not settings. The heartbeat interval
 and the retry interval of BootNotification come from the Decider's answer. The
@@ -462,7 +474,7 @@ engine's own timings are fixed values, each documented with its source: how long
 it waits for a station's reply, the Decider deadline and the websocket ping.
 
 The default listener addresses are `:8080` for the API (core) and `:9000` for
-stations (gateway), so both programs can run on one host.
+stations (gateway), so both fit on one host.
 
 ## Traces, metrics and logs
 

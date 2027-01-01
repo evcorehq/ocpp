@@ -97,9 +97,9 @@ operators share the engine, repeat this step for the host name of each one.
 
 ## 3. Turn on wss in the gateway
 
-One gateway has one port, with or without TLS. When some stations still
-connect with `ws`, run a second gateway for `wss` on the same queue, with an
-`OCPP_GATEWAY_ID` of its own.
+The certificate turns on TLS for the port of the stations. When some stations
+still connect with `ws`, set `OCPP_STATION_TLS_LISTEN_ADDRESS`, for example to
+`:9443`. This second port is then for `wss`, and the first one stays `ws`.
 
 **Linux packages.** Copy the two files to the host. Set
 `OCPP_TLS_CERT_FILE="/etc/ocpp/csms.crt"` and
@@ -107,7 +107,7 @@ connect with `ws`, run a second gateway for `wss` on the same queue, with an
 
 ```sh
 sudo install -o root -g ocpp -m 0640 csms.crt csms.key /etc/ocpp/
-sudo systemctl restart ocpp-gateway
+sudo ocpp-setup
 ```
 
 **Docker Compose.** The gateway runs as the user 65532, which must be able to

@@ -5,7 +5,8 @@
 // variables:
 //
 //	OCPP_DATABASE_URL        required: PostgreSQL 16 or later
-//	OCPP_QUEUE_URL           required: the Redis or Valkey server
+//	OCPP_QUEUE_URL           required: the Redis or Valkey server; memory://
+//	                         runs the gateway in this program too
 //	OCPP_API_LISTEN_ADDRESS  gRPC, REST and MCP for the CSMS
 //	OCPP_API_TOKEN           required: the secret of the CSMS for the APIs
 //	OCPP_API_TLS_CERT_FILE   PEM certificate chain of the APIs; empty: no TLS
@@ -20,9 +21,11 @@
 //	                         without security, for labs; default: false
 //
 // The gateway settings (station listener, TLS, trusted CAs) belong to the
-// gateway program. docs/design.md holds the full table.
+// gateway. With memory://, the core program reads them too ([ADR 0049]), with
+// package ocppgateway. docs/design.md holds the full table.
 //
 // [ADR 0022]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0022-closed-settings-list.md
+// [ADR 0049]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0049-small-install-in-one-program.md
 package settings
 
 import (
@@ -60,6 +63,9 @@ const DefaultAPIListenAddress = ":8080"
 // bits in hexadecimal form.
 const minTokenLength = 32
 
+// memoryQueue is the address of the queue that the program keeps in its memory.
+const memoryQueue = "memory://"
+
 // wrapSetting wraps the error of a setting with its name.
 const wrapSetting = "%s: %w"
 
@@ -76,7 +82,7 @@ type Core struct {
 	// QueueURL is the address of the queue server between the gateway and
 	// the core: Redis or Valkey, as redis://, rediss:// with TLS, or
 	// unix:// for a Unix socket. It is required, and the gateway must use
-	// the same server.
+	// the same server. Or it is memory://: see QueueInMemory.
 	QueueURL string
 	// APIListenAddress is where the core serves its APIs.
 	APIListenAddress string
@@ -109,8 +115,8 @@ type Core struct {
 // os.LookupEnv. It returns an error that wraps ErrMissing when
 // OCPP_DATABASE_URL, OCPP_QUEUE_URL or OCPP_API_TOKEN is empty, and one that
 // wraps ErrInvalid when:
-//   - OCPP_QUEUE_URL is not a redis or rediss URL with a host, or a unix URL
-//     with a path
+//   - OCPP_QUEUE_URL is not memory://, a redis or rediss URL with a host, or a
+//     unix URL with a path
 //   - OCPP_API_TOKEN has fewer than 32 characters, or one that is not a
 //     visible ASCII character
 //   - only one of the two TLS files is set
@@ -158,6 +164,13 @@ func Load(lookup func(key string) (string, bool)) (Core, error) {
 	}
 
 	return core, nil
+}
+
+// QueueInMemory reports whether the program keeps the queue in its memory. It
+// then also runs the gateway, because no other program can reach that queue
+// (docs/adr/0049).
+func (c *Core) QueueInMemory() bool {
+	return c.QueueURL == memoryQueue
 }
 
 // LocalAPI returns where the core of these settings serves its APIs, and the
@@ -269,15 +282,18 @@ func (c *Core) check() error {
 // checkQueue checks the address of the queue server. The address can hold a
 // password, so no error repeats it.
 func checkQueue(address string) error {
-	if address == "" {
+	switch address {
+	case "":
 		return fmt.Errorf(wrapSetting, envQueueURL, ErrMissing)
+	case memoryQueue:
+		return nil
 	}
 
 	server, err := url.Parse(address)
 	if err != nil || !isQueue(server) {
-		return fmt.Errorf("%s: want a redis, rediss or unix URL, with "+
-			"%%2F for a / and %%3F for a ? in the password, and %%40 for "+
-			"an @ in an option: %w",
+		return fmt.Errorf("%s: want memory://, redis://, rediss:// or "+
+			"unix://, with %%2F for a / and %%3F for a ? in the password, "+
+			"and %%40 for an @ in an option: %w",
 			envQueueURL, ErrInvalid)
 	}
 

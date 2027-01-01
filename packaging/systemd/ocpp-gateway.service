@@ -1,3 +1,5 @@
+# Only for a large install (ADR 0049): in a small one, ocpp.service has the
+# connections of the stations.
 [Unit]
 Description=OCPP engine: gateway, the WebSocket connections of the stations
 Documentation=https://github.com/evcorehq/ocppgateway

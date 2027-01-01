@@ -26,6 +26,8 @@ const (
 	nodeWait = 30 * time.Second
 	// envCertFile is the setting with the certificate of the APIs.
 	envCertFile = "OCPP_API_TLS_CERT_FILE"
+	// queueServer is the address of a queue that the tests replace.
+	queueServer = "redis://queue:6379/0"
 	// apiToken is the API token of the default operator.
 	apiToken = "0123456789abcdef0123456789abcdef"
 )

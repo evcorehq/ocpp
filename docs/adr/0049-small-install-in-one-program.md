@@ -36,7 +36,7 @@ in-memory driver already serves programs that run both ends in one process.
   stays in its own repository, and it still works alone.
 - The end-to-end tests run against both sizes.
 
-Proposal: the program `ocpp` also starts the gateway when `OCPP_QUEUE_URL` is
+The program `ocpp` also starts the gateway when `OCPP_QUEUE_URL` is
 `memory://`. So no setting is added to
 [ADR 0022](0022-closed-settings-list.md) for the choice itself. The settings of
 the gateway then belong to this program too.

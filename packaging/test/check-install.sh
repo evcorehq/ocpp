@@ -18,13 +18,32 @@ case "${package}" in
     install_with_dependencies() {
       DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
     }
+    install_postgresql() { install_with_dependencies postgresql; }
+    install_queue_server() {
+      install_with_dependencies valkey-server \
+        || install_with_dependencies redis-server
+    }
     remove_packages() { dpkg -r ocpp-server ocpp; }
+    remove_postgresql() {
+      DEBIAN_FRONTEND=noninteractive apt-get purge -y "postgresql*"
+      rm -rf /var/lib/postgresql
+    }
     ;;
   *.rpm)
     install_package() { rpm -i "$@"; }
     upgrade_package() { rpm -U --replacepkgs "$@"; }
     install_with_dependencies() { dnf install -y "$@"; }
-    remove_packages() { rpm -e ocpp-server ocpp; }
+    # rpm runs no script of ocpp when PostgreSQL comes later. ocpp-server does.
+    install_postgresql() { install_with_dependencies "${server_package}"; }
+    install_queue_server() { install_with_dependencies valkey; }
+    remove_packages() {
+      rpm -e ocpp-server || true
+      rpm -e ocpp
+    }
+    remove_postgresql() {
+      dnf remove -y postgresql-server
+      rm -rf /var/lib/pgsql/data
+    }
     ;;
   *)
     echo "unknown package: ${package}" >&2
@@ -62,41 +81,66 @@ station() {
     -H 'Sec-WebSocket-Protocol: ocpp1.6' "localhost:9000/$1" || true
 }
 
-services_run() {
-  systemctl is-active --quiet ocpp-queue.service || fail "the queue does not run"
-  systemctl is-active --quiet ocpp.service || fail "the core does not run"
-  systemctl is-active --quiet ocpp-gateway.service \
-    || fail "the gateway does not run"
+is_active() { systemctl is-active --quiet "$1.service"; }
+
+# answers waits until the stations get an answer: an upgrade restarts the
+# services, and does not wait for them.
+answers() {
+  for _ in $(seq 30); do
+    [[ "$(station NOPE)" == 000 ]] || break
+    sleep 1
+  done
+  equal "an unknown station" "$(station NOPE)" 404
 }
 
-step "install ocpp alone"
+# small_runs and large_runs check the services of the two sizes (ADR 0049).
+small_runs() {
+  is_active ocpp || fail "the engine does not run"
+  ! is_active ocpp-gateway || fail "the gateway of a large install runs"
+  ! is_active ocpp-queue || fail "the queue of a large install runs"
+  answers
+}
+
+large_runs() {
+  is_active ocpp-queue || fail "the queue does not run"
+  is_active ocpp || fail "the core does not run"
+  is_active ocpp-gateway || fail "the gateway does not run"
+  answers
+}
+
+# start_clean removes what the last steps installed, and their data.
+start_clean() {
+  remove_packages
+  rm -rf /etc/ocpp
+}
+
+set_queue() {
+  sed -i "s|^OCPP_QUEUE_URL=.*|OCPP_QUEUE_URL=\"$1\"|" "${settings}"
+}
+
+step "install ocpp alone, on a host without PostgreSQL"
 output="$(install_package "${package}" 2>&1)" || fail "install: ${output}"
-[[ "${output}" == *"install the package ocpp-server"* ]] \
-  || fail "the install does not name ocpp-server: ${output}"
-systemctl is-active --quiet ocpp.service && fail "the core runs"
-output="$(ocpp-setup 2>&1)" && fail "ocpp-setup works without PostgreSQL"
 [[ "${output}" == *"no PostgreSQL answers on this host"* ]] \
-  || fail "ocpp-setup does not say that PostgreSQL is missing: ${output}"
+  || fail "the install does not say that PostgreSQL is missing: ${output}"
+! is_active ocpp || fail "the engine runs"
+ocpp-setup && fail "ocpp-setup works without PostgreSQL"
 
-step "install ocpp-server, with PostgreSQL and the queue server"
-install_with_dependencies "${server_package}"
-services_run
+step "install PostgreSQL later: the engine runs"
+install_postgresql
+small_runs
 
-step "ocpp-setup without a queue server"
-server="$(command -v valkey-server || command -v redis-server)"
-mv "${server}" /root/queue-server
-output="$(ocpp-setup 2>&1)" && fail "ocpp-setup works without a queue server"
-mv /root/queue-server "${server}"
-[[ "${output}" == *"no Valkey or Redis on this host"* ]] \
-  || fail "ocpp-setup does not say that the queue server is missing: ${output}"
+step "install ocpp on an empty host: PostgreSQL comes with it"
+start_clean
+remove_postgresql
+install_with_dependencies "${package}"
+small_runs
 
-step "remove, then install both at once"
-remove_packages
-rm -rf "${settings}"
+step "install ocpp on a host with PostgreSQL, without a package repository"
+start_clean
 runuser -u postgres -- psql -d postgres -c 'DROP DATABASE ocpp' \
   -c 'DROP ROLE ocpp'
-install_package "${package}" "${server_package}"
-services_run
+install_package "${package}"
+small_runs
 equal "mode of the settings" "$(stat -c '%a %U %G' "${settings}")" "640 root ocpp"
 equal "length of the token" "$(token | tr -d '\n' | wc -c)" 64
 equal "create a station" \
@@ -104,11 +148,38 @@ equal "create a station" \
 equal "a request without the token" \
   "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/v1/stations/CP001)" 401
 equal "a known station" "$(station CP001)" 101
-equal "an unknown station" "$(station NOPE)" 404
 
 address="$(hostname -I | awk '{print $1}')"
 curl --silent --max-time 3 "http://${address}:8080/" >/dev/null \
   && fail "the API answers on ${address}, not only on this host"
+
+step "upgrade from a version without a queue"
+sed -i '/^OCPP_QUEUE_URL=/d' "${settings}"
+upgrade_package "${package}"
+small_runs
+equal "mode of the settings" "$(stat -c '%a %U %G' "${settings}")" "640 root ocpp"
+equal "a known station" "$(station CP001)" 101
+
+step "upgrade a small install"
+before="$(token)"
+core="$(systemctl show --property MainPID --value ocpp.service)"
+upgrade_package "${package}"
+small_runs
+equal "the token after an upgrade" "$(token)" "${before}"
+[[ "$(systemctl show --property MainPID --value ocpp.service)" != "${core}" ]] \
+  || fail "the upgrade did not restart the engine"
+
+step "change to a large install, without a queue server"
+set_queue unix:///run/ocpp-queue/queue.sock
+output="$(ocpp-setup 2>&1)" && fail "ocpp-setup works without a queue server"
+[[ "${output}" == *"no Valkey or Redis on this host"* ]] \
+  || fail "ocpp-setup does not say that the queue server is missing: ${output}"
+
+step "change to a large install"
+install_queue_server
+ocpp-setup
+large_runs
+equal "a known station" "$(station CP001)" 101
 
 pid="$(systemctl show --property MainPID --value ocpp-gateway.service)"
 grep -qzE '^OCPP_(API_TOKEN|DATABASE_URL)=' "/proc/${pid}/environ" \
@@ -117,19 +188,10 @@ grep -qzE '^OCPP_(API_TOKEN|DATABASE_URL)=' "/proc/${pid}/environ" \
 runuser -u nobody -- test -S /run/ocpp-queue/queue.sock \
   && fail "another user can reach the queue"
 
-step "upgrade from a version without a queue server"
-systemctl disable --quiet --now ocpp-queue.service
-sed -i '/^OCPP_QUEUE_URL=/d' "${settings}"
-upgrade_package "${package}" "${server_package}"
-services_run
-equal "mode of the settings" "$(stat -c '%a %U %G' "${settings}")" "640 root ocpp"
-equal "a known station" "$(station CP001)" 101
-
-step "upgrade"
-before="$(token)"
+step "upgrade a large install"
 core="$(systemctl show --property MainPID --value ocpp.service)"
-upgrade_package "${package}" "${server_package}"
-services_run
+upgrade_package "${package}"
+large_runs
 equal "the token after an upgrade" "$(token)" "${before}"
 [[ "$(systemctl show --property MainPID --value ocpp.service)" != "${core}" ]] \
   || fail "the upgrade did not restart the core"
@@ -138,16 +200,26 @@ step "restart"
 systemctl is-enabled --quiet ocpp-queue.service ocpp.service ocpp-gateway.service \
   || fail "the services do not start with the host"
 
+step "change back to a small install"
+set_queue memory://
+ocpp-setup
+small_runs
+equal "a known station" "$(station CP001)" 101
+systemctl is-enabled --quiet ocpp.service \
+  || fail "the engine does not start with the host"
+! systemctl is-enabled --quiet ocpp-gateway.service \
+  || fail "the gateway still starts with the host"
+
 step "remove"
 remove_packages
-systemctl is-active --quiet ocpp-gateway.service && fail "the gateway runs"
+! is_active ocpp || fail "the engine runs"
 equal "the token after a removal" "$(token)" "${before}"
 
-step "install again: the station is still there"
+step "install ocpp-server: the station is still there"
 # On Red Hat, the install also starts a PostgreSQL that the administrator left off.
 [[ "${package}" == *.deb ]] || systemctl disable --quiet --now postgresql.service
 install_package "${package}" "${server_package}"
-services_run
+small_runs
 equal "the station after a new install" \
   "$(api localhost:8080/v1/stations/CP001)" 200
 
