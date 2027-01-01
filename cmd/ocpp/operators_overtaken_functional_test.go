@@ -52,7 +52,8 @@ func newOvertaken(
 	operators.config.Operators = store
 
 	err := store.Create(t.Context(), operator.Operator{
-		ID: overtakenID, Name: "Acme", Slug: overtakenSlug, DeciderAddress: decider,
+		ID: overtakenID, Name: "Acme", Slug: overtakenSlug,
+		DeciderAddress: decider,
 	}, operator.HashToken(apiToken))
 	if err != nil {
 		t.Fatal(err)
