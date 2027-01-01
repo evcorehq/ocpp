@@ -216,6 +216,12 @@ happened before.
   with 1011 (section 3, the queue drops). 20 is below the core's 30, so the
   sockets are gone before the core closes their links, and no frame of a
   closed link can follow.
+- While the queue is away, the core checks no node, and afterwards it waits 30
+  seconds for the heartbeats. By then a healthy node beats again with the same
+  `boot_id`. So the core cannot see which sockets ended during the outage. The
+  gateway keeps Closed for each of them until the queue takes it. It drops only
+  their frames after 30 seconds, and the Closed of a Connect that the queue did
+  not take.
 - When a node starts, the backend drops the CoreMessages left for it from an
   earlier boot.
 

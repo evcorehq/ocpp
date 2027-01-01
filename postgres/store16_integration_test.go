@@ -446,12 +446,12 @@ func TestStore16_Triggered(t *testing.T) {
 			Action:      ocpp16j.ActionStatusNotification,
 			ConnectorId: new(firstEvse),
 		},
-		Once: true, Accepted: false,
+		Once: true, Accepted: false, Done: nil,
 	}).Trigger(chargepoint.Instruction{
 		MessageId: otherID, Message: chargepoint.Message{
 			Action: ocpp16j.ActionMeterValues, ConnectorId: nil,
 		},
-		Once: false, Accepted: false,
+		Once: false, Accepted: false, Done: []int32{firstEvse},
 	}).Accept(otherID)
 	check(t, charge.SaveChargePoint(t.Context(), want))
 	wantChargePoint(t, charge, identity, want)
@@ -467,7 +467,7 @@ func TestStore16_TriggeredWithoutBoot(t *testing.T) {
 		MessageId: askedID, Message: chargepoint.Message{
 			Action: ocpp16j.ActionHeartbeat, ConnectorId: nil,
 		},
-		Once: true, Accepted: false,
+		Once: true, Accepted: false, Done: nil,
 	})
 	check(t, charge.SaveChargePoint(t.Context(), want))
 	wantChargePoint(t, charge, identity, want)
