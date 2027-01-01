@@ -3,9 +3,12 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
+	"github.com/evcorehq/ocpp/session"
+	"github.com/evcorehq/ocppcore"
 )
 
 // nul is the character U+0000. PostgreSQL text refuses it.
@@ -43,6 +46,54 @@ func (s scope) inTransaction(
 			Queries: queries, operatorID: s.operatorID,
 		})
 	})
+}
+
+// inSession is inTransaction for a save that belongs to the session of
+// [session.NewContext]. It returns [ocppcore.ErrConflict] when another instance
+// saved or deleted that session since. Without a session in ctx, every save
+// counts.
+func (s scope) inSession(
+	ctx context.Context,
+	work func(scopedQueries) error,
+) error {
+	return s.inTransaction(ctx, func(queries scopedQueries) error {
+		current, found := session.FromContext(ctx)
+		if !found {
+			return work(queries)
+		}
+
+		err := holdSession(ctx, queries, current)
+		if err != nil {
+			return err
+		}
+
+		return work(queries)
+	})
+}
+
+// holdSession checks that the stored session is current, and keeps it so until
+// the transaction ends.
+func holdSession(
+	ctx context.Context,
+	queries scopedQueries,
+	current ocppcore.Session,
+) error {
+	revision, err := queries.HoldSession(ctx, gen.HoldSessionParams{
+		OperatorID: queries.operatorID, Identity: current.Identity,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		revision, err = notSaved, nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("postgres: hold session: %w", err)
+	}
+
+	if revision != current.Revision {
+		return fmt.Errorf(wrapStation, current.Identity, ocppcore.ErrConflict)
+	}
+
+	return nil
 }
 
 // inTransaction runs work in one transaction, and commits it when work

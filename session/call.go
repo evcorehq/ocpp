@@ -40,7 +40,8 @@ type Command struct {
 //
 // After the timeout, and when ctx ends, the Runner takes back a CALL that still
 // waits in the outbox, so the station does not act on a command that nobody
-// waits for. A CALL on the wire cannot be taken back.
+// waits for. When this instance stops before that, another one takes the CALL
+// back before it sends the next frame. A CALL on the wire cannot be taken back.
 //
 // It returns the errors of [engine.Engine.Send] for a CALL that the spec does
 // not let the CSMS send.
@@ -225,7 +226,7 @@ func (r *Runner) enqueue(
 		return fmt.Errorf(wrapSession, err)
 	}
 
-	call.Caller = task.Caller
+	call.Caller, call.Deadline = task.Caller, task.Until
 	taken := ocppcore.MessageKey{
 		Identity:     current.Identity,
 		ConnectionId: current.ConnectionId,
@@ -250,7 +251,9 @@ func (r *Runner) enqueue(
 		)
 	}
 
-	next, err := r.config.Engine().Send(ctx, r.expire(ctx, current), call)
+	next, err := r.config.Engine().Send(
+		NewContext(ctx, current), r.expire(ctx, current), call,
+	)
 	if err != nil {
 		return r.refuse(ctx, current, taken)(
 			fmt.Errorf(wrapSession, err),

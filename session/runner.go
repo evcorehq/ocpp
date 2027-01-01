@@ -308,7 +308,9 @@ func (r *Runner) receive(
 ) error {
 	step, err := r.config.Receive(ctx, conn, message,
 		func(ctx context.Context) (engine.Step, error) {
-			return r.config.Engine().Receive(ctx, current, message, receivedAt)
+			return r.config.Engine().Receive(
+				NewContext(ctx, current), current, message, receivedAt,
+			)
 		},
 	)
 	if err != nil {
@@ -578,8 +580,9 @@ type answersKeptError struct{ error }
 
 func (a answersKeptError) Unwrap() error { return a.error }
 
-// saveWithout is saveAndFlush for a session that lost the unsent CALLs. Once it
-// is saved, they can no longer go out, and their changes end.
+// saveWithout is saveAndFlush for a session that lost the unsent CALLs. It also
+// takes out the CALLs whose caller has given up. Once the session is saved,
+// none of them can go out, and their changes end.
 func (r *Runner) saveWithout(
 	ctx context.Context,
 	conn Connection,
@@ -587,7 +590,9 @@ func (r *Runner) saveWithout(
 	unsent []string,
 	taken ...ocppcore.MessageKey,
 ) error {
-	current, ready := current.Flush(r.config.Now())
+	now := r.config.Now()
+	current, late := current.CancelLate(now)
+	current, ready := current.Flush(now)
 
 	current, err := r.save(ctx, current, taken...)
 	if err != nil {
@@ -598,6 +603,7 @@ func (r *Runner) saveWithout(
 		r.wakeLater(ctx, current)
 	}
 
+	unsent = append(unsent, r.tellLate(ctx, current, late)...)
 	discardErr := r.discard(ctx, current.Identity, unsent)
 
 	written, sendErr := r.send(ctx, conn, ready)
@@ -611,6 +617,26 @@ func (r *Runner) saveWithout(
 	}
 
 	return errors.Join(sendErr, discardErr, err)
+}
+
+// tellLate tells the callers of the late CALLs that these did not go out, and
+// returns their message IDs. A caller that gets no reply stops waiting by
+// itself.
+func (r *Runner) tellLate(
+	ctx context.Context,
+	current ocppcore.Session,
+	late []ocppcore.PendingCall,
+) []string {
+	messageIDs := make([]string, len(late))
+
+	for index, call := range late {
+		messageIDs[index] = call.MessageId
+		_ = r.reply(ctx, call.Caller, failed(
+			fmt.Errorf(wrapStation, current.Identity, ErrNotSent),
+		))
+	}
+
+	return messageIDs
 }
 
 // send writes the frames in order, and returns those it wrote before the first

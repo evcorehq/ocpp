@@ -13,21 +13,45 @@ with the section names of Conventional Changelog. The project follows
 - A new install of the package `ocpp` no longer creates the
   database or starts the services. Install `ocpp-server` too, or run
   `sudo ocpp-setup`. An upgrade changes nothing.
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
 - The generated package `postgres/gen` has other queries for the end of a
   station: `SetTransactionMeterValue` is gone, and the parameters of
   `ListTransactionEvents`, `SetTransactionEvents` and `SetTransactionMessages`
   changed. Programs that use the package `postgres` change nothing.
   ([#113](https://github.com/evcorehq/ocpp/pull/113))
+- The Command API refuses a new password with FailedPrecondition when the station
+  has not answered the last 4. The station can have stored any of them, so the
+  core keeps them all (A01.FR.03). They end when the station connects with one
+  of them, when it accepts one, and with SetAuthorizationKey.
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
 
 ### Features
 
 - PostgreSQL 16 or later works, not only 19. So the PostgreSQL of Debian 13,
   Ubuntu 24.04 and Enterprise Linux 9 is enough for the packages.
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
 - The Linux package `ocpp-server` installs the engine with PostgreSQL and Valkey
   on one host, creates the database and starts the services (ADR 0046).
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
 
 ### Bug Fixes
 
+- A station that stored a new password, but whose answer got lost, can always
+  connect with it (A01.FR.03). Before, 4 later changes locked it out.
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
+- A command never reaches the station after its caller gave up, also when the
+  core that had the caller stopped.
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
+- With several cores, a core that hangs can no longer undo what another one saved
+  since. Before, its late save could make an accepted station pending again, or
+  store data of a station that was deleted (ADR 0033).
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
+- The last connector status that arrives counts. Before, a station that set a fast
+  clock back kept an old status until the clock caught up.
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
+- A station of OCPP 2.0.1 or 2.1 that sends a message again gets the same answer
+  for the last 16 messages, not 4.
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
 - A Charge Point that sends its StartTransaction.req again gets the same answer
   (OCPP 1.6, section 3.7.1). Before, a second transaction started.
   ([#117](https://github.com/evcorehq/ocpp/pull/117))
@@ -124,8 +148,10 @@ with the section names of Conventional Changelog. The project follows
 
 - A release starts the update of the apt and dnf repository and of the Homebrew
   tap, which looked for a new version only once a day.
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
 - The integration tests run on PostgreSQL 16, the oldest version that EVCore
   supports. `testkit` v0.2.0 starts it.
+  ([#118](https://github.com/evcorehq/ocpp/pull/118))
 
 ## [v0.11.1] - 2027-01-01
 

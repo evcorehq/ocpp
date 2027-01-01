@@ -362,17 +362,17 @@ func sessionAt(now time.Time) ocppcore.Session {
 			{
 				Call: false, MessageId: messageId, Action: "",
 				Frame:  `[3,"19223201",{"note":"<é>\u0000"}]`,
-				Caller: "",
+				Caller: "", Deadline: time.Time{},
 			},
 			{
 				Call: true, MessageId: "csms-2", Action: "ClearCache",
 				Frame:  `[2,"csms-2","ClearCache",{}]`,
-				Caller: "core-reply/1#3",
+				Caller: "core-reply/1#3", Deadline: now.Add(callTimeout),
 			},
 		},
 		Sent: []ocppcore.Outgoing{{
 			Call: false, MessageId: "sent", Action: "",
-			Frame: `[3,"sent",{}]`, Caller: "",
+			Frame: `[3,"sent",{}]`, Caller: "", Deadline: time.Time{},
 		}},
 		Revision: notSaved,
 	}

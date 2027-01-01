@@ -219,6 +219,28 @@ func (q *Queries) HasMessageId(ctx context.Context, arg HasMessageIdParams) (boo
 	return exists, err
 }
 
+const holdSession = `-- name: HoldSession :one
+SELECT revision
+FROM station_session
+WHERE operator_id = $1
+    AND identity_key = lower($2::text)
+FOR SHARE
+`
+
+type HoldSessionParams struct {
+	OperatorID string
+	Identity   string
+}
+
+// HoldSession returns the revision of the session, and keeps every other
+// transaction from changing the session until this one ends.
+func (q *Queries) HoldSession(ctx context.Context, arg HoldSessionParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, holdSession, arg.OperatorID, arg.Identity)
+	var revision int64
+	err := row.Scan(&revision)
+	return revision, err
+}
+
 const replaceSession = `-- name: ReplaceSession :one
 UPDATE station_session
 SET identity = $1,

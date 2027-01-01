@@ -393,6 +393,9 @@ func TestServer_failures(t *testing.T) {
 		"already accepted": {
 			fails(command.ErrAlreadyAccepted), codes.FailedPrecondition,
 		},
+		"too many passwords": {
+			fails(command.ErrTooManyPasswords), codes.FailedPrecondition,
+		},
 		"not sent":      {fails(command.ErrNotSent), codes.Unavailable},
 		"offline":       {fails(command.ErrNotConnected), codes.Unavailable},
 		"no answer":     {fails(command.ErrNoAnswer), codes.DeadlineExceeded},

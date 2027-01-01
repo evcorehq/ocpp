@@ -67,7 +67,8 @@ const (
 	// ran out, or the connection closed after the CALL went out.
 	noAnswer outcome = "no_answer"
 	// notAllowed is a command that OCPP does not let the core send: a value
-	// that breaks a rule, or a registration status that does not allow it.
+	// that breaks a rule, a registration status that does not allow it, or a
+	// password that could lock the station out.
 	notAllowed outcome = "not_allowed"
 	// canceled is a command whose caller stopped waiting.
 	canceled outcome = "canceled"
@@ -83,7 +84,8 @@ func outcomeOf(err error) outcome {
 		return offline
 	case errors.Is(err, engine.ErrInvalidCall),
 		errors.Is(err, engine.ErrNotAccepted),
-		errors.Is(err, engine.ErrAlreadyAccepted):
+		errors.Is(err, engine.ErrAlreadyAccepted),
+		errors.Is(err, engine.ErrTooManyPasswords):
 		return notAllowed
 	case errors.Is(err, session.ErrNotSent):
 		return notSent

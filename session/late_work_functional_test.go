@@ -191,3 +191,25 @@ func TestWork_LateOnOneCore(t *testing.T) {
 	fix.wantChanges(t, noChanges)
 	posted.wantReplies(t, "fault")
 }
+
+// The core with the callers stopped, so nobody takes back the CALLs that wait
+// in the outbox. After their deadline the station must not get them any more,
+// and a password in one of them ends. A caller that does wait hears it.
+func TestFrame_LateCallsInOutbox(t *testing.T) {
+	t.Parallel()
+
+	fix, posted, clock := lateFixture(t)
+	for _, call := range []string{clearCall, unlockCall, keyCall} {
+		fix.callAsync(t.Context(), t, call)
+		fix.work(t, <-posted.bodies)
+	}
+
+	fix.sent.want(t, clearCall)
+	fix.wantChanges(t, oneChange)
+	clock.move(time.Minute)
+	fix.frame(t, heartbeat)
+
+	fix.sent.want(t, clearCall, answered)
+	fix.wantChanges(t, noChanges)
+	posted.wantReplies(t, "no_answer", "not_sent", "not_sent")
+}
