@@ -56,7 +56,9 @@ func TestCheck_namesTheRefusedReset(t *testing.T) {
 	defer cancel()
 
 	err := target.check(ctx)
-	if err == nil || !strings.Contains(err.Error(), "queue is away") {
-		t.Errorf("got %v, want the answer of the engine to the Reset", err)
+	if ctx.Err() != nil || err == nil ||
+		!strings.Contains(err.Error(), "queue is away") {
+		t.Errorf("got %v after %v, want the answer to the Reset at once",
+			err, ctx.Err())
 	}
 }

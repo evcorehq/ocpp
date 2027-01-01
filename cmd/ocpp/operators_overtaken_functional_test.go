@@ -4,8 +4,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"testing"
 
+	"github.com/evcorehq/ocpp/apiserver"
 	"github.com/evcorehq/ocpp/operator"
 	"github.com/evcorehq/ocppqueue/memory"
 )
@@ -71,7 +73,10 @@ func TestOperatorCores_deletedDuringRequest(t *testing.T) {
 		}
 	}
 
-	_, _ = operators.Services(t.Context(), apiToken)
+	_, err := operators.Services(t.Context(), apiToken)
+	if !errors.Is(err, apiserver.ErrUnknownToken) {
+		t.Errorf("error %v, want ErrUnknownToken", err)
+	}
 
 	if operators.cores[overtakenID] != nil {
 		t.Error("the core of the deleted operator is there again")
@@ -100,7 +105,10 @@ func TestOperatorCores_deciderChangedDuringRequest(t *testing.T) {
 		}
 	}
 
-	_, _ = operators.Services(t.Context(), apiToken)
+	services, err := operators.Services(t.Context(), apiToken)
+	if err != nil || services == nil {
+		t.Errorf("services %v, error %v", services, err)
+	}
 
 	got := operators.cores[overtakenID].csms.Load().address
 	if got != now {
