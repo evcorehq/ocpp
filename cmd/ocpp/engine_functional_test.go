@@ -325,6 +325,7 @@ func TestCommandError(t *testing.T) {
 		engine.ErrInvalidCall:      command.ErrInvalidCall,
 		engine.ErrNotAccepted:      command.ErrNotAccepted,
 		engine.ErrAlreadyAccepted:  command.ErrAlreadyAccepted,
+		engine.ErrTooManyPasswords: command.ErrTooManyPasswords,
 		registry.ErrUnknownStation: command.ErrNotConnected,
 		session.ErrNotSent:         command.ErrNotSent,
 		session.ErrInvalidAnswer:   session.ErrInvalidAnswer,

@@ -379,6 +379,27 @@ func says(text string) func([]byte) ([]byte, error) {
 	return func([]byte) ([]byte, error) { return []byte(text), nil }
 }
 
+// A refusal can come with a fault of the database. The caller gets only the
+// refusal, because the text of a fault can name an address or a user.
+func TestServer_refusalWithFault(t *testing.T) {
+	t.Parallel()
+
+	_, _, err := run(t, station{
+		version: translate.OCPP16,
+		answer:  fails(errors.Join(command.ErrTooManyPasswords, errBroken)),
+	}, reset, `{"type":"Soft"}`)
+	wantCode(t, err, codes.FailedPrecondition)
+
+	got := status.Convert(err).Message()
+	if got != command.ErrTooManyPasswords.Error() {
+		t.Errorf("the caller gets %q", got)
+	}
+
+	if !errors.Is(err, errBroken) {
+		t.Errorf("the log gets %v, without the fault", err)
+	}
+}
+
 func TestServer_failures(t *testing.T) {
 	t.Parallel()
 
@@ -392,6 +413,9 @@ func TestServer_failures(t *testing.T) {
 		},
 		"already accepted": {
 			fails(command.ErrAlreadyAccepted), codes.FailedPrecondition,
+		},
+		"too many passwords": {
+			fails(command.ErrTooManyPasswords), codes.FailedPrecondition,
 		},
 		"not sent":      {fails(command.ErrNotSent), codes.Unavailable},
 		"offline":       {fails(command.ErrNotConnected), codes.Unavailable},

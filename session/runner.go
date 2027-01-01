@@ -308,7 +308,9 @@ func (r *Runner) receive(
 ) error {
 	step, err := r.config.Receive(ctx, conn, message,
 		func(ctx context.Context) (engine.Step, error) {
-			return r.config.Engine().Receive(ctx, current, message, receivedAt)
+			return r.config.Engine().Receive(
+				NewContext(ctx, current), current, message, receivedAt,
+			)
 		},
 	)
 	if err != nil {
@@ -461,13 +463,13 @@ func (r *Runner) end(ctx context.Context, current ocppcore.Session) error {
 	if len(unsent) > noCalls {
 		// This save fails when another core sent one of the CALLs since. The
 		// station may then have the new password.
-		_, err = r.save(ctx, current)
+		current, err = r.save(ctx, current)
 		if err != nil {
 			return err
 		}
 	}
 
-	discardErr := r.discard(ctx, current.Identity, unsent)
+	discardErr := r.discard(ctx, current, unsent)
 
 	err = r.failCalls(ctx, ended)
 	if err != nil {
@@ -497,20 +499,21 @@ func unsentCalls(current ocppcore.Session) []string {
 }
 
 // discard ends the change of a password or a security profile of each CALL that
-// never went out. Call it only after the session without the CALLs is saved:
+// never went out. Call it only after current, without the CALLs, is saved:
 // the other order can end the password of a CALL that another core sends, and
 // then the station is locked out. The price is that a fault of the database
 // between the two leaves the new password valid next to the old one, until the
 // next change of the password.
 func (r *Runner) discard(
 	ctx context.Context,
-	stationID string,
+	current ocppcore.Session,
 	unsent []string,
 ) error {
+	ctx = NewContext(ctx, current)
 	errs := make([]error, noErrors, len(unsent))
 
 	for _, messageID := range unsent {
-		err := r.config.Engine().Discard(ctx, stationID, messageID)
+		err := r.config.Engine().Discard(ctx, current.Identity, messageID)
 		if err != nil {
 			errs = append(errs, fmt.Errorf(wrapSession, err))
 		}
@@ -578,8 +581,9 @@ type answersKeptError struct{ error }
 
 func (a answersKeptError) Unwrap() error { return a.error }
 
-// saveWithout is saveAndFlush for a session that lost the unsent CALLs. Once it
-// is saved, they can no longer go out, and their changes end.
+// saveWithout is saveAndFlush for a session that lost the unsent CALLs. It also
+// takes out the CALLs whose caller has given up. Once the session is saved,
+// none of them can go out, and their changes end.
 func (r *Runner) saveWithout(
 	ctx context.Context,
 	conn Connection,
@@ -587,7 +591,9 @@ func (r *Runner) saveWithout(
 	unsent []string,
 	taken ...ocppcore.MessageKey,
 ) error {
-	current, ready := current.Flush(r.config.Now())
+	now := r.config.Now()
+	current, late := current.CancelLate(now)
+	current, ready := current.Flush(now)
 
 	current, err := r.save(ctx, current, taken...)
 	if err != nil {
@@ -598,7 +604,8 @@ func (r *Runner) saveWithout(
 		r.wakeLater(ctx, current)
 	}
 
-	discardErr := r.discard(ctx, current.Identity, unsent)
+	unsent = append(unsent, r.tellLate(ctx, current, late)...)
+	discardErr := r.discard(ctx, current, unsent)
 
 	written, sendErr := r.send(ctx, conn, ready)
 	if !slices.ContainsFunc(written, isAnswer) {
@@ -611,6 +618,26 @@ func (r *Runner) saveWithout(
 	}
 
 	return errors.Join(sendErr, discardErr, err)
+}
+
+// tellLate tells the callers of the late CALLs that these did not go out, and
+// returns their message IDs. A caller that gets no reply stops waiting by
+// itself.
+func (r *Runner) tellLate(
+	ctx context.Context,
+	current ocppcore.Session,
+	late []ocppcore.PendingCall,
+) []string {
+	messageIDs := make([]string, len(late))
+
+	for index, call := range late {
+		messageIDs[index] = call.MessageId
+		_ = r.reply(ctx, call.Caller, failed(
+			fmt.Errorf(wrapStation, current.Identity, ErrNotSent),
+		))
+	}
+
+	return messageIDs
 }
 
 // send writes the frames in order, and returns those it wrote before the first

@@ -143,6 +143,8 @@ answer: {"status":"Accepted"}
 
 | Name | What it is |
 | --- | --- |
+| [`FromContext`](https://pkg.go.dev/github.com/evcorehq/ocpp/session#FromContext) | FromContext returns the session of NewContext, and whether ctx has one. |
+| [`NewContext`](https://pkg.go.dev/github.com/evcorehq/ocpp/session#NewContext) | NewContext returns a context for the saves that belong to current: those of a message of its station, or of a CALL of the CSMS for it. |
 | [`Command`](https://pkg.go.dev/github.com/evcorehq/ocpp/session#Command) | Command is a CALL of the CSMS for a station. |
 | [`Config`](https://pkg.go.dev/github.com/evcorehq/ocpp/session#Config) | Config holds what a Runner needs. |
 | [`Connection`](https://pkg.go.dev/github.com/evcorehq/ocpp/session#Connection) | Connection names one WebSocket connection of a station. |

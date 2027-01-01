@@ -287,6 +287,8 @@ func notAllowedError(err error) error {
 		return command.ErrNotAccepted
 	case errors.Is(err, engine.ErrAlreadyAccepted):
 		return command.ErrAlreadyAccepted
+	case errors.Is(err, engine.ErrTooManyPasswords):
+		return command.ErrTooManyPasswords
 	default:
 		return command.ErrInvalidCall
 	}

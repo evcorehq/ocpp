@@ -4,12 +4,15 @@ package session_test
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/evcorehq/ocpp/session"
 	"github.com/evcorehq/ocppcore"
 	"github.com/evcorehq/ocppcore/engine"
+	"github.com/evcorehq/ocppcore/registry"
+	"github.com/evcorehq/ocppsecurity"
 )
 
 const (
@@ -289,4 +292,36 @@ func (fix fixture) work(t *testing.T, body []byte) {
 	if err != nil {
 		t.Fatalf("Work: %v", err)
 	}
+}
+
+// The station can have stored each password that it did not answer (A01.FR.03),
+// so the CSMS sends no more of them. The caller is told so.
+func TestCall_TooManyPasswords(t *testing.T) {
+	t.Parallel()
+
+	const limit = 4
+
+	fix := newFixture16(t)
+
+	hash, err := ocppsecurity.HashBasicAuthPassword("0123456789abcdef")
+	if err != nil {
+		t.Fatalf("HashBasicAuthPassword: %v", err)
+	}
+
+	for index := range limit {
+		err := fix.stations.Update(t.Context(), station,
+			func(known registry.Station) registry.Station {
+				return known.ProposeKey(
+					strconv.Itoa(index), "", hash,
+				)
+			},
+		)
+		if err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+	}
+
+	wantError(t, fix.call(t, keyCall), engine.ErrTooManyPasswords)
+	fix.sent.want(t)
+	fix.wantChanges(t, limit)
 }

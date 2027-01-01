@@ -165,7 +165,7 @@ func (s *Store16) SaveTransaction(
 		return err
 	}
 
-	return s.inTransaction(ctx, func(queries scopedQueries) error {
+	return s.inSession(ctx, func(queries scopedQueries) error {
 		again, err := hasEvents(ctx, queries, records, encodeEvent16)
 		if err != nil || again {
 			return err

@@ -99,7 +99,7 @@ func (s *Store16) SaveChargePoint(
 		return err
 	}
 
-	return s.inTransaction(ctx, func(queries scopedQueries) error {
+	return s.inSession(ctx, func(queries scopedQueries) error {
 		err := queries.PutStationState(ctx, state)
 		if err != nil {
 			return fmt.Errorf("postgres: put station state: %w", err)

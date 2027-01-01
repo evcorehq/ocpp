@@ -365,6 +365,7 @@ func TestMessages_CommandFails(t *testing.T) {
 		{errValue, notAllowed, string(notAllowed)},
 		{engine.ErrNotAccepted, notAllowed, string(notAllowed)},
 		{engine.ErrAlreadyAccepted, notAllowed, string(notAllowed)},
+		{engine.ErrTooManyPasswords, notAllowed, string(notAllowed)},
 		{context.Canceled, canceled, "canceled"},
 		{context.DeadlineExceeded, canceled, "canceled"},
 		{errStoreFault, failed, "store away"},
