@@ -93,3 +93,23 @@ jobs:
       packages: write
     with:
       tag: ${{ github.ref_name }}
+
+  # Both workflows take the latest release themselves. They also look for one
+  # every day, so a failure here only delays the update (ADR 0046).
+  repositories:
+    name: Update the package repositories
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Start their workflows
+        run: |
+          gh api --method POST -f ref=main \
+            repos/evcorehq/packages/actions/workflows/publish.yml/dispatches
+          gh api --method POST -f ref=main \
+            repos/evcorehq/homebrew-tap/actions/workflows/update.yml/dispatches
+        env:
+          # The token of this workflow cannot reach another repository. This one
+          # can only run workflows, in these two repositories.
+          GH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}

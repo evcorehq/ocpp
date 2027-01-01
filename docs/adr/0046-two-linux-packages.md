@@ -27,6 +27,11 @@ One package cannot have the right dependencies for both.
   a cluster that exists.
 - The service `ocpp-queue` and `ocpp-setup` stay in `ocpp`. So an upgrade from a
   version with one package keeps its queue, with or without `ocpp-server`.
+- The Release workflow starts the workflows of `evcorehq/packages` (apt and dnf)
+  and `evcorehq/homebrew-tap`, which publish the new version. It uses the secret
+  `PACKAGES_TOKEN`, a token that can only run workflows in these two
+  repositories. Both also look for a new release once a day, so an expired token
+  delays an update and does not stop it.
 
 ## Consequences
 

@@ -337,20 +337,58 @@ func withRecordedValues(
 	}
 
 	requests, err := decodeAll16[metervalues.Req](rows)
+	if err != nil || len(requests) == noRows {
+		return running, err
+	}
+
+	all, err := joined(running, requests)
 	if err != nil {
 		return transaction.Transaction{}, err
 	}
 
-	for _, request := range requests {
-		running, _, err = running.RecordMeterValues(request)
-		if err != nil {
-			return transaction.Transaction{}, fmt.Errorf(
-				"postgres: meter values: %w", err,
-			)
-		}
+	running, _, err = running.RecordMeterValues(all)
+	if err != nil {
+		return transaction.Transaction{}, fmt.Errorf(wrapMeterValues, err)
 	}
 
 	return running, nil
+}
+
+// wrapMeterValues is the format of the errors of stored meter values.
+const wrapMeterValues = "postgres: meter values: %w"
+
+// joined returns one request with the meter values of all requests of running.
+// Each call of RecordMeterValues copies the values before it, so one call for
+// each request would cost the square of their number.
+func joined(
+	running transaction.Transaction,
+	requests []metervalues.Req,
+) (metervalues.Req, error) {
+	values := make([]types.MeterValue, noRows, len(requests))
+
+	for _, request := range requests {
+		// This checks the transactionId, which the joined request no longer
+		// has from each one.
+		_, _, err := running.RecordMeterValues(request)
+		if err != nil {
+			return metervalues.Req{}, fmt.Errorf(wrapMeterValues, err)
+		}
+
+		values = append(values, request.MeterValue()...)
+	}
+
+	transactionId := running.TransactionId()
+
+	all, err := metervalues.NewReq(metervalues.ReqFields{
+		ConnectorId:   running.StartRequest().ConnectorId(),
+		TransactionId: &transactionId,
+		MeterValue:    values,
+	})
+	if err != nil {
+		return metervalues.Req{}, fmt.Errorf(wrapMeterValues, err)
+	}
+
+	return all, nil
 }
 
 // withStop returns running with its stored StopTransaction.req, if any.
