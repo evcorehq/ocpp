@@ -67,6 +67,21 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- The Command API refuses a certificate that is not PEM encoded in
+  CertificateSigned, InstallCertificate and UpdateFirmware (A00.FR.507). It also
+  refuses a PEM block that is no certificate, such as a private key, also when
+  its lines are indented.
+  ([ocpp16#71](https://github.com/evcorehq/ocpp16/issues/71),
+  [ocpp16#74](https://github.com/evcorehq/ocpp16/issues/74),
+  [ocpp201#63](https://github.com/evcorehq/ocpp201/issues/63),
+  [ocpp201#66](https://github.com/evcorehq/ocpp201/issues/66),
+  [ocpp21#60](https://github.com/evcorehq/ocpp21/issues/60),
+  [ocpp21#63](https://github.com/evcorehq/ocpp21/issues/63))
+- The Command API refuses a location that does not begin with the scheme of a URI
+  in GetDiagnostics, GetLog, PublishFirmware and UpdateFirmware.
+  ([ocpp16#73](https://github.com/evcorehq/ocpp16/issues/73),
+  [ocpp201#65](https://github.com/evcorehq/ocpp201/issues/65),
+  [ocpp21#62](https://github.com/evcorehq/ocpp21/issues/62))
 - No session is left when a core hangs while another one ends the connection. A
   session that the first core starts too late ends at once. Before, it stayed
   until the station connected again (ADR 0043).

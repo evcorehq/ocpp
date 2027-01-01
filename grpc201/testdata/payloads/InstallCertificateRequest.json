@@ -1,7 +1,7 @@
 {
  "full": {
   "certificateType": "V2GRootCertificate",
-  "certificate": "A1",
+  "certificate": "-----BEGIN CERTIFICATE-----\nMAA=\n-----END CERTIFICATE-----\n",
   "customData": {
    "vendorId": "org.example",
    "note": "A1"
@@ -9,6 +9,6 @@
  },
  "minimal": {
   "certificateType": "V2GRootCertificate",
-  "certificate": "A1"
+  "certificate": "-----BEGIN CERTIFICATE-----\nMAA=\n-----END CERTIFICATE-----\n"
  }
 }
