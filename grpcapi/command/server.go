@@ -203,7 +203,7 @@ func (d dialect) read(
 	}
 
 	if err != nil {
-		return refusal(codes.Internal,
+		return statusOf(codes.Internal,
 			fmt.Errorf("the station's answer to %s: %w", call.Action, err))
 	}
 
@@ -214,10 +214,10 @@ func (d dialect) read(
 // cannot express. Nothing was sent.
 func refused(err error) error {
 	if errors.Is(err, translate.ErrAction) {
-		return refusal(codes.FailedPrecondition, err)
+		return statusOf(codes.FailedPrecondition, err)
 	}
 
-	return refusal(codes.InvalidArgument, err)
+	return statusOf(codes.InvalidArgument, err)
 }
 
 // A status goes out in the header fields of the answer, and many gRPC clients
@@ -230,8 +230,8 @@ const (
 // noDetails is the errorDetails of a CALLERROR without details.
 const noDetails = "{}"
 
-// refusal returns a status with the text of err.
-func refusal(code codes.Code, err error) error {
+// statusOf returns a status with the text of err.
+func statusOf(code codes.Code, err error) error {
 	return status.Error(code, cut(err.Error()))
 }
 
@@ -264,16 +264,16 @@ func aborted(callError *pb.CallError) error {
 	return withDetail.Err()
 }
 
-// answer is the status code of an error that the CSMS can act on.
-type answer struct {
+// refusalCode is the status code of an error that the CSMS can act on.
+type refusalCode struct {
 	refusal error
 	code    codes.Code
 }
 
-// answers returns the status codes of the errors of a [Caller]. For an error
-// that wraps several of them, the first one counts.
-func answers() []answer {
-	return []answer{
+// refusalCodes returns the status codes of the errors of a [Caller]. For an
+// error that wraps several of them, the first one counts.
+func refusalCodes() []refusalCode {
+	return []refusalCode{
 		{ErrInvalidCall, codes.InvalidArgument},
 		{ErrNotAccepted, codes.FailedPrecondition},
 		{ErrAlreadyAccepted, codes.FailedPrecondition},
@@ -307,7 +307,7 @@ func callRefused(err, refusal error, code codes.Code) error {
 
 // callFailed returns the status of a Caller that failed.
 func callFailed(err error) error {
-	for _, each := range answers() {
+	for _, each := range refusalCodes() {
 		if errors.Is(err, each.refusal) {
 			return callRefused(err, each.refusal, each.code)
 		}

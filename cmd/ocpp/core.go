@@ -211,10 +211,17 @@ func (c *core) serve(ctx context.Context) error {
 			)
 		}
 
-		select {
-		case <-ctx.Done():
-		case <-time.After(queuePause):
-		}
+		pause(ctx, queuePause)
+	}
+}
+
+// pause waits for the duration. It returns false when ctx ends first.
+func pause(ctx context.Context, duration time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(duration):
+		return true
 	}
 }
 
@@ -257,13 +264,7 @@ func (c *core) beginStop() {
 func (c *core) watchNodes(ctx context.Context) {
 	wait, seen := link.NodeTimeout, c.queueFaults.Load()
 
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(wait):
-		}
-
+	for pause(ctx, wait) {
 		faults := c.queueFaults.Load()
 		if faults != seen {
 			wait, seen = link.NodeTimeout, faults
@@ -283,13 +284,7 @@ func (c *core) watchNodes(ctx context.Context) {
 
 // awaitNodes returns when the node table answers again, or when ctx ends.
 func (c *core) awaitNodes(ctx context.Context) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(nodeCheckInterval):
-		}
-
+	for pause(ctx, nodeCheckInterval) {
 		if c.link.ReadNodes(ctx) == nil {
 			return
 		}

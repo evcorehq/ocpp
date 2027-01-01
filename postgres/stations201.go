@@ -174,7 +174,7 @@ func (s *Store201) Variables(
 			Identity:    station.Value(),
 			Subprotocol: engine.OCPP201,
 			AfterKey:    string(after),
-			MaxCount:    int32(limit), //nolint:gosec // a page size
+			MaxCount:    pageSize(limit),
 		},
 	)
 	if err != nil {

@@ -102,7 +102,7 @@ sampling belongs in the collector. So does the login to a commercial backend.
 - The log exporter, the slog bridge and the Go runtime metrics are not v1. A
   change in their API touches package `telemetry` only.
 - A collector that is away never slows a station: the programs send in the
-  background and drop what does not fit in the buffer. A stop waits at most 3
+  background and drop what does not fit in the buffer. A stop waits at most 1.5
   seconds for the last data.
 - Telemetry holds station ids. When the CSMS deletes a station, the engine
   makes its own history anonymous

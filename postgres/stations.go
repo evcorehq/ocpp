@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 
 	"github.com/evcorehq/ocpp/postgres/gen"
@@ -65,10 +64,9 @@ func (s *Stations) Stations(
 	limit int,
 ) ([]registry.Station, error) {
 	rows, err := s.queries().ListStations(ctx, gen.ListStationsParams{
-		OperatorID: s.operatorID,
-		After:      after,
-		//nolint:gosec // min keeps it in range
-		MaxStations: int32(min(limit, math.MaxInt32)),
+		OperatorID:  s.operatorID,
+		After:       after,
+		MaxStations: pageSize(limit),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("postgres: list stations: %w", err)

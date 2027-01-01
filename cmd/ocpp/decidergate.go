@@ -45,13 +45,12 @@ type deciderGate struct {
 	// shared gate itself.
 	shared *deciderGate
 	places chan struct{}
-	// answered is when the Decider answered last. It is nil before the first
-	// answer.
-	answered atomic.Pointer[time.Time]
-	// filled is when a call took the last free place. A call that finds no
-	// place sees it, because filling is locked while a call takes one.
-	filled  atomic.Pointer[time.Time]
-	filling sync.Mutex
+	// progress is when the Decider answered last, or when a call took the last
+	// free place, if that was later. It is nil before the first of them. A call
+	// that finds no place sees it, because filling is locked while a call takes
+	// one.
+	progress atomic.Pointer[time.Time]
+	filling  sync.Mutex
 	// busy is true from a call that waited in vain until another one finds a
 	// free place. Meanwhile, no call waits.
 	busy atomic.Bool
@@ -135,7 +134,7 @@ func (g *deciderGate) run(ctx context.Context, invoke func() error) error {
 
 	err := invoke()
 	if hasAnswered(err) {
-		g.answered.Store(new(time.Now()))
+		g.progress.Store(new(time.Now()))
 		g.stuck.Store(false)
 	}
 
@@ -186,7 +185,7 @@ func (g *deciderGate) takeFree() bool {
 	}
 
 	if len(g.places) == cap(g.places) {
-		g.filled.Store(new(time.Now()))
+		g.progress.Store(new(time.Now()))
 	}
 
 	return true
@@ -232,15 +231,12 @@ const noTime time.Duration = 0
 // rest returns how long the Decider may still give no answer: deciderPatience
 // from its last answer, or from when its places were full.
 func (g *deciderGate) rest() time.Duration {
-	rest := noTime
-
-	for _, since := range []*time.Time{g.answered.Load(), g.filled.Load()} {
-		if since != nil {
-			rest = max(rest, deciderPatience-time.Since(*since))
-		}
+	since := g.progress.Load()
+	if since == nil {
+		return noTime
 	}
 
-	return rest
+	return deciderPatience - time.Since(*since)
 }
 
 // leave gives the place back.
