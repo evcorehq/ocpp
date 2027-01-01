@@ -184,6 +184,12 @@ with the section names of Conventional Changelog. The project follows
   write its request into the traces.
   ([#110](https://github.com/evcorehq/ocpp/pull/110))
 
+### Documentation
+
+- ADR 0049: a small install will run the gateway and the core as one program,
+  without Redis or Valkey. Decided, not built.
+  ([#150](https://github.com/evcorehq/ocpp/pull/150))
+
 ### Build System
 
 - A release starts the update of the apt and dnf repository and of the Homebrew
