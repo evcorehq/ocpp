@@ -35,8 +35,9 @@ The second promise wins.
 | No free place, and no answer of the Decider for 5 seconds | The Decider hangs. Until it answers again, it gets one call at a time        |
 
 The places are 32 for the Decider of one operator, and 48 for all of them
-together. Only a call that the Decider got says something about it: when other
-Deciders hold every place, a Decider that works does not count as one that hangs.
+together. A call needs a place of both, and can wait 1 second for each. Only a
+call that the Decider got says something about it: when other Deciders hold
+every place, a Decider that works does not count as one that hangs.
 
 ## Consequences
 
