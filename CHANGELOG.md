@@ -13,6 +13,11 @@ with the section names of Conventional Changelog. The project follows
 - A new install of the package `ocpp` no longer creates the
   database or starts the services. Install `ocpp-server` too, or run
   `sudo ocpp-setup`. An upgrade changes nothing.
+- The generated package `postgres/gen` has other queries for the end of a
+  station: `SetTransactionMeterValue` is gone, and the parameters of
+  `ListTransactionEvents`, `SetTransactionEvents` and `SetTransactionMessages`
+  changed. Programs that use the package `postgres` change nothing.
+  ([#113](https://github.com/evcorehq/ocpp/pull/113))
 
 ### Features
 
