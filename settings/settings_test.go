@@ -116,13 +116,18 @@ func TestLoad_QueueURL(t *testing.T) {
 	t.Parallel()
 
 	for address, want := range map[string]error{
-		"":                      ErrMissing,
-		"nats://queue:4222":     ErrInvalid,
-		"redis://":              ErrInvalid,
-		"redis://:pass@queue:x": ErrInvalid,
-		"rediss://queue:6379/0": nil,
-		"unix:///run/q.sock":    nil,
-		"unix://":               ErrInvalid,
+		"":                             ErrMissing,
+		"nats://queue:4222":            ErrInvalid,
+		"redis://":                     ErrInvalid,
+		"redis://:RET-7@queue:x":       ErrInvalid,
+		"redis://:7/RET-7@queue/0":     ErrInvalid,
+		"redis://:/RET-7@queue/0":      ErrInvalid,
+		"redis://ocpp:7?RET-7@queue/0": ErrInvalid,
+		"redis://:7#RET-7@queue/0":     ErrInvalid,
+		"redis://:a%2Fb@queue/0":       nil,
+		"rediss://queue:6379/0":        nil,
+		"unix:///run/q.sock":           nil,
+		"unix://":                      ErrInvalid,
 	} {
 		_, err := Load(lookupFrom(map[string]string{
 			envDatabaseURL: databaseURL, envQueueURL: address,
@@ -132,7 +137,7 @@ func TestLoad_QueueURL(t *testing.T) {
 			t.Errorf("Load with %q: error %v, want %v", address, err, want)
 		}
 
-		if err != nil && strings.Contains(err.Error(), "pass") {
+		if err != nil && strings.Contains(err.Error(), "RET-7") {
 			t.Errorf("the error shows the password: %v", err)
 		}
 	}

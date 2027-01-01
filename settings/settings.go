@@ -275,7 +275,8 @@ func checkQueue(address string) error {
 
 	server, err := url.Parse(address)
 	if err != nil || !isQueue(server) {
-		return fmt.Errorf("%s: want a redis, rediss or unix URL: %w",
+		return fmt.Errorf("%s: want a redis, rediss or unix URL, with "+
+			"%%2F for a / and %%3F for a ? in the password: %w",
 			envQueueURL, ErrInvalid)
 	}
 
@@ -287,7 +288,11 @@ func checkQueue(address string) error {
 func isQueue(server *url.URL) bool {
 	switch server.Scheme {
 	case "redis", "rediss":
-		return server.Host != ""
+		// An @ after the host is the end of a password with a / or a ? that is
+		// not escaped. The driver would show it in an error.
+		return server.Host != "" && !strings.Contains(
+			server.Path+server.RawQuery+server.Fragment, "@",
+		)
 	case "unix":
 		return server.Path != ""
 	default:

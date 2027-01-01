@@ -225,7 +225,7 @@ func parseDatabase(address string) (*pgx.ConnConfig, error) {
 	config, err := pgx.ParseConfig(address)
 	if err != nil {
 		// The driver hides the password of a URL, but not that of another form.
-		if isDatabaseURL(address) {
+		if isDatabaseURL(address) && !hasLatePassword(address) {
 			return nil, err //nolint:wrapcheck // openDatabase wraps it.
 		}
 
@@ -246,6 +246,9 @@ func isDatabaseURL(address string) bool {
 		strings.HasPrefix(address, "postgresql://")
 }
 
+// userEnd ends the name and the password in a URL.
+const userEnd = "@"
+
 // hasSplitPassword reports whether a URL has an @ that is not escaped, other
 // than the one before the host. A part of the password is then in the host, or
 // after a / in the path. A name with %40, and the host and database of the
@@ -254,9 +257,18 @@ func hasSplitPassword(address string) bool {
 	_, rest, _ := strings.Cut(address, "://")
 	rest, _, _ = strings.Cut(rest, "?")
 	authority, path, _ := strings.Cut(rest, "/")
-	_, host, _ := strings.Cut(authority, "@")
+	_, host, _ := strings.Cut(authority, userEnd)
 
-	return strings.Contains(host+path, "@")
+	return strings.Contains(host+path, userEnd)
+}
+
+// hasLatePassword reports whether the first @ of a URL comes after its
+// authority: a / in the password can have ended that.
+func hasLatePassword(address string) bool {
+	_, rest, _ := strings.Cut(address, "://")
+	authority, _, found := strings.Cut(rest, userEnd)
+
+	return found && strings.ContainsAny(authority, "/?")
 }
 
 // openDatabase opens the database at address with the pgx driver (ADR 0020).

@@ -39,8 +39,9 @@ call without a turn counts as no answer.
 
 At most 48 calls to the Deciders of all operators together run at once, with the
 same rule of 5 seconds. The core works on 64 messages at once, so 16 places stay
-free for the messages that ask no Decider. So Deciders that hang stop the
-stations of the other operators for 5 seconds at most, also when several hang
+free for the messages that ask no Decider. The 5 seconds start again with each
+answer of any Decider. So Deciders that hang stop the stations of the other
+operators until no Decider has answered for 5 seconds, also when several hang
 together. While they hold all 48 places, the calls to a Decider that works count
 as no answer too. That lasts until the deadline of the calls that hang.
 

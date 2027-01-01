@@ -40,8 +40,34 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
-- A Decider that hangs delays the stations of other operators for 5 seconds at
-  most. It could be 10 seconds (ADR 0017).
+- A station of OCPP 2.1 that refuses a new password of a network profile can
+  still connect with the older one (A01.FR.04). Before, the core refused it with
+  HTTP 401 when a third password was in the same SetVariables.
+  ([#146](https://github.com/evcorehq/ocpp/pull/146))
+- An accepted password of a network profile no longer counts as one of the 4
+  that wait for an answer (OCPP 2.1). Before, four of them blocked every later
+  change of the password and the network profile.
+  ([#146](https://github.com/evcorehq/ocpp/pull/146))
+- A late answer to another CALL with the same message ID no longer ends the
+  change of a password or of a security profile.
+  ([#146](https://github.com/evcorehq/ocpp/pull/146))
+- A trigger ends when an accepted station answers it, also after a reboot into
+  Pending, and a trigger for one certificate does not allow a request for
+  another one (OCPP 2.0.1 and 2.1, B02.FR.09). OCPP 1.6 follows the same rule
+  for the connectors.
+  ([#146](https://github.com/evcorehq/ocpp/pull/146))
+- The Command API refuses a SignedUpdateFirmware without a certificate or a
+  signature (OCPP 1.6, L01.FR.09 and L01.FR.11), and a DER control that the spec
+  forbids (OCPP 2.1, R04.FR.12 and errata 2026-09, item 2.30).
+  ([#146](https://github.com/evcorehq/ocpp/pull/146))
+- The Command API names every rule that a refused request breaks, not only the
+  first one. ([#146](https://github.com/evcorehq/ocpp/pull/146))
+- No error at the start shows a part of the password of the queue or of the
+  database, also when a `/` or a `?` in it is not escaped.
+  ([#146](https://github.com/evcorehq/ocpp/pull/146))
+- A Decider that hangs delays the stations of other operators until no Decider
+  has answered for 5 seconds. Before, the wait could be twice as long (ADR
+  0017).
   ([#123](https://github.com/evcorehq/ocpp/pull/123))
 - A command that the core refuses no longer shows the text of a database error to
   the CSMS. It could name the address and the user of the database. The log has
