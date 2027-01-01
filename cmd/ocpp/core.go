@@ -98,6 +98,9 @@ type coreConfig struct {
 	Logger *slog.Logger
 	// Record takes the traces and metrics.
 	Record apiserver.Telemetry
+	// AllowProfile0 lets stations of OCPP 2.0.1 and 2.1 connect without
+	// security, for labs.
+	AllowProfile0 bool
 }
 
 // newCore composes the core on the stores of config.

@@ -23,6 +23,9 @@ OCPP_LOG_LEVEL           debug, info, warn or error
 OCPP_TELEMETRY_ENDPOINT  base URL of an OTLP/HTTP collector; empty: none
 OCPP_TELEMETRY_PAYLOADS  true adds payloads and idTags to the traces;
                          default: false
+OCPP_ALLOW_SECURITY_PROFILE_0
+                         true lets stations of OCPP 2.0.1 and 2.1 connect
+                         without security, for labs; default: false
 ```
 
 The gateway settings (station listener, TLS, trusted CAs) belong to the gateway

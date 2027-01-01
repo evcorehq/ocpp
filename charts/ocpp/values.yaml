@@ -10,6 +10,9 @@ core:
   # The Decider service of your CSMS, host:port. Empty: the engine gives the
   # fallback answers of the spec.
   deciderAddress: ""
+  # Only for labs: true lets stations of OCPP 2.0.1 and 2.1 connect without
+  # security, which is no valid implementation of the spec.
+  allowSecurityProfile0: false
   # Secret of type kubernetes.io/tls. It turns on TLS for the APIs.
   tlsSecret: ""
   service:

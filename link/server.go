@@ -609,17 +609,40 @@ func (s *Server) admit(
 		return noStatus, fmt.Errorf(wrapLink, err)
 	}
 
-	admitted, err := station.Admit(request)
+	admitted, err := s.admitted(ctx, conn, station, request)
 	if err != nil {
 		return statusUnauthorized, nil //nolint:nilerr // a refusal, no fault
 	}
 
-	admitted = connectedWith(admitted, conn.Subprotocol)
 	if admitted.Equal(station) {
 		return noStatus, nil
 	}
 
 	return s.recordAdmission(ctx, conn, request)
+}
+
+// errProfile reports a security profile that the OCPP version does not allow.
+var errProfile = errors.New("link: security profile not allowed")
+
+// admitted returns the station after the connection of request, or an error
+// when the registry or the OCPP version of conn refuses it.
+func (s *Server) admitted(
+	ctx context.Context,
+	conn Conn,
+	station registry.Station,
+	request registry.Request,
+) (registry.Station, error) {
+	admitted, err := station.Admit(request)
+	if err != nil {
+		return station, fmt.Errorf(wrapLink, err)
+	}
+
+	engine, served := s.Engines[conn.Subprotocol]
+	if served && !engine.AllowsProfile(ctx, conn, admitted.SecurityProfile) {
+		return station, errProfile
+	}
+
+	return connectedWith(admitted, conn.Subprotocol), nil
 }
 
 // allows reports whether the version of conn allows its station identity. The
@@ -669,14 +692,14 @@ func (s *Server) recordAdmission(
 
 	err := s.Registry.Update(ctx, conn.StationID,
 		func(station registry.Station) registry.Station {
-			admitted, err := station.Admit(request)
+			admitted, err := s.admitted(ctx, conn, station, request)
 			if err != nil {
 				status = statusUnauthorized
 
 				return station
 			}
 
-			return connectedWith(admitted, conn.Subprotocol)
+			return admitted
 		},
 	)
 	if errors.Is(err, registry.ErrUnknownStation) {

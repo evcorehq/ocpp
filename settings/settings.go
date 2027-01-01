@@ -15,6 +15,9 @@
 //	OCPP_TELEMETRY_ENDPOINT  base URL of an OTLP/HTTP collector; empty: none
 //	OCPP_TELEMETRY_PAYLOADS  true adds payloads and idTags to the traces;
 //	                         default: false
+//	OCPP_ALLOW_SECURITY_PROFILE_0
+//	                         true lets stations of OCPP 2.0.1 and 2.1 connect
+//	                         without security, for labs; default: false
 //
 // The gateway settings (station listener, TLS, trusted CAs) belong to the
 // gateway program. docs/design.md holds the full table.
@@ -43,6 +46,7 @@ const (
 	envLogLevel          = "OCPP_LOG_LEVEL"
 	envTelemetryEndpoint = "OCPP_TELEMETRY_ENDPOINT"
 	envTelemetryPayloads = "OCPP_TELEMETRY_PAYLOADS"
+	envAllowProfile0     = "OCPP_ALLOW_SECURITY_PROFILE_0"
 )
 
 // DefaultAPIListenAddress is the API listener address when
@@ -93,6 +97,10 @@ type Core struct {
 	// of the queries to the traces. Passwords, tokens and keys show as "***"
 	// (docs/adr/0038).
 	TelemetryPayloads bool
+	// AllowProfile0 lets stations of OCPP 2.0.1 and 2.1 connect on security
+	// profile 0, for labs. The spec does not consider that a valid
+	// implementation (docs/adr/0047).
+	AllowProfile0 bool
 	// LogLevel is the lowest level the core logs.
 	LogLevel slog.Level
 }
@@ -108,6 +116,8 @@ type Core struct {
 //   - only one of the two TLS files is set
 //   - OCPP_LOG_LEVEL is not debug, info, warn or error
 //   - OCPP_TELEMETRY_ENDPOINT is not an http or https URL with a host
+//   - OCPP_TELEMETRY_PAYLOADS or OCPP_ALLOW_SECURITY_PROFILE_0 is not true or
+//     false
 func Load(lookup func(key string) (string, bool)) (Core, error) {
 	get := trimmed(lookup)
 
@@ -121,6 +131,7 @@ func Load(lookup func(key string) (string, bool)) (Core, error) {
 		DeciderAddress:    get(envDeciderAddress),
 		TelemetryEndpoint: nil,
 		TelemetryPayloads: false,
+		AllowProfile0:     false,
 		LogLevel:          slog.LevelInfo,
 	}
 
@@ -137,6 +148,11 @@ func Load(lookup func(key string) (string, bool)) (Core, error) {
 	}
 
 	err = core.loadTelemetry(get)
+	if err != nil {
+		return Core{}, err
+	}
+
+	core.AllowProfile0, err = toggle(get, envAllowProfile0)
 	if err != nil {
 		return Core{}, err
 	}
@@ -199,7 +215,7 @@ func (c *Core) loadTelemetry(get func(string) string) error {
 		return err
 	}
 
-	c.TelemetryPayloads, err = payloads(get(envTelemetryPayloads))
+	c.TelemetryPayloads, err = toggle(get, envTelemetryPayloads)
 
 	return err
 }
@@ -223,17 +239,16 @@ func collector(value string) (*url.URL, error) {
 	return endpoint, nil
 }
 
-// payloads reads the switch for payloads in the traces: "true", or "false" or
-// nothing. Another value is an error, so that a slip records no payload.
-func payloads(value string) (bool, error) {
-	switch value {
+// toggle reads the switch with the name key: "true", or "false" or nothing.
+// Another value is an error, so that a slip turns nothing on.
+func toggle(get func(string) string, key string) (bool, error) {
+	switch get(key) {
 	case "", "false":
 		return false, nil
 	case "true":
 		return true, nil
 	default:
-		return false, fmt.Errorf("%s: want true or false: %w",
-			envTelemetryPayloads, ErrInvalid)
+		return false, fmt.Errorf("%s: want true or false: %w", key, ErrInvalid)
 	}
 }
 

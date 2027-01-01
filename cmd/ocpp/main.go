@@ -199,7 +199,7 @@ func runOn(
 	composed := newDatabaseCore(database, queue,
 		func(address string) (deciders, func() error, error) {
 			return dialDecider(shared, address, recorded)
-		}, logger, providers(record, config),
+		}, logger, providers(record, config), config.AllowProfile0,
 	)
 
 	defer composed.operators.close()
@@ -305,6 +305,7 @@ func newDatabaseCore(
 	dial dialFunc,
 	logger *slog.Logger,
 	record apiserver.Telemetry,
+	allowProfile0 bool,
 ) *core {
 	operators := postgres.NewOperators(database)
 
@@ -316,9 +317,10 @@ func newDatabaseCore(
 		Stores: func(operatorID string) stores {
 			return databaseStores(database, operatorID)
 		},
-		Dial:   dial,
-		Logger: logger,
-		Record: record,
+		Dial:          dial,
+		Logger:        logger,
+		Record:        record,
+		AllowProfile0: allowProfile0,
 	})
 }
 

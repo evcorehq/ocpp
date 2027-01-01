@@ -59,13 +59,13 @@ func TestCore_RestartKeepsConnection(t *testing.T) {
 	prepare(t, database)
 
 	before := newDatabaseCore(
-		database, broker.Open(), noDecider, logger, noRecord(),
+		database, broker.Open(), noDecider, logger, noRecord(), true,
 	)
 
 	connect(t, before)
 
 	after := newDatabaseCore(
-		database, broker.Open(), noDecider, logger, noRecord(),
+		database, broker.Open(), noDecider, logger, noRecord(), true,
 	)
 
 	route, err := defaultCore(t, after).link.Route(ctx, restartStation)
@@ -222,13 +222,13 @@ func TestCore_RestartKeepsTransaction(t *testing.T) {
 	prepare(t, database)
 
 	before := newDatabaseCore(
-		database, broker.Open(), csms, logger, noRecord(),
+		database, broker.Open(), csms, logger, noRecord(), true,
 	)
 	connect(t, before)
 	frame(t, before, start)
 
 	after := newDatabaseCore(
-		database, broker.Open(), csms, logger, noRecord(),
+		database, broker.Open(), csms, logger, noRecord(), true,
 	)
 	frame(t, after, stop)
 
@@ -348,7 +348,7 @@ func TestCore_RestartKeepsEvents(t *testing.T) {
 	prepare(t, database)
 
 	before := newDatabaseCore(
-		database, broker.Open(), noDecider, logger, noRecord(),
+		database, broker.Open(), noDecider, logger, noRecord(), true,
 	)
 	stream, stop := subscribe(t, before, "")
 
@@ -375,7 +375,7 @@ func TestCore_RestartKeepsEvents(t *testing.T) {
 	}
 
 	after := newDatabaseCore(
-		database, broker.Open(), noDecider, logger, noRecord(),
+		database, broker.Open(), noDecider, logger, noRecord(), true,
 	)
 	closeStation(t, after)
 	closeStation(t, after)
