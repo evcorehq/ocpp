@@ -41,7 +41,7 @@ func (hangingDecider) BootNotification(
 }
 
 // Two Deciders hang while all their stations boot, as after a power cut. The
-// station of another operator waits deciderPatience at most (ADR 0017).
+// station of another operator waits deciderWait at most (ADR 0048).
 func TestCore_hungDeciders(t *testing.T) {
 	t.Parallel()
 
@@ -71,7 +71,7 @@ func TestCore_hungDeciders(t *testing.T) {
 	connectTo(t, node, "", stationID)
 
 	took := time.Since(start)
-	if took > deciderPatience+hungMargin {
+	if took > deciderWait+hungMargin {
 		t.Errorf("another operator waited %v, want %v at most",
 			took, deciderPatience)
 	}
