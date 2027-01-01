@@ -117,15 +117,20 @@ func station21(t *testing.T) chargingstation.ChargingStation {
 	station, _ = station.Trigger(chargingstation.Instruction{
 		MessageId: askedID, Message: chargingstation.Message{
 			Action: ocpp21j.ActionNotifyReport, RequestId: new(reportID),
-			EvseId: nil, ConnectorId: nil,
+			EvseId: nil, ConnectorId: nil, CertificateType: "",
 		},
 		Once: false, Accepted: false, Done: nil,
+		Connectors: nil,
 	}).Trigger(chargingstation.Instruction{
 		MessageId: otherID, Message: chargingstation.Message{
 			Action: ocpp21j.ActionStatusNotification, RequestId: nil,
 			EvseId: new(firstEvse), ConnectorId: new(secondEvse),
+			CertificateType: "V2GCertificate",
 		},
 		Once: true, Accepted: false, Done: []int32{secondEvse},
+		Connectors: []chargingstation.Connector{{
+			EvseId: firstEvse, ConnectorId: secondEvse,
+		}},
 	}).Accept(otherID)
 
 	return station
@@ -271,6 +276,7 @@ func TestEventLog21(t *testing.T) {
 	log := postgres.NewEventLog(database, operator.DefaultID)
 	station, given := station21(t), connected21(t)
 
+	registerStation(t, database, identity)
 	check(t, kept.SaveConnectionEvent(ctx, connectionOne, given))
 	check(t, kept.SaveConnectionEvent(ctx, connectionOne, given))
 	check(t, kept.SaveChargingStation(ctx, station, given))

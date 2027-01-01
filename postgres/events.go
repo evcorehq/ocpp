@@ -16,6 +16,7 @@ import (
 	events201 "github.com/evcorehq/ocppapi/ocpp201/events"
 	events21 "github.com/evcorehq/ocppapi/ocpp21/events"
 	"github.com/evcorehq/ocppcore/engine"
+	"github.com/evcorehq/ocppcore/registry"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -248,15 +249,23 @@ type storedEvent struct {
 
 // saveConnectionEvent saves the event of a connection that opened or closed,
 // once: a second event with the same name for the same connection changes
-// nothing, because the queue can deliver its message twice.
+// nothing, because the queue can deliver its message twice. An event of a
+// station that was deleted is not saved (docs/adr/0033).
 func saveConnectionEvent(
 	ctx context.Context,
 	rows scope,
 	connectionID string,
 	event storedEvent,
 ) error {
-	return rows.inTransaction(ctx, func(queries scopedQueries) error {
-		err := lockEvents(ctx, queries)
+	err := rows.inTransaction(ctx, func(queries scopedQueries) error {
+		// This can wait until the station is deleted, so it comes before the
+		// lock that every station shares.
+		err := holdStation(ctx, queries, event.identity)
+		if err != nil {
+			return err
+		}
+
+		err = lockEvents(ctx, queries)
 		if err != nil {
 			return err
 		}
@@ -274,6 +283,11 @@ func saveConnectionEvent(
 
 		return nil
 	})
+	if errors.Is(err, registry.ErrUnknownStation) {
+		return nil
+	}
+
+	return err
 }
 
 // messageKey is the key of the message in a context.

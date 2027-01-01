@@ -55,6 +55,15 @@ WHERE operator_id = sqlc.arg(operator_id)
     AND identity_key = lower(sqlc.arg(identity)::text)
 FOR SHARE;
 
+-- LockSession waits until no transaction holds or changes the session, and
+-- keeps them all waiting until this one ends.
+-- name: LockSession :exec
+SELECT revision
+FROM station_session
+WHERE operator_id = sqlc.arg(operator_id)
+    AND identity_key = lower(sqlc.arg(identity)::text)
+FOR UPDATE;
+
 -- name: DeleteSession :execrows
 DELETE FROM station_session
 WHERE operator_id = sqlc.arg(operator_id)
