@@ -39,6 +39,9 @@ together. A call needs a place of both, and can wait 1 second for each. Only a
 call that the Decider got says something about it: when other Deciders hold
 every place, a Decider that works does not count as one that hangs.
 
+A call that waits holds a receiver too. So the 16 receivers that stay free can be
+taken for about 1 second, when many calls wait at the same time.
+
 ## Consequences
 
 - One Decider, slow or not, delays the stations of the other operators by about 1
