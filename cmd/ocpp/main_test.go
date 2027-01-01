@@ -90,11 +90,11 @@ func TestParseDatabase_at(t *testing.T) {
 	t.Parallel()
 
 	for address, want := range map[string]string{
-		"postgres://ocpp@localhost/tenant%40region":     "localhost",
-		"postgres://ocpp@/ocpp?host=/run/pg@instance":   "/run/pg@instance",
-		"host=/run/pg@instance user=ocpp dbname=ocpp":   "/run/pg@instance",
-		"host=localhost user=ocpp password=a://b@c":     "localhost",
-		"host=localhost user=ocpp dbname=tenant@region": "localhost",
+		"postgres://ocpp@db/tenant%40region":          "db",
+		"postgres://ocpp@/ocpp?host=/run/pg@instance": "/run/pg@instance",
+		"host=/run/pg@instance user=ocpp dbname=ocpp": "/run/pg@instance",
+		"host=db2 user=ocpp password=a://b@c":         "db2",
+		"host=db user=ocpp dbname=tenant@region":      "db",
 	} {
 		config, err := parseDatabase(address)
 		if err != nil {
