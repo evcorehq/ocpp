@@ -30,7 +30,7 @@ const (
 	apiToken = "0123456789abcdef0123456789abcdef"
 )
 
-// TestMain starts PostgreSQL 19 for the integration tests and migrates
+// TestMain starts PostgreSQL 16 for the integration tests and migrates
 // their template database with the core's migrations.
 func TestMain(m *testing.M) { os.Exit(testdb.Run(m, migrations.Up)) }
 

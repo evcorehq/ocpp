@@ -294,7 +294,7 @@ jobs:
 
       # Every level once, under -race, each package held to its coverage
       # floor (docs/testing.md section 8). The integration tests start
-      # PostgreSQL 19 with Testcontainers, on the runner's Docker. The
+      # PostgreSQL 16 with Testcontainers, on the runner's Docker. The
       # coverage profile goes to reports/coverage.out.
       - name: Run every test level with coverage
         run: make test-coverage

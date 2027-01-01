@@ -24,7 +24,7 @@ require (
 	github.com/evcorehq/ocppqueue v0.1.3
 	github.com/evcorehq/ocppsecurity v0.3.0
 	github.com/evcorehq/ocppws v0.3.2
-	github.com/evcorehq/testkit v0.1.1
+	github.com/evcorehq/testkit v0.2.0
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.35.0
 	github.com/jackc/pgx/v5 v5.14.1

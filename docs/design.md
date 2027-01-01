@@ -504,7 +504,7 @@ content of every test ([ADR 0023](adr/0023-test-first-toward-certification.md)).
 - Every engine test names the spec section it checks.
 - Every repository follows the same testing policy, in its
   `docs/testing.md`: four test levels (unit, functional, integration on
-  PostgreSQL 19 in Testcontainers, end-to-end with Octane) and coverage
+  PostgreSQL 16 in Testcontainers, end-to-end with Octane) and coverage
   floors.
 
 ## Where to read more

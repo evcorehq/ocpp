@@ -46,7 +46,7 @@ When you change how the code follows an OCPP rule, include:
 Follow [docs/testing.md](docs/testing.md). A change adds the tests that its
 section 3 asks for, in the same pull request, in a file of the right level.
 Tests that need a database are integration tests (`*_integration_test.go`):
-each gets its own PostgreSQL 19 database from `testdb.Pool(t)`, cloned from
+each gets its own PostgreSQL 16 database from `testdb.Pool(t)`, cloned from
 a template that the repository's own migrations build (docs/testing.md
 section 5). They need Docker; without it, a plain `go test ./...` skips
 them. Run `make check` before you push; `make test-fuzz` and

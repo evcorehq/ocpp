@@ -251,7 +251,7 @@ func createStation(
 	}
 }
 
-// The core migrates a real PostgreSQL 19 database, reports that it is
+// The core migrates a real PostgreSQL 16 database, reports that it is
 // ready, and stops when its context ends.
 func TestRun_PostgreSQL(t *testing.T) {
 	t.Parallel()
