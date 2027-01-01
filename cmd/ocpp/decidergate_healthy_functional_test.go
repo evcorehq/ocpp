@@ -41,3 +41,27 @@ func TestDeciderGate_healthyAfterOthersHung(t *testing.T) {
 		}
 	})
 }
+
+// One Decider hangs and does not fill the shared places. It gets one call at a
+// time afterwards, also when no other call came in the meantime.
+func TestDeciderGate_oneHangsWithoutWaiters(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		shared := newSharedGate()
+		gate := []*deciderGate{newDeciderGate(shared)}
+		hanging := make(chan struct{})
+
+		hang(t, gate, hanging)
+		wantFull(t, gate[0], deciderWait)
+		time.Sleep(deciderPatience)
+		close(hanging)
+		synctest.Wait()
+
+		hanging = make(chan struct{})
+		defer close(hanging)
+
+		hang(t, gate, hanging)
+		wantRunning(t, shared, len(gate))
+	})
+}

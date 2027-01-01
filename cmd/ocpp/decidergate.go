@@ -113,14 +113,15 @@ func (g *deciderGate) ask(ctx context.Context, invoke func() error) error {
 	})
 }
 
-// suspect finds out whether this Decider is among those that hang and hold
-// every shared place, after a call to it ended without an answer.
+// suspect finds out whether this Decider hangs, after a call to it ended
+// without an answer: when calls wait for its places, or when it is among those
+// that hold every shared place.
 func (g *deciderGate) suspect() {
 	if g.shared.busy.Load() {
 		g.shared.patience()
 	}
 
-	if g.shared.stuck.Load() {
+	if g.busy.Load() || g.shared.stuck.Load() {
 		g.patience()
 	}
 }

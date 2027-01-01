@@ -73,7 +73,7 @@ func TestCore_hungDeciders(t *testing.T) {
 	took := time.Since(start)
 	if took > deciderWait+hungMargin {
 		t.Errorf("another operator waited %v, want %v at most",
-			took, deciderPatience)
+			took, deciderWait+hungMargin)
 	}
 }
 
