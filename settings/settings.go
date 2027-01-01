@@ -295,8 +295,9 @@ func isQueue(server *url.URL) bool {
 		)
 	case "unix":
 		// A socket has no host. What looks like one is the start of a password
-		// with a / that is not escaped.
-		return server.Host == "" && server.Path != ""
+		// with a / that is not escaped, and so is a folder that ends with an @.
+		return server.Host == "" && server.Path != "" &&
+			!strings.Contains(server.Path, "@/")
 	default:
 		return false
 	}
