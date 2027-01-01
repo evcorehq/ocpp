@@ -68,8 +68,9 @@ func (s *Server) Post(
 // the registry, in the order of the messages of the station. What stays of its
 // history is the choice of the registry's store: see [registry.Store]. It
 // returns an error that wraps [registry.ErrUnknownStation] when there is no
-// such station. After an error that wraps [context.DeadlineExceeded], the
-// station may be gone.
+// such station, also when a fault of the queue made it do the removal a second
+// time. After an error that wraps [context.DeadlineExceeded], the station may
+// be gone.
 func (s *Server) Remove(ctx context.Context, stationID string) error {
 	address, replies, stop := s.Replies.Expect()
 	defer stop()
@@ -129,10 +130,19 @@ func (s *Server) publishWork(ctx context.Context, task work) error {
 	return nil
 }
 
-// do does the work that a core instance posted.
-func (s *Server) do(ctx context.Context, task work) error {
+// answer sends the result of a work to its caller.
+type answer func(context.Context) error
+
+// noAnswer is the answer of a work whose caller does not wait for one here.
+func noAnswer(context.Context) error { return nil }
+
+// do does the work that a core instance posted. Call the answer after the Ack,
+// and not without it: then the work comes again. A caller that knew the result
+// before that could create the station again, and the second removal would
+// delete the new one.
+func (s *Server) do(ctx context.Context, task work) (answer, error) {
 	if task.RemoveFor == "" {
-		return s.Work(ctx, task.StationID, task.Session)
+		return noAnswer, s.Work(ctx, task.StationID, task.Session)
 	}
 
 	err := s.removeNow(ctx, task.StationID)
@@ -143,20 +153,14 @@ func (s *Server) do(ctx context.Context, task work) error {
 	case errors.Is(err, registry.ErrUnknownStation):
 		reply, err = removeUnknown, nil
 	case err != nil:
-		reply = removeFailed
+		// Nobody does the work again: the caller hears that it failed.
+		reply, err = removeFailed, fmt.Errorf(wrapKind, errGivenUp, err)
 	default:
 	}
 
-	err = errors.Join(
-		err, s.Replies.Reply(ctx, task.RemoveFor, []byte(reply)),
-	)
-	if err == nil {
-		return nil
-	}
-
-	// Nobody does the work again: the caller knows that it failed. When the
-	// reply is lost, a second removal would find no station and say so.
-	return fmt.Errorf(wrapKind, errGivenUp, err)
+	return func(ctx context.Context) error {
+		return s.Replies.Reply(ctx, task.RemoveFor, []byte(reply))
+	}, err
 }
 
 // removeNow closes the connection of the station and deletes the station.

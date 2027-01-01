@@ -28,6 +28,14 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- DeleteStation can no longer delete a new station with the same identity. It
+  could when the connection to the queue failed at the end of the removal: the
+  queue gave the removal again, after the client had its answer.
+  ([#114](https://github.com/evcorehq/ocpp/pull/114))
+- A late message of a station that was deleted closes its connection once, with
+  the reason that the station was removed. Before, a second Close gave a wrong
+  reason.
+  ([#114](https://github.com/evcorehq/ocpp/pull/114))
 - DeleteStation also deletes `failureReason` of `costDetails` (OCPP 2.1), a free
   text of the station (ADR 0033).
   ([#113](https://github.com/evcorehq/ocpp/pull/113))
