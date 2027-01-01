@@ -203,7 +203,7 @@ func startRun(
 ) (string, func() string) {
 	t.Helper()
 
-	config[queueURLSetting] = "redis://queue:6379/0"
+	config[queueURLSetting] = queueServer
 
 	return startRunWith(t, database, opener(broker), config)
 }
@@ -215,6 +215,20 @@ func startRunWith(
 	open openQueue,
 	config map[string]string,
 ) (string, func() string) {
+	t.Helper()
+
+	logs, stop := startRunLogs(t, database, open, config)
+
+	return apiAddress(logs.String()), stop
+}
+
+// startRunLogs is startRunWith that returns the log while the core runs.
+func startRunLogs(
+	t *testing.T,
+	database *sql.DB,
+	open openQueue,
+	config map[string]string,
+) (*readyWriter, func() string) {
 	t.Helper()
 
 	config[databaseURLSetting] = databaseURLOf(t, database)
@@ -240,7 +254,7 @@ func startRunWith(
 		t.Fatalf("core not ready; logs %q", logs)
 	}
 
-	return apiAddress(logs.String()), func() string {
+	return logs, func() string {
 		cancel()
 
 		err := <-done

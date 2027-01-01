@@ -2,20 +2,27 @@
 //
 // It reads its settings from environment variables (package settings;
 // docs/design.md lists them all) and runs the database migrations. Then it
-// takes the gateway contract from the queue, a Redis or Valkey server ([ADR
-// 0043]). Behind it, it runs the engines of OCPP 1.6, 2.0.1 and 2.1, and serves
-// the Administration service, the Command, Data and Events services of each
-// version and the gRPC health service on the API address. Each operator of the
-// engine has its own engines, stores and Decider ([ADR 0040]). The same address
-// serves these APIs as REST and as MCP tools (package apiserver). It opens no
-// websocket. It stops on SIGINT or SIGTERM.
+// takes the gateway contract from the queue. Behind it, it runs the engines of
+// OCPP 1.6, 2.0.1 and 2.1, and serves the Administration service, the Command,
+// Data and Events services of each version and the gRPC health service on the
+// API address. Each operator of the engine has its own engines, stores and
+// Decider ([ADR 0040]). The same address serves these APIs as REST and as MCP
+// tools (package apiserver). It stops on SIGINT or SIGTERM.
+//
+// The queue URL sets the size of the install ([ADR 0049]):
+//
+//   - memory:// is a small install. The program also runs the gateway, so the
+//     stations connect to it. It needs the settings of the gateway and no queue
+//     server. A host has exactly one.
+//   - The address of a Redis or Valkey server is a large install ([ADR 0043]).
+//     The gateways are programs of their own, and this one opens no websocket.
 //
 // The required settings are the database URL, the queue URL and the token of
 // the APIs ([ADR 0034]):
 //
 //	export OCPP_API_TOKEN="$(openssl rand -hex 32)"
 //	OCPP_DATABASE_URL=postgres://ocpp@localhost:5432/ocpp \
-//	  OCPP_QUEUE_URL=redis://localhost:6379/0 ocpp
+//	  OCPP_QUEUE_URL=memory:// ocpp
 //
 // A client sends the same token.
 //
@@ -26,6 +33,7 @@
 // [ADR 0034]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0034-api-token-over-tls.md
 // [ADR 0040]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0040-operators.md
 // [ADR 0043]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0043-queue-drivers.md
+// [ADR 0049]: https://github.com/evcorehq/ocpp/blob/main/docs/adr/0049-small-install-in-one-program.md
 package main
 
 import (
@@ -40,6 +48,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -168,20 +177,20 @@ func runUntil(
 			"personal data")
 	}
 
-	queue, err := open(ctx, config.QueueURL)
+	gateways, err := linkGateways(ctx, config, lookup, record, open)
 	if err != nil {
 		return err
 	}
-	defer queue.Close() //nolint:errcheck // the process ends after this
+	defer gateways.queue.Close() //nolint:errcheck // the process ends next
 
-	return runOn(ctx, database, queue, config, record)
+	return runOn(ctx, database, gateways, config, record)
 }
 
 // runOn migrates database and runs the core on it until ctx is done.
 func runOn(
 	ctx context.Context,
 	database *sql.DB,
-	queue ocppqueue.Queue,
+	gateways gatewayLink,
 	config settings.Core,
 	record *telemetry.Telemetry,
 ) error {
@@ -196,7 +205,7 @@ func runOn(
 
 	shared := newSharedGate()
 	recorded := decidersRecorded(providers(record, config), logger)
-	composed := newDatabaseCore(database, queue,
+	composed := newDatabaseCore(database, gateways.queue,
 		func(address string) (deciders, func() error, error) {
 			return dialDecider(shared, address, recorded)
 		}, logger, providers(record, config), config.AllowProfile0,
@@ -209,7 +218,7 @@ func runOn(
 		return err
 	}
 
-	return serve(ctx, composed, config, logger)
+	return serve(ctx, composed, gateways.stations, config, logger)
 }
 
 // errDatabaseURL reports an OCPP_DATABASE_URL that the core cannot read. The
@@ -397,6 +406,7 @@ func dialDecider(
 func serve(
 	ctx context.Context,
 	composed *core,
+	stations serveStations,
 	config settings.Core,
 	logger *slog.Logger,
 ) error {
@@ -412,20 +422,23 @@ func serve(
 		return errors.Join(err, listener.Close())
 	}
 
-	return serveOn(ctx, composed, listener, logger,
+	return serveOn(ctx, composed, stations, listener, logger,
 		slog.Bool("api_tls", config.APITLSCertFile != ""),
 		slog.Bool("decider", config.DeciderAddress != ""),
 	)
 }
 
-// serveOn runs the API server on listener, and the core, until ctx ends or one
-// of them fails. The log line of the start gets the attributes in about.
+// serveOn runs the API server on listener, the core and stations, until ctx
+// ends or one of them fails. The log line of the start gets the attributes in
+// about.
 //
 // It stops them in the reverse order of the start: the open requests can end
-// while the core still takes the messages that they wait for.
+// while the core still takes the messages that they wait for, and the Closed of
+// each station.
 func serveOn(
 	ctx context.Context,
 	composed *core,
+	stations serveStations,
 	listener net.Listener,
 	logger *slog.Logger,
 	about ...slog.Attr,
@@ -449,6 +462,12 @@ func serveOn(
 	working, stopWork := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopWork()
 
+	connected, stopStations := context.WithCancel(ctx)
+	defer stopStations()
+
+	// The health service says that the core serves when it takes messages, so
+	// the stations can connect before that.
+	gateway := startStations(connected, stations)
 	api := start(func() error { return server.Serve(ctx, listener) })
 	work := start(func() error { return composed.serve(working) })
 
@@ -460,19 +479,37 @@ func serveOn(
 	case <-ctx.Done():
 	case <-api.ended:
 	case <-work.ended:
+	case <-gateway.ended:
 	}
 
 	composed.beginStop()
+	stopStations()
 
 	stopErr := stopServer(working, composed, server, listener)
+	gatewayErr := gateway.result()
 
 	stopWork()
 
-	err = errors.Join(work.result(), stopErr, api.result())
+	err = errors.Join(work.result(), gatewayErr, stopErr, api.result())
 
 	logger.InfoContext(working, "core stopped")
 
 	return err
+}
+
+// startStations starts stations, and returns when they can connect or when it
+// has ended.
+func startStations(ctx context.Context, stations serveStations) *task {
+	ready := make(chan struct{})
+	once := sync.OnceFunc(func() { close(ready) })
+	started := start(func() error { return stations(ctx, once) })
+
+	select {
+	case <-ready:
+	case <-started.ended:
+	}
+
+	return started
 }
 
 // task is a function that runs beside the others.

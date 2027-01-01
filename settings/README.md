@@ -13,7 +13,8 @@ environment variables:
 
 ```text
 OCPP_DATABASE_URL        required: PostgreSQL 16 or later
-OCPP_QUEUE_URL           required: the Redis or Valkey server
+OCPP_QUEUE_URL           required: the Redis or Valkey server; memory://
+                         runs the gateway in this program too
 OCPP_API_LISTEN_ADDRESS  gRPC, REST and MCP for the CSMS
 OCPP_API_TOKEN           required: the secret of the CSMS for the APIs
 OCPP_API_TLS_CERT_FILE   PEM certificate chain of the APIs; empty: no TLS
@@ -28,8 +29,10 @@ OCPP_ALLOW_SECURITY_PROFILE_0
                          without security, for labs; default: false
 ```
 
-The gateway settings (station listener, TLS, trusted CAs) belong to the gateway
-program. docs/design.md holds the full table.
+The gateway settings (station listener, TLS, trusted CAs) belong to the gateway.
+With memory://, the core program reads them too ([ADR
+0049](https://github.com/evcorehq/ocpp/blob/main/docs/adr/0049-small-install-in-one-program.md)),
+with package ocppgateway. docs/design.md holds the full table.
 
 ## Example
 

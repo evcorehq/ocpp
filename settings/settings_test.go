@@ -131,6 +131,8 @@ func TestLoad_QueueURL(t *testing.T) {
 		"redis://queue/0?client_name=a@b":   ErrInvalid,
 		"redis://queue/0?client_name=a%40b": nil,
 		"unix:///run/q.sock":                nil,
+		"memory://":                         nil,
+		"memory://queue":                    ErrInvalid,
 		"unix://:a%2Fb@/run/q@1.sock":       nil,
 		"unix://:7/RET-7@/run/q.sock":       ErrInvalid,
 		"unix://u:x@/RET-7@/q.sock":         ErrInvalid,
@@ -304,6 +306,28 @@ func TestLocalAPI(t *testing.T) {
 		if address != test.address || file != test.certFile {
 			t.Errorf("%s: LocalAPI = %q, %q; want %q, %q",
 				name, address, file, test.address, test.certFile)
+		}
+	}
+}
+
+// Only the exact address makes the program run its own gateway.
+func TestCore_QueueInMemory(t *testing.T) {
+	t.Parallel()
+
+	for address, want := range map[string]bool{
+		"memory://":          true,
+		"redis://queue:6379": false,
+	} {
+		config, err := Load(lookupFrom(map[string]string{
+			envDatabaseURL: databaseURL, envQueueURL: address,
+			envAPIToken: apiToken,
+		}))
+		if err != nil {
+			t.Fatalf("Load with %q: %v", address, err)
+		}
+
+		if got := config.QueueInMemory(); got != want {
+			t.Errorf("QueueInMemory with %q = %t, want %t", address, got, want)
 		}
 	}
 }
