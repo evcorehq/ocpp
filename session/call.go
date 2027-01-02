@@ -10,6 +10,7 @@ import (
 
 	"github.com/evcorehq/ocppcore"
 	"github.com/evcorehq/ocppcore/engine"
+	"github.com/evcorehq/ocppqueue"
 )
 
 // Command is a CALL of the CSMS for a station.
@@ -455,7 +456,8 @@ func (r *Runner) wakeLater(ctx context.Context, current ocppcore.Session) {
 
 // wakeIn wakes the session of the station after the wait, unless the station
 // has a timer already. After a fault of the queue or the database it tries
-// again, because nothing else may send the CALL that waits.
+// again, because nothing else may send the CALL that waits. A queue that the
+// program closed never comes back, so then it stops.
 func (r *Runner) wakeIn(
 	ctx context.Context,
 	stationID string,
@@ -480,7 +482,8 @@ func (r *Runner) wakeIn(
 			ConnectionID: "", Until: time.Time{}, Subprotocol: "",
 			Caller: nobody, Cancel: "", Frame: nil,
 		})
-		if err != nil && !errors.Is(err, ErrOffline) {
+		if err != nil && !errors.Is(err, ErrOffline) &&
+			!errors.Is(err, ocppqueue.ErrClosed) {
 			r.wakeIn(ctx, stationID, wakeRetry)
 		}
 	})
