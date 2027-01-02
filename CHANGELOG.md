@@ -67,6 +67,11 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- The gateway declines an offer of WebSocket compression that RFC 7692 forbids:
+  with a parameter twice, or with a window that is not 8 to 15. It also declines
+  `server_max_window_bits`. A station without another offer stays connected, and
+  its messages are not compressed (OCPP 2.0.1 and 2.1, Part 4, section 3).
+  ([ocppws#37](https://github.com/evcorehq/ocppws/issues/37))
 - For OCPP 2.1, an answer of the Decider to a TransactionEvent with
   `updatedPersonalMessageExtra` and without `updatedPersonalMessage` counts as no
   answer. The station needs the text in the default language (I06.FR.02).
