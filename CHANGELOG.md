@@ -67,6 +67,25 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- The Command API refuses a checksum of a firmware that is not 32 hexadecimal
+  digits, and the parameters of VoltVar for another DER control (OCPP 2.1,
+  Datatypes, section 2.82).
+  ([ocpp201#70](https://github.com/evcorehq/ocpp201/issues/70),
+  [ocpp21#67](https://github.com/evcorehq/ocpp21/issues/67),
+  [ocpp21#68](https://github.com/evcorehq/ocpp21/issues/68))
+- A trigger for the TransactionEvent of every EVSE lets a pending station of OCPP
+  2.0.1 or 2.1 send each transaction only once (B02.FR.09).
+  ([ocpp201#68](https://github.com/evcorehq/ocpp201/issues/68),
+  [ocpp21#65](https://github.com/evcorehq/ocpp21/issues/65))
+- A session of a program that closed its queue stops the timer that wakes it.
+  Before, the timer tried again every 5 seconds without end.
+  ([#161](https://github.com/evcorehq/ocpp/issues/161))
+- The core refuses an `OCPP_QUEUE_URL` with a `#`, or with an `@` that is not
+  escaped in its path or its options. Before, the error of the connection could
+  show the password of a Unix socket.
+  ([ocppqueue#25](https://github.com/evcorehq/ocppqueue/issues/25))
+- `Relay.Drain` of the gateway ends when the program closed the queue before.
+  ([ocppgateway#55](https://github.com/evcorehq/ocppgateway/issues/55))
 - The Command API refuses a certificate that is not PEM encoded in
   CertificateSigned, InstallCertificate and UpdateFirmware (A00.FR.507). It also
   refuses a PEM block that is no certificate, such as a private key, also when

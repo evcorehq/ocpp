@@ -2,7 +2,7 @@
  "full": {
   "location": "https://example.com/f",
   "retries": 1,
-  "checksum": "A1",
+  "checksum": "0123456789abcdef0123456789abcdef",
   "requestId": 1,
   "retryInterval": 1,
   "customData": {
@@ -12,7 +12,7 @@
  },
  "minimal": {
   "location": "https://example.com/f",
-  "checksum": "A1",
+  "checksum": "0123456789abcdef0123456789abcdef",
   "requestId": 1
  }
 }
