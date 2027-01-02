@@ -75,8 +75,9 @@ with the section names of Conventional Changelog. The project follows
   - A message with format URI must have a URI as content.
   - `ocspResult` must be an OCSPResponse, DER and then base64 encoded (M06.FR.04,
     M06.FR.08 and M06.FR.09).
-  - `ocppCsmsUrl` must be a URL. A firmware signature and an `exiResponse` must
-    be base64 encoded.
+  - `ocppCsmsUrl` must be a URL with a host and the scheme `ws` or `wss` (Part 4,
+    section 3.1.1). A firmware signature and an `exiResponse` must be base64
+    encoded.
 
   For OCPP 2.1 also:
   - A currency must be three upper-case letters (ISO 4217).
@@ -93,12 +94,14 @@ with the section names of Conventional Changelog. The project follows
   [ocpp201#74](https://github.com/evcorehq/ocpp201/issues/74),
   [ocpp201#75](https://github.com/evcorehq/ocpp201/issues/75),
   [ocpp201#76](https://github.com/evcorehq/ocpp201/issues/76),
+  [ocpp201#78](https://github.com/evcorehq/ocpp201/issues/78),
   [ocpp21#72](https://github.com/evcorehq/ocpp21/issues/72),
   [ocpp21#73](https://github.com/evcorehq/ocpp21/issues/73),
   [ocpp21#74](https://github.com/evcorehq/ocpp21/issues/74),
   [ocpp21#75](https://github.com/evcorehq/ocpp21/issues/75),
   [ocpp21#76](https://github.com/evcorehq/ocpp21/issues/76),
-  [ocpp21#78](https://github.com/evcorehq/ocpp21/issues/78))
+  [ocpp21#78](https://github.com/evcorehq/ocpp21/issues/78),
+  [ocpp21#81](https://github.com/evcorehq/ocpp21/issues/81))
 - OCPP 2.1: a charging schedule with `useLocalTime` keeps the hour of its
   `startSchedule`. The spec says to disregard the offset (Datatypes, section
   2.19; K01.FR.90). Before, the engine sent `10:00:00+02:00` as `08:00:00Z`, so
