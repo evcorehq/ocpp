@@ -67,6 +67,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- For OCPP 2.1, an answer of the Decider to a TransactionEvent with
+  `updatedPersonalMessageExtra` and without `updatedPersonalMessage` counts as no
+  answer. The station needs the text in the default language (I06.FR.02).
+  ([ocpp21#95](https://github.com/evcorehq/ocpp21/issues/95))
 - After a malformed answer of a station, the Command API says that the answer
   breaks the spec, and no longer "the core failed". The status code stays
   `INTERNAL`. A `command.Caller` returns the new `command.ErrInvalidAnswer` for it.
