@@ -138,7 +138,8 @@ func station201(t *testing.T) chargingstation.ChargingStation {
 		},
 		Once: true, Accepted: false, Done: []int32{secondEvse},
 		Events: []chargingstation.Event{{
-			Number: int(reportID), TransactionId: otherID, EvseId: new(firstEvse),
+			Number: int(reportID), TransactionId: otherID,
+			EvseId: new(firstEvse),
 		}},
 	}).Accept(otherID)
 
