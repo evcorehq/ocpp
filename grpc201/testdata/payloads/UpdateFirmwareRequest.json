@@ -8,7 +8,7 @@
    "retrieveDateTime": "2026-12-20T10:00:00Z",
    "installDateTime": "2026-12-20T10:00:00Z",
    "signingCertificate": "-----BEGIN CERTIFICATE-----\nMAA=\n-----END CERTIFICATE-----\n",
-   "signature": "A1",
+   "signature": "c2ln",
    "customData": {
     "vendorId": "org.example",
     "note": "A1"

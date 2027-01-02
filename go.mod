@@ -6,19 +6,19 @@ toolchain go1.26.12
 
 require (
 	github.com/coder/websocket v1.8.17
-	github.com/evcorehq/ocpp16 v0.5.2-0.20270101233146-2be4c920930a
+	github.com/evcorehq/ocpp16 v0.5.2-0.20270102010728-956c5654665b
 	github.com/evcorehq/ocpp16j v1.2.4-0.20270101131858-fd598478912d
 	github.com/evcorehq/ocpp16messages v1.3.3
 	github.com/evcorehq/ocpp16types v1.2.3
-	github.com/evcorehq/ocpp201 v0.8.2-0.20270102003247-e7211bbdb47e
+	github.com/evcorehq/ocpp201 v0.8.2-0.20270102013242-980e69040781
 	github.com/evcorehq/ocpp201j v1.2.4-0.20270101131858-7b57aa7cda7c
 	github.com/evcorehq/ocpp201messages v1.1.3
 	github.com/evcorehq/ocpp201types v1.2.3
-	github.com/evcorehq/ocpp21 v0.8.2-0.20270102003250-a22cf5292ff6
-	github.com/evcorehq/ocpp21j v1.2.3-0.20270101131858-2f556a933bdd
+	github.com/evcorehq/ocpp21 v0.8.2-0.20270102013023-c8dd63c7a7da
+	github.com/evcorehq/ocpp21j v1.2.3-0.20270102015322-ede8f9a9243b
 	github.com/evcorehq/ocpp21messages v1.2.2
 	github.com/evcorehq/ocpp21types v1.2.1
-	github.com/evcorehq/ocppapi v0.10.2
+	github.com/evcorehq/ocppapi v0.10.3-0.20270102014234-60996f8142d7
 	github.com/evcorehq/ocppcore v0.7.2-0.20270101221040-521045948233
 	github.com/evcorehq/ocppgateway v0.4.2-0.20270101233912-98691d527dec
 	github.com/evcorehq/ocppqueue v0.1.4-0.20270101235122-566ec2651bbe

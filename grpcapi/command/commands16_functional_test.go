@@ -33,7 +33,7 @@ const (
 	// download is where a firmware comes from, in the form of the API.
 	download = `"location":"ftp://x","retrieveDateTime":` + moment
 	signed   = `{` + download +
-		`,"signingCertificate":` + pemText + `,"signature":"S"}`
+		`,"signingCertificate":` + pemText + `,"signature":"c2ln"}`
 )
 
 // pemText is a JSON string with a certificate in PEM format. Its content is an

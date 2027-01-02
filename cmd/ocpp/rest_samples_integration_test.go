@@ -127,10 +127,16 @@ func commands16() map[string]restCommand {
 // legal2 has the commands whose sample with every field breaks a rule of OCPP
 // 2.x. The rule is next to each request.
 func legal2() map[string]string {
-	const schedule = `"chargingSchedule":[{"id":1,"chargingRateUnit":"A",` +
-		`"chargingSchedulePeriod":[{"startPeriod":0,"limit":16}]}]`
+	const (
+		schedule = `"chargingSchedule":[{"id":1,"chargingRateUnit":"A",` +
+			`"chargingSchedulePeriod":[{"startPeriod":0,"limit":16}]}]`
+		tariff = `"tariff":{"tariffId":"T1","currency":"EUR"}`
+	)
 
 	return map[string]string{
+		// The currency is a code of ISO 4217 (Datatypes, section 2.104 of OCPP
+		// 2.1).
+		"ChangeTransactionTariff": `{"transactionId":"id1",` + tariff + `}`,
 		// Either an id or criteria (K10.FR.02).
 		"ClearChargingProfile": `{"chargingProfileId":1}`,
 		// Only one way to name the customer (N09.FR.09).
@@ -142,6 +148,11 @@ func legal2() map[string]string {
 			`"chargingProfile":{"id":1,"stackLevel":0,` +
 			`"chargingProfilePurpose":"TxProfile",` +
 			`"chargingProfileKind":"Relative",` + schedule + `}}`,
+		// A language is a tag of RFC 5646 (C01.FR.17).
+		"SendLocalList": `{"versionNumber":1,"updateType":"Full",` +
+			`"localAuthorizationList":[{"idToken":{"idToken":"TAG1",` +
+			`"type":"Central"},"idTokenInfo":{"status":"Accepted",` +
+			`"language1":"en-US"}}]}`,
 		// The first period starts at 0 (K01.FR.31).
 		"SetChargingProfile": `{"evseId":1,"chargingProfile":{"id":1,` +
 			`"stackLevel":0,"chargingProfilePurpose":"TxDefaultProfile",` +
@@ -150,6 +161,11 @@ func legal2() map[string]string {
 		"SetDERControl": `{"isDefault":true,"controlId":"C1",` +
 			`"controlType":"Gradients",` +
 			`"gradient":{"priority":1,"gradient":1,"softGradient":1}}`,
+		"SetDefaultTariff": `{"evseId":1,` + tariff + `}`,
+		// A language is a tag of RFC 5646 (O01.FR.17).
+		"SetDisplayMessage": `{"message":{"id":1,"priority":"AlwaysFront",` +
+			`"message":{"format":"UTF8","language":"en-US",` +
+			`"content":"Hi"}}}`,
 		// The password has at least 16 characters (A00.FR.205). OCPP 2.0.1
 		// requires ocppVersion.
 		"SetNetworkProfile": `{"configurationSlot":1,"connectionData":{` +

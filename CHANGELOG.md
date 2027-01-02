@@ -67,6 +67,44 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- The engine no longer sends values that do not have the form of the spec. The
+  Command API refuses the command, and an answer of the Decider counts as no
+  answer. For OCPP 2.0.1 and 2.1:
+  - A language must be a tag of RFC 5646, such as `en-US` and not `en_US`
+    (C01.FR.17, O01.FR.17 and O02.FR.12).
+  - A message with format URI must have a URI as content.
+  - `ocspResult` must be an OCSPResponse, DER and then base64 encoded (M06.FR.04,
+    M06.FR.08 and M06.FR.09).
+  - `ocppCsmsUrl` must be a URL. A firmware signature and an `exiResponse` must
+    be base64 encoded.
+
+  For OCPP 2.1 also:
+  - A currency must be three upper-case letters (ISO 4217).
+  - In an `absolutePriceSchedule`, `language` must be a language code and
+    `priceAlgorithm` a URN. `digestValue` must be base64, and `receiptUrl` a URL.
+  - A certificate that the CSMS looked up in a CRL has no status Unknown
+    (M07.FR.05 to M07.FR.07).
+  - A charging schedule may have an `absolutePriceSchedule` or a
+    `priceLevelSchedule`, and not both (K17.FR.19, K18.FR.07 and K19.FR.07).
+
+  For OCPP 1.6, the signature of a SignedUpdateFirmware.req must be base64
+  encoded (Security Whitepaper, section 6.9).
+  ([ocpp16#76](https://github.com/evcorehq/ocpp16/issues/76),
+  [ocpp201#74](https://github.com/evcorehq/ocpp201/issues/74),
+  [ocpp201#75](https://github.com/evcorehq/ocpp201/issues/75),
+  [ocpp201#76](https://github.com/evcorehq/ocpp201/issues/76),
+  [ocpp21#72](https://github.com/evcorehq/ocpp21/issues/72),
+  [ocpp21#73](https://github.com/evcorehq/ocpp21/issues/73),
+  [ocpp21#74](https://github.com/evcorehq/ocpp21/issues/74),
+  [ocpp21#75](https://github.com/evcorehq/ocpp21/issues/75),
+  [ocpp21#76](https://github.com/evcorehq/ocpp21/issues/76),
+  [ocpp21#78](https://github.com/evcorehq/ocpp21/issues/78))
+- OCPP 2.1: a charging schedule with `useLocalTime` keeps the hour of its
+  `startSchedule`. The spec says to disregard the offset (Datatypes, section
+  2.19; K01.FR.90). Before, the engine sent `10:00:00+02:00` as `08:00:00Z`, so
+  the schedule started at another local time.
+  ([ocpp21j#48](https://github.com/evcorehq/ocpp21j/issues/48),
+  [ocppapi#72](https://github.com/evcorehq/ocppapi/issues/72))
 - OCPP 2.0.1 and 2.1: the engine reads an integer such as `1.0` or `1e0`, as
   JSON Schema draft 6 defines it, in the message of a pending station and in the
   answer to a request for variables or monitors. Before, it refused a message
