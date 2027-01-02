@@ -67,6 +67,13 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- OCPP 2.0.1 and 2.1: the engine reads an integer such as `1.0` or `1e0`, as
+  JSON Schema draft 6 defines it, in the message of a pending station and in the
+  answer to a request for variables or monitors. Before, it refused a message
+  that the CSMS had asked for (B02.FR.02), and the operator got an error for a
+  right answer.
+  ([ocpp201#72](https://github.com/evcorehq/ocpp201/issues/72),
+  [ocpp21#70](https://github.com/evcorehq/ocpp21/issues/70))
 - The Command API refuses a checksum of a firmware that is not 32 hexadecimal
   digits, and the parameters of VoltVar for another DER control (OCPP 2.1,
   Datatypes, section 2.82).
