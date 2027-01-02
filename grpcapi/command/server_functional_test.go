@@ -393,6 +393,7 @@ func TestServer_refusalWithFault(t *testing.T) {
 		command.ErrNotConnected:     codes.Unavailable,
 		command.ErrNotSent:          codes.Unavailable,
 		command.ErrNoAnswer:         codes.DeadlineExceeded,
+		command.ErrInvalidAnswer:    codes.Internal,
 	} {
 		t.Run(refusal.Error(), func(t *testing.T) {
 			t.Parallel()
@@ -470,9 +471,12 @@ func TestServer_failures(t *testing.T) {
 		"too many passwords": {
 			fails(command.ErrTooManyPasswords), codes.FailedPrecondition,
 		},
-		"not sent":      {fails(command.ErrNotSent), codes.Unavailable},
-		"offline":       {fails(command.ErrNotConnected), codes.Unavailable},
-		"no answer":     {fails(command.ErrNoAnswer), codes.DeadlineExceeded},
+		"not sent":  {fails(command.ErrNotSent), codes.Unavailable},
+		"offline":   {fails(command.ErrNotConnected), codes.Unavailable},
+		"no answer": {fails(command.ErrNoAnswer), codes.DeadlineExceeded},
+		"invalid answer": {
+			fails(command.ErrInvalidAnswer), codes.Internal,
+		},
 		"canceled":      {fails(context.Canceled), codes.Canceled},
 		"broken":        {fails(errBroken), codes.Internal},
 		"no frame":      {says("{"), codes.Internal},

@@ -29,6 +29,12 @@ var (
 	// it answered. The server answers DeadlineExceeded: the station may have
 	// run the command.
 	ErrNoAnswer = errors.New("command: no answer from the station")
+	// ErrInvalidAnswer is the error a [Caller] returns when the answer of the
+	// station is no valid OCPP-J message (OCPP-J section 4.2). The server
+	// answers Internal: the station may have run the command.
+	ErrInvalidAnswer = errors.New(
+		"command: the answer of the station breaks the spec",
+	)
 	// ErrInvalidCall is the error a [Caller] returns when it refuses to send
 	// the CALL, because a value in it breaks the spec. The server answers
 	// InvalidArgument.
@@ -78,6 +84,8 @@ type Caller interface {
 	//   - ErrNotSent: the CALL had no turn in time, and nothing was sent.
 	//   - ErrNoAnswer: the CALL went out, and the station sent no answer in
 	//     time, or its connection closed first.
+	//   - ErrInvalidAnswer: the CALL went out, and the answer of the station
+	//     is no valid OCPP-J message.
 	//   - ctx.Err(): ctx ended first.
 	//
 	// The server answers Internal to any other error.
@@ -318,6 +326,11 @@ func callFailed(err error) error {
 		return fault.Ended(err) //nolint:wrapcheck // it is a status
 	}
 
-	return fault.New(fmt.Errorf("call: %w", err), codes.Internal,
-		"the core failed")
+	text := "the core failed"
+	if errors.Is(err, ErrInvalidAnswer) {
+		// The station failed, not the core. The log gets what is wrong.
+		text = ErrInvalidAnswer.Error()
+	}
+
+	return fault.New(fmt.Errorf("call: %w", err), codes.Internal, text)
 }
