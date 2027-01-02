@@ -127,7 +127,7 @@ func station201(t *testing.T) chargingstation.ChargingStation {
 		MessageId: askedID, Message: chargingstation.Message{
 			Action: ocpp201j.ActionNotifyReport, RequestId: new(reportID),
 			EvseId: nil, ConnectorId: nil, CertificateType: "",
-			TransactionId: nil,
+			TransactionId: nil, SeqNo: nil,
 		},
 		Once: false, Accepted: false, Done: nil, Events: nil,
 	}).Trigger(chargingstation.Instruction{
@@ -135,11 +135,12 @@ func station201(t *testing.T) chargingstation.ChargingStation {
 			Action: ocpp201j.ActionStatusNotification, RequestId: nil,
 			EvseId: new(firstEvse), ConnectorId: new(secondEvse),
 			CertificateType: "V2GCertificate", TransactionId: new(otherID),
+			SeqNo: new(reportID),
 		},
 		Once: true, Accepted: false, Done: []int32{secondEvse},
 		Events: []chargingstation.Event{{
 			Number: int(reportID), TransactionId: otherID,
-			EvseId: new(firstEvse),
+			EvseId: new(firstEvse), SeqNo: new(reportID),
 		}},
 	}).Accept(otherID)
 
