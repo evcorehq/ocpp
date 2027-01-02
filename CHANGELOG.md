@@ -81,7 +81,8 @@ with the section names of Conventional Changelog. The project follows
     M06.FR.08 and M06.FR.09).
   - `ocppCsmsUrl` must be a URL of RFC 3986 with a host, the scheme `ws` or `wss`,
     no user and no fragment (Part 4, section 3.1.1; RFC 6455, section 3). So
-    `wss://csms.example.com:abc/ocpp` is refused. A firmware signature and an `exiResponse` must be base64
+    `wss://csms.example.com:abc/ocpp` is refused. A firmware signature and an
+    `exiResponse` must be base64
     encoded.
   - An identity that the CSMS gives to a station must have at most 48 characters
     of identifierString and no colon (Part 4, section 3.1.1). The one of
