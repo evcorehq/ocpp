@@ -74,9 +74,12 @@ with the section names of Conventional Changelog. The project follows
 - A pending station of OCPP 2.0.1 or 2.1 can send every TransactionEventRequest
   that two triggers asked for (B02.FR.02). Before, an event without its EVSE
   could count for the trigger of another EVSE, and a later one got
-  `SecurityError`.
+  `SecurityError`. An event of an EVSE that no trigger names still gets
+  it (B02.FR.09).
   ([ocpp201#89](https://github.com/evcorehq/ocpp201/issues/89),
-  [ocpp21#99](https://github.com/evcorehq/ocpp21/issues/99))
+  [ocpp21#99](https://github.com/evcorehq/ocpp21/issues/99),
+  [ocpp201#91](https://github.com/evcorehq/ocpp201/issues/91),
+  [ocpp21#101](https://github.com/evcorehq/ocpp21/issues/101))
 - For OCPP 2.1, an answer of the Decider to a NotifyEVChargingNeeds with status
   `NoChargingProfile` counts as no answer in an ISO 15118-2 session. The station
   gets `Rejected` (K15.FR.04 and K17.FR.04). `NoChargingProfile` is for ISO

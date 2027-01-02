@@ -126,7 +126,7 @@ func station21(t *testing.T) chargingstation.ChargingStation {
 			EvseId: nil, ConnectorId: nil, CertificateType: "",
 			TransactionId: nil,
 		},
-		Once: false, Accepted: false, Done: nil, Transactions: nil,
+		Once: false, Accepted: false, Done: nil, Events: nil,
 		Connectors: nil,
 	}).Trigger(chargingstation.Instruction{
 		MessageId: otherID, Message: chargingstation.Message{
@@ -135,7 +135,9 @@ func station21(t *testing.T) chargingstation.ChargingStation {
 			CertificateType: "V2GCertificate", TransactionId: new(otherID),
 		},
 		Once: true, Accepted: false, Done: []int32{secondEvse},
-		Transactions: []string{otherID, ""},
+		Events: []chargingstation.Event{{
+			Number: int(reportID), TransactionId: otherID, EvseId: new(firstEvse),
+		}},
 		Connectors: []chargingstation.Connector{{
 			EvseId: firstEvse, ConnectorId: secondEvse,
 		}},
