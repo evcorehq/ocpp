@@ -67,6 +67,13 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- A pending station of OCPP 2.0.1 or 2.1 no longer costs more with each
+  TransactionEventRequest that a trigger asked for. With 64 triggers for the
+  events of 4 transactions, one message cost 350 ms and the station 395 KB in
+  the database. Now it costs less than 2 ms and 17 KB. A station that sends
+  only what the CSMS asked for gets the same answers.
+  ([ocpp201#95](https://github.com/evcorehq/ocpp201/issues/95),
+  [ocpp21#105](https://github.com/evcorehq/ocpp21/issues/105))
 - A pending station of OCPP 2.0.1 or 2.1 can send a TransactionEventRequest
   again that a trigger asked for, when the answer got lost (E13.FR.02), also
   after other messages (Part 2, E, section 1.3.2). Before, the repeat got
