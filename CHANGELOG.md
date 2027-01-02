@@ -119,7 +119,7 @@ with the section names of Conventional Changelog. The project follows
 - OCPP 2.1: a password for `NetworkConfiguration` with an empty instance no
   longer counts as the password of the station.
   ([ocpp21#89](https://github.com/evcorehq/ocpp21/issues/89))
-- OCPP 2.1: a local time can be a leap second, such as
+- OCPP 2.1: a local time that a station reports can be a leap second, such as
   `2017-01-01T00:59:60+01:00`. A second 60 that is no leap second is refused.
   ([ocppapi#74](https://github.com/evcorehq/ocppapi/issues/74))
 - OCPP 2.1: a charging schedule with `useLocalTime` keeps the hour of its
