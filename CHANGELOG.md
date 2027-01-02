@@ -75,8 +75,9 @@ with the section names of Conventional Changelog. The project follows
   - A message with format URI must have a URI as content.
   - `ocspResult` must be an OCSPResponse, DER and then base64 encoded (M06.FR.04,
     M06.FR.08 and M06.FR.09).
-  - `ocppCsmsUrl` must be a URL with a host and the scheme `ws` or `wss` (Part 4,
-    section 3.1.1). A firmware signature and an `exiResponse` must be base64
+  - `ocppCsmsUrl` must be a URL of RFC 3986 with a host, the scheme `ws` or `wss`
+    and no fragment (Part 4, section 3.1.1). So `wss://csms.example.com:abc/ocpp`
+    is refused. A firmware signature and an `exiResponse` must be base64
     encoded.
   - An identity that the CSMS gives to a station must have at most 48 characters
     of identifierString and no colon (Part 4, section 3.1.1). The one of
@@ -89,7 +90,7 @@ with the section names of Conventional Changelog. The project follows
   - A currency must be three upper-case letters (ISO 4217).
   - In an `absolutePriceSchedule`, `language` must be a language code and
     `priceAlgorithm` a URN. `digestValue` must be base64, and `receiptUrl` a URL
-    with a host.
+    of RFC 3986 with a host.
   - A certificate that the CSMS looked up in a CRL has no status Unknown
     (M07.FR.05 to M07.FR.07).
   - A charging schedule may have an `absolutePriceSchedule` or a
@@ -104,15 +105,23 @@ with the section names of Conventional Changelog. The project follows
   [ocpp201#78](https://github.com/evcorehq/ocpp201/issues/78),
   [ocpp201#80](https://github.com/evcorehq/ocpp201/issues/80),
   [ocpp201#82](https://github.com/evcorehq/ocpp201/issues/82),
+  [ocpp201#85](https://github.com/evcorehq/ocpp201/issues/85),
   [ocpp21#72](https://github.com/evcorehq/ocpp21/issues/72),
   [ocpp21#73](https://github.com/evcorehq/ocpp21/issues/73),
   [ocpp21#74](https://github.com/evcorehq/ocpp21/issues/74),
+  [ocpp21#88](https://github.com/evcorehq/ocpp21/issues/88),
   [ocpp21#75](https://github.com/evcorehq/ocpp21/issues/75),
   [ocpp21#76](https://github.com/evcorehq/ocpp21/issues/76),
   [ocpp21#78](https://github.com/evcorehq/ocpp21/issues/78),
   [ocpp21#81](https://github.com/evcorehq/ocpp21/issues/81),
   [ocpp21#83](https://github.com/evcorehq/ocpp21/issues/83),
   [ocpp21#85](https://github.com/evcorehq/ocpp21/issues/85))
+- OCPP 2.1: a password for `NetworkConfiguration` with an empty instance no
+  longer counts as the password of the station.
+  ([ocpp21#89](https://github.com/evcorehq/ocpp21/issues/89))
+- OCPP 2.1: a local time that a station reports can be a leap second, such as
+  `2017-01-01T00:59:60+01:00`. A second 60 that is no leap second is refused.
+  ([ocppapi#74](https://github.com/evcorehq/ocppapi/issues/74))
 - OCPP 2.1: a charging schedule with `useLocalTime` keeps the hour of its
   `startSchedule`. The spec says to disregard the offset (Datatypes, section
   2.19; K01.FR.90). Before, the engine sent `10:00:00+02:00` as `08:00:00Z`, so
