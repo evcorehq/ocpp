@@ -79,7 +79,7 @@ func TestStore201_OldTriggers(t *testing.T) {
 		Message: chargingstation.Message{
 			Action: ocpp201j.ActionHeartbeat, RequestId: nil,
 			EvseId: nil, ConnectorId: nil, CertificateType: "",
-			TransactionId: nil,
+			TransactionId: nil, SeqNo: nil,
 		},
 		MessageId: "", Once: false, Accepted: true,
 		Done: nil, Events: nil,
@@ -100,7 +100,7 @@ func TestStore21_OldTriggers(t *testing.T) {
 		Message: chargingstation21.Message{
 			Action: ocpp21j.ActionHeartbeat, RequestId: nil,
 			EvseId: nil, ConnectorId: nil, CertificateType: "",
-			TransactionId: nil,
+			TransactionId: nil, SeqNo: nil,
 		},
 		MessageId: "", Once: false, Accepted: true,
 		Done: nil, Events: nil,

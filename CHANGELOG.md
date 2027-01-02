@@ -67,6 +67,13 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- A pending station of OCPP 2.0.1 or 2.1 can send a TransactionEventRequest
+  again that a trigger asked for, when the answer got lost (E13.FR.02), also
+  after other messages (Part 2, E, section 1.3.2). Before, the repeat got
+  `SecurityError`, which B02.FR.09 has only for a message that the CSMS did not
+  ask for. The next event of the transaction still needs a trigger of its own.
+  ([ocpp201#93](https://github.com/evcorehq/ocpp201/issues/93),
+  [ocpp21#103](https://github.com/evcorehq/ocpp21/issues/103))
 - A station of OCPP 2.1 can connect with a new password of a network profile
   when the answer to an older change got lost. Before, the older password could
   end the newer one, and the station got HTTP 401 (B09.FR.18).
