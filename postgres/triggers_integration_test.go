@@ -82,7 +82,7 @@ func TestStore201_OldTriggers(t *testing.T) {
 			TransactionId: nil,
 		},
 		MessageId: "", Once: false, Accepted: true,
-		Done: nil, Transactions: nil,
+		Done: nil, Events: nil,
 	}})
 }
 
@@ -103,7 +103,7 @@ func TestStore21_OldTriggers(t *testing.T) {
 			TransactionId: nil,
 		},
 		MessageId: "", Once: false, Accepted: true,
-		Done: nil, Transactions: nil,
+		Done: nil, Events: nil,
 		Connectors: nil,
 	}})
 }
