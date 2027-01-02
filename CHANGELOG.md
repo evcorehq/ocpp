@@ -79,8 +79,9 @@ with the section names of Conventional Changelog. The project follows
     section 3.1.1). A firmware signature and an `exiResponse` must be base64
     encoded.
   - An identity that the CSMS gives to a station must have at most 48 characters
-    of identifierString and no colon (Part 4, section 3.1.1). The CSMS refused a
-    station that connected with another one.
+    of identifierString and no colon (Part 4, section 3.1.1). The one of
+    SecurityCtrlr must not be empty. The CSMS refused a station that connected
+    with another one.
   - A `preferredNetwork` must be a mobile country code and a mobile network code,
     such as `20404`.
 
