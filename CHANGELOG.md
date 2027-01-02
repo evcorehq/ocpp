@@ -67,6 +67,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- After a malformed answer of a station, the Command API says that the answer
+  breaks the spec, and no longer "the core failed". The status code stays
+  `INTERNAL`. A `command.Caller` returns the new `command.ErrInvalidAnswer` for it.
+  ([#169](https://github.com/evcorehq/ocpp/issues/169))
 - The engine no longer sends values that do not have the form of the spec. The
   Command API refuses the command, and an answer of the Decider counts as no
   answer. For OCPP 2.0.1 and 2.1:

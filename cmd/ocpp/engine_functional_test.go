@@ -344,7 +344,7 @@ func TestCommandError(t *testing.T) {
 		engine.ErrTooManyPasswords: command.ErrTooManyPasswords,
 		registry.ErrUnknownStation: command.ErrNotConnected,
 		session.ErrNotSent:         command.ErrNotSent,
-		session.ErrInvalidAnswer:   session.ErrInvalidAnswer,
+		session.ErrInvalidAnswer:   command.ErrInvalidAnswer,
 		context.Canceled:           context.Canceled,
 		errStoreFault:              errStoreFault,
 	} {

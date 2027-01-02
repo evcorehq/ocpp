@@ -264,6 +264,10 @@ func (c commands) Call(
 
 // commandError returns err as an error of the Command service.
 func commandError(err error) error {
+	if errors.Is(err, session.ErrInvalidAnswer) {
+		return fmt.Errorf(wrapRunner, command.ErrInvalidAnswer, err)
+	}
+
 	//nolint:exhaustive // The other outcomes have no error of the service.
 	switch outcomeOf(err) {
 	case offline:
