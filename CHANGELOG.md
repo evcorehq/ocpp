@@ -67,6 +67,16 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- A station of OCPP 2.1 can connect with a new password of a network profile
+  when the answer to an older change got lost. Before, the older password could
+  end the newer one, and the station got HTTP 401 (B09.FR.18).
+  ([ocppcore#55](https://github.com/evcorehq/ocppcore/issues/55))
+- A pending station of OCPP 2.0.1 or 2.1 can send every TransactionEventRequest
+  that two triggers asked for (B02.FR.02). Before, an event without its EVSE
+  could count for the trigger of another EVSE, and a later one got
+  `SecurityError`.
+  ([ocpp201#89](https://github.com/evcorehq/ocpp201/issues/89),
+  [ocpp21#99](https://github.com/evcorehq/ocpp21/issues/99))
 - For OCPP 2.1, an answer of the Decider to a NotifyEVChargingNeeds with status
   `NoChargingProfile` counts as no answer in an ISO 15118-2 session. The station
   gets `Rejected` (K15.FR.04 and K17.FR.04). `NoChargingProfile` is for ISO
