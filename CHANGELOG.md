@@ -67,6 +67,11 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- For OCPP 2.1, an answer of the Decider to a NotifyEVChargingNeeds with status
+  `NoChargingProfile` counts as no answer in an ISO 15118-2 session. The station
+  gets `Rejected` (K15.FR.04 and K17.FR.04). `NoChargingProfile` is for ISO
+  15118-20 only.
+  ([ocpp21#97](https://github.com/evcorehq/ocpp21/issues/97))
 - The gateway declines an offer of WebSocket compression that RFC 7692 forbids:
   with a parameter twice, or with a window that is not 8 to 15. It also declines
   `server_max_window_bits`. A station without another offer stays connected, and
