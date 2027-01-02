@@ -82,7 +82,8 @@ with the section names of Conventional Changelog. The project follows
   For OCPP 2.1 also:
   - A currency must be three upper-case letters (ISO 4217).
   - In an `absolutePriceSchedule`, `language` must be a language code and
-    `priceAlgorithm` a URN. `digestValue` must be base64, and `receiptUrl` a URL.
+    `priceAlgorithm` a URN. `digestValue` must be base64, and `receiptUrl` a URL
+    with a host.
   - A certificate that the CSMS looked up in a CRL has no status Unknown
     (M07.FR.05 to M07.FR.07).
   - A charging schedule may have an `absolutePriceSchedule` or a
