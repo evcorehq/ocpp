@@ -10,11 +10,11 @@ require (
 	github.com/evcorehq/ocpp16j v1.2.4-0.20270101131858-fd598478912d
 	github.com/evcorehq/ocpp16messages v1.3.3
 	github.com/evcorehq/ocpp16types v1.2.3
-	github.com/evcorehq/ocpp201 v0.8.2-0.20270102045711-2447584e056e
+	github.com/evcorehq/ocpp201 v0.8.2-0.20270102054240-778601e2da65
 	github.com/evcorehq/ocpp201j v1.2.4-0.20270101131858-7b57aa7cda7c
 	github.com/evcorehq/ocpp201messages v1.1.3
 	github.com/evcorehq/ocpp201types v1.2.3
-	github.com/evcorehq/ocpp21 v0.8.2-0.20270102045715-5a5b92068205
+	github.com/evcorehq/ocpp21 v0.8.2-0.20270102054244-8f68c039b971
 	github.com/evcorehq/ocpp21j v1.2.3-0.20270102015322-ede8f9a9243b
 	github.com/evcorehq/ocpp21messages v1.2.2
 	github.com/evcorehq/ocpp21types v1.2.1
