@@ -78,6 +78,11 @@ with the section names of Conventional Changelog. The project follows
   - `ocppCsmsUrl` must be a URL with a host and the scheme `ws` or `wss` (Part 4,
     section 3.1.1). A firmware signature and an `exiResponse` must be base64
     encoded.
+  - An identity that the CSMS gives to a station must have at most 48 characters
+    of identifierString and no colon (Part 4, section 3.1.1). The CSMS refused a
+    station that connected with another one.
+  - A `preferredNetwork` must be a mobile country code and a mobile network code,
+    such as `20404`.
 
   For OCPP 2.1 also:
   - A currency must be three upper-case letters (ISO 4217).
@@ -96,13 +101,17 @@ with the section names of Conventional Changelog. The project follows
   [ocpp201#75](https://github.com/evcorehq/ocpp201/issues/75),
   [ocpp201#76](https://github.com/evcorehq/ocpp201/issues/76),
   [ocpp201#78](https://github.com/evcorehq/ocpp201/issues/78),
+  [ocpp201#80](https://github.com/evcorehq/ocpp201/issues/80),
+  [ocpp201#82](https://github.com/evcorehq/ocpp201/issues/82),
   [ocpp21#72](https://github.com/evcorehq/ocpp21/issues/72),
   [ocpp21#73](https://github.com/evcorehq/ocpp21/issues/73),
   [ocpp21#74](https://github.com/evcorehq/ocpp21/issues/74),
   [ocpp21#75](https://github.com/evcorehq/ocpp21/issues/75),
   [ocpp21#76](https://github.com/evcorehq/ocpp21/issues/76),
   [ocpp21#78](https://github.com/evcorehq/ocpp21/issues/78),
-  [ocpp21#81](https://github.com/evcorehq/ocpp21/issues/81))
+  [ocpp21#81](https://github.com/evcorehq/ocpp21/issues/81),
+  [ocpp21#83](https://github.com/evcorehq/ocpp21/issues/83),
+  [ocpp21#85](https://github.com/evcorehq/ocpp21/issues/85))
 - OCPP 2.1: a charging schedule with `useLocalTime` keeps the hour of its
   `startSchedule`. The spec says to disregard the offset (Datatypes, section
   2.19; K01.FR.90). Before, the engine sent `10:00:00+02:00` as `08:00:00Z`, so
